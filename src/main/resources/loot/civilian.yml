@@ -1,0 +1,133 @@
+# ============================================================
+#  民用物资箱（示例）
+#  XrSearch v1.5.1 示例表（可自由修改）
+#  三角洲风格的普通搜刮容器：食物、弹药、基础材料
+# ============================================================
+display-name: '&f民用物资箱'
+enabled: true
+# 搜刮后多久可以再次搜刮（支持 10s / 5m / 1h / 1d / -1 永不重置）
+reset-time: 5m
+# true = 全服共享一份战利品（先到先得）；false = 每位玩家独立生成
+global: false
+# true = 搜到的东西直接进背包
+auto-loot: false
+# true = 搜完之后箱子消失
+break-block: false
+# 重置时间是否对齐到整点
+round-down: false
+# 开启花费（金币，需要 Vault）
+cost: 0
+# 每次生成几件战利品
+min-rolls: 2
+max-rolls: 3
+# 搜刮耗时（秒），-1 表示使用 config.yml 的默认值
+search-time: -1
+# 触发子奖池的概率（%）
+collection-chance: 20
+permission: ''
+sound: ''
+money: 0
+exp: 0
+collections: []
+commands: []
+conditions: []
+
+entries:
+- id: civilian_bread
+  weight: 20
+  chance: 100
+  min-amount: 1
+  max-amount: 3
+  rarity: COMMON
+  item:
+    material: BREAD
+    amount: 1
+- id: civilian_apple
+  weight: 15
+  chance: 100
+  min-amount: 1
+  max-amount: 3
+  rarity: COMMON
+  item:
+    material: APPLE
+    amount: 1
+- id: civilian_arrow
+  weight: 18
+  chance: 100
+  min-amount: 4
+  max-amount: 12
+  rarity: COMMON
+  item:
+    material: ARROW
+    amount: 1
+- id: civilian_coal
+  weight: 14
+  chance: 100
+  min-amount: 1
+  max-amount: 6
+  rarity: COMMON
+  item:
+    material: COAL
+    amount: 1
+- id: civilian_iron
+  weight: 10
+  chance: 100
+  min-amount: 1
+  max-amount: 3
+  rarity: UNCOMMON
+  item:
+    material: IRON_INGOT
+    amount: 1
+- id: civilian_leather
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 4
+  rarity: COMMON
+  item:
+    material: LEATHER
+    amount: 1
+- id: civilian_string
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 4
+  rarity: COMMON
+  item:
+    material: STRING
+    amount: 1
+- id: civilian_exp
+  weight: 6
+  chance: 100
+  min-amount: 1
+  max-amount: 2
+  rarity: UNCOMMON
+  item:
+    material: EXP_BOTTLE
+    amount: 1
+- id: civilian_sword
+  weight: 3
+  chance: 60
+  min-amount: 1
+  max-amount: 1
+  rarity: RARE
+  auto-enchant: true
+  item:
+    material: IRON_SWORD
+    amount: 1
+- id: civilian_emerald
+  weight: 1
+  chance: 30
+  min-amount: 1
+  max-amount: 2
+  rarity: EPIC
+  item:
+    material: EMERALD
+    amount: 1
+- id: civilian_money
+  weight: 4
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  money: 25
+  rarity: COMMON

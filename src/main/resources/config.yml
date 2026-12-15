@@ -1,0 +1,247 @@
+# ============================================================
+#                XrSearch 主配置文件
+# 仿三角洲搜刮 · 全版本战利品系统（1.8 ~ 26.4）
+# ------------------------------------------------------------
+# 修改后执行 /xrs reload 即可热重载
+# 所有时间单位：秒（支持 10s / 5m / 1h / 7d / 1w / 250ms，也支持 1.5 这种小数秒）
+# ============================================================
+
+general:
+  # 是否在控制台输出调试信息（排查问题时开启）
+  debug: false
+  # 自动保存搜刮记录的间隔（秒）
+  save-interval: 300
+
+# ------------------------------------------------------------
+# 搜刮行为
+# ------------------------------------------------------------
+search:
+  # 默认搜刮耗时（秒），单张战利品表可以单独覆盖
+  default-time: 3.0
+  # 旧式固定间隔：每隔多少 tick 揭示一件（20 tick = 1 秒）
+  # 下面的 quality-speeds 为空时才会使用这个值
+  reveal-interval: 8
+  # 品质驱动刷新速度：稀有度 -> 时间倍数
+  # 普通 1.0、优秀 2.0、稀有 4.0、史诗 6.0、传说 8.0、神话 10.0
+  # 最终每件耗时 = 基础耗时 × 品质倍数 ÷ 权限加速
+  quality-speeds:
+    COMMON: 1.0
+    UNCOMMON: 2.0
+    RARE: 4.0
+    EPIC: 6.0
+    LEGENDARY: 8.0
+    MYTHIC: 10.0
+  # 权限加速：多个权限同时存在时取最高倍率，不叠乘
+  speed-permissions:
+    xrsearch.speed.10: 1.1
+    xrsearch.speed.50: 1.5
+  # 战利品摆放位置：
+  #   RANDOM = 随机散布在格子里（仿 PhatLoots-Advanced 的搜刮观感，默认）
+  #   SEQUENTIAL = 从左上角开始顺排（旧版行为，只有明确需要时才改）
+  slot-placement: RANDOM
+  # 逐格揭示顺序：LEFT_TO_RIGHT（左上到右下）/ TOP_TO_BOTTOM（逐列）/ RANDOM（随机跳格）
+  # 只影响“什么时候亮”，不影响物品最终摆在哪个格子。
+  reveal-order: LEFT_TO_RIGHT
+  # 未揭示格子的“搜刮中”占位物品（支持 1.8 与 1.13+ 材质名）
+  # 静态占位默认白色玻璃板：灰色空槽上也能一眼看出“这一格有物品”；空槽仍为空气。
+  searching-item:
+    material: WHITE_STAINED_GLASS_PANE
+    name: '&f搜索中'
+    custom-model-data: 0
+  # 占位玻璃形态：PANE（玻璃板，默认）/ BLOCK（玻璃块）/ AUTO（按材质后缀）
+  # 1.5.37 起默认玻璃板；想恢复 1.5.31–1.5.36 的立体块，改成 BLOCK。
+  placeholder-shape: PANE
+  # 未揭示格子的格内百分比（1-99）。使用玻璃板或玻璃块 + 堆叠数量显示，无需资源包。
+  # 1–99 显示在格子右下角；达到 100% 时该格会被战利品替换。
+  slot-progress:
+    enabled: true
+    # 当前搜索格的基础底色；可写颜色名，也可写染色玻璃名（如 LIGHT_BLUE_STAINED_GLASS_PANE）
+    # 静态占位用上面的 searching-item.material；这里只影响“正在搜索的那一格”。
+    background: LIGHT_GRAY_STAINED_GLASS_PANE
+    # 达到百分比后切换底色；按 percent 升序，最多 8 条。
+    # 默认四档形态：浅灰 -> 浅蓝 -> 黄 -> 橙；100% 时由真实战利品替换。
+    thresholds:
+      - percent: 25
+        background: LIGHT_BLUE_STAINED_GLASS_PANE
+      - percent: 50
+        background: YELLOW_STAINED_GLASS_PANE
+      - percent: 75
+        background: ORANGE_STAINED_GLASS_PANE
+  # 搜刮时必须空手
+  require-empty-hand: false
+  # 必须潜行（Shift）才能搜刮
+  sneak-to-loot: false
+  # 玩家移动超过多少格时取消搜刮（0 = 不检测）
+  cancel-on-move-distance: 1.5
+  # 玩家受伤时取消搜刮
+  cancel-on-damage: true
+  # 受到多少点伤害才取消（0.5 = 半颗心）
+  cancel-damage-threshold: 0.5
+  # 是否自动把揭示的战利品收入背包。默认 false：已揭示的格子必须点击拿走，
+  # 与 PhatLoots-Advanced 的“逐格刷新、手动取出”一致。
+  auto-collect: false
+  # 玩家提前关闭界面时，未拿走的物品如何处理：
+  #   LOSE = 直接消失（手动默认，未点击就拿不到）
+  #   AUTO = 自动收入背包   DROP = 掉落在脚下
+  close-action: LOSE
+  # 进度显示方式：BOSSBAR（Boss 血条） / ACTIONBAR（动作栏） / XP（经验条） / NONE（不显示）
+  # 注意：原版客户端打开容器界面时，这三种界面外进度都会被 GUI 遮挡，玩家实际看不到；
+  # 界面内真正可见的进度是 search.slot-progress 当前搜索格的 1-99 数字。
+  # 默认保留 BOSSBAR 兼容旧配置；只使用格内进度、想减少无效刷新时可改为 NONE。
+  progress-display: BOSSBAR
+  # 进度条样式
+  bar:
+    symbol: '|'
+    length: 20
+    filled-color: '&a'
+    empty-color: '&7'
+  # 允许被绑定为搜刮点的方块（不区分大小写）
+  # 1.8 与 1.13+ 的方块名都写上了，插件会自动匹配当前版本存在的那个
+  allowed-blocks:
+    - CHEST
+    - TRAPPED_CHEST
+    - BARREL
+    - SHULKER_BOX
+    - WHITE_SHULKER_BOX
+    - ORANGE_SHULKER_BOX
+    - MAGENTA_SHULKER_BOX
+    - LIGHT_BLUE_SHULKER_BOX
+    - YELLOW_SHULKER_BOX
+    - LIME_SHULKER_BOX
+    - PINK_SHULKER_BOX
+    - GRAY_SHULKER_BOX
+    - LIGHT_GRAY_SHULKER_BOX
+    - CYAN_SHULKER_BOX
+    - PURPLE_SHULKER_BOX
+    - BLUE_SHULKER_BOX
+    - BROWN_SHULKER_BOX
+    - GREEN_SHULKER_BOX
+    - RED_SHULKER_BOX
+    - BLACK_SHULKER_BOX
+    - FURNACE
+    - BLAST_FURNACE
+    - SMOKER
+    - HOPPER
+    - BREWING_STAND
+    - JUKEBOX
+    - CRAFTING_TABLE
+    - WORKBENCH
+    - ANVIL
+    - ENCHANTING_TABLE
+    - ENCHANTMENT_TABLE
+    - ENDER_CHEST
+    - BEACON
+    - CAULDRON
+    - LECTERN
+    - CARTOGRAPHY_TABLE
+    - SMITHING_TABLE
+    - FLETCHING_TABLE
+    - LOOM
+    - STONECUTTER
+    - GRINDSTONE
+    - COMPOSTER
+  # 搜刮节点被搜空后是否自动把方块变成空气（三角洲的"搜完即消失"）
+  # 单张表可用 /xrs break <表> 单独覆盖
+  break-block-after-loot: false
+  # 音效（留空则不播放；支持 1.8 与 1.13+ 两套名称，插件会自动转换）
+  sounds:
+    start: BLOCK_CHEST_OPEN
+    tick: BLOCK_NOTE_BLOCK_HAT
+    reveal: ENTITY_ITEM_PICKUP
+    finish: ENTITY_PLAYER_LEVELUP
+    cancel: ENTITY_VILLAGER_NO
+    fail: BLOCK_CHEST_LOCKED
+    denied: ENTITY_VILLAGER_NO
+  # 粒子效果
+  particles:
+    enabled: true
+    reveal: CRIT_MAGIC
+    finish: FIREWORKS_SPARK
+
+# ------------------------------------------------------------
+# 搜刮点保护
+# ------------------------------------------------------------
+protection:
+  # 防止爆炸破坏搜刮点
+  explosion: true
+  # 防止活塞推动搜刮点
+  piston: true
+  # 防止漏斗从搜刮点抽取物品
+  hopper: true
+  # 防止水流、岩浆破坏
+  liquid: true
+  # 防止火焰烧毁
+  fire: true
+  # 防止玩家用方块替换（放置方块覆盖）
+  block-place: true
+  # 允许管理员潜行+左键破坏搜刮点（用于拆除）
+  admin-break: true
+
+# ------------------------------------------------------------
+# 数据存储
+# ------------------------------------------------------------
+storage:
+  # H2      = 默认，单文件数据库，免安装（plugins/XrSearch/xrsearch.mv.db）
+  # MYSQL   = 多服同步（Velocity/BungeeCord 群组服），也兼容 MariaDB
+  # YAML    = 纯文本，仅建议临时测试使用
+  type: H2
+  # H2 数据库文件名（相对插件目录；只允许字母、数字、下划线、短横线）
+  h2:
+    file: xrsearch
+  mysql:
+    host: 127.0.0.1
+    port: 3306
+    database: minecraft
+    username: root
+    password: ''
+    table-prefix: xrsearch_
+    use-ssl: false
+    # 连接池大小
+    pool-size: 4
+
+# ------------------------------------------------------------
+# 经济（需要 Vault 与任意经济插件）
+# ------------------------------------------------------------
+economy:
+  enabled: true
+
+# ------------------------------------------------------------
+# 软依赖挂钩
+# ------------------------------------------------------------
+hooks:
+  placeholderapi: true
+  worldguard: true
+  itemsadder: true
+  # ItemsAdder 自定义方块自动绑定：自定义方块 ID -> 战利品表
+  # 也可以用 /xrs link <表> 直接绑定已放置的自定义方块
+  itemsadder-auto-link:
+    itemsadder:ruby_block: civilian
+  # CraftEngine（CE）软挂钩：自定义方块可右键搜刮、可被 /xrs link 绑定
+  # 自定义物品可用 /xrs add <表> ce <ID> 添加，或直接手拿物品用 /xrs add <表> hand
+  craftengine: true
+  # CraftEngine 自定义方块自动绑定：自定义方块 ID -> 战利品表
+  # ID 写法与 CE 配置一致，例如 default:palm_log / tutorial:topaz_block
+  # 支持带或不带 craftengine: 前缀；留空 {} 表示只使用手动 /xrs link 绑定
+  craftengine-auto-link: {}
+
+# ------------------------------------------------------------
+# 内置网页编辑器
+# ------------------------------------------------------------
+web-editor:
+  enabled: true
+  # 默认只监听本机；远程访问请改 bind 并设置 token
+  bind: 127.0.0.1
+  port: 8765
+  # 访问地址：http://127.0.0.1:8765/?token=你的token
+  token: ''
+  allow-remote: false
+  # 对外展示地址；留空时按 bind + port 自动拼。反代/端口映射时填完整地址。
+  public-url: ''
+
+# ------------------------------------------------------------
+# 全局掉落表（任何战利品表都会额外滚动的"公共奖池"）
+# 例如：所有箱子都有 5% 概率额外开出 1 个硬币
+# ------------------------------------------------------------
+global-loot:
+  enabled: false
+  tables: []

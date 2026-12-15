@@ -1,0 +1,669 @@
+package com.xrsearch.storage;
+
+import com.xrsearch.config.Settings;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * SQL 存储（H2 / MySQL / MariaDB 共用一套实现）。
+ * <p>
+ * H2 是默认存储：数据保存在 plugins/XrSearch/xrsearch.mv.db，单文件、免安装，
+ * 适合单机服和小服；MySQL / MariaDB 适合群组服，多台子服连同一个库即可同步冷却。
+ * <p>
+ * 驱动已经内置在插件 jar 中，开箱即用，不需要服务端额外安装。
+ */
+public final class SqlStorage implements Storage {
+
+    /** 数据库方言 */
+    public enum Dialect {
+        H2, MYSQL
+    }
+
+    private final JavaPlugin plugin;
+    private final Settings settings;
+    private final Dialect dialect;
+    private final String table;
+    private String url;
+    private String username;
+    private String password;
+    private volatile boolean available = false;
+    private volatile boolean closed = false;
+    /** H2/MySQL 共用连接池；H2 复用连接可显著降低单文件库的冷却查询开销 */
+    private final Deque<Connection> pool = new ArrayDeque<Connection>();
+    /** 记录连接最后一次归还时间；MySQL 只在空闲较久时做 isValid，避免每次冷却查询都发一次 ping。 */
+    private final Map<Connection, Long> pooledAt = new IdentityHashMap<Connection, Long>();
+    /** 同时借出的连接上限，避免千人服瞬时把 MySQL max_connections 打满 */
+    private final Semaphore permits;
+    private int poolSize = 4;
+
+    public SqlStorage(JavaPlugin plugin, Settings settings, String type) {
+        this.plugin = plugin;
+        this.settings = settings;
+        this.dialect = "H2".equalsIgnoreCase(type) ? Dialect.H2 : Dialect.MYSQL;
+        String prefix = settings.mysqlPrefix == null ? "xrsearch_" : settings.mysqlPrefix.trim();
+        // 表名会直接拼进 DDL/DML，必须限制为安全标识符；配置写错时回退默认值。
+        if (!prefix.matches("[A-Za-z_][A-Za-z0-9_]{0,31}")) {
+            plugin.getLogger().warning("mysql-prefix 不合法，已回退为 xrsearch_：" + settings.mysqlPrefix);
+            prefix = "xrsearch_";
+        }
+        this.table = prefix + "loot";
+        this.poolSize = Math.min(16, Math.max(1, settings.mysqlPoolSize));
+        this.permits = new Semaphore(poolSize, true);
+    }
+
+    public boolean isAvailable() {
+        return available;
+    }
+
+    @Override
+    public void init() {
+        closed = false;
+        boolean h2 = dialect == Dialect.H2;
+        File databaseFile = null;
+        if (h2) {
+            databaseFile = resolveH2File(settings.h2File);
+            File parent = databaseFile.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                plugin.getLogger().warning("无法创建 H2 数据目录：" + parent.getAbsolutePath());
+            }
+            // TRACE_LEVEL_FILE=0：H2 默认在异常时生成 xrsearch.trace.db，
+            // 会一直留在插件目录里且不易察觉；sqlite/mv 文件已够用，异常本身仍会以
+            // SQLException 抛到日志，所以直接关掉 trace 文件写入，保持插件目录干净。
+            url = "jdbc:h2:file:" + databaseFile.getAbsolutePath().replace('\\', '/')
+                    + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE"
+                    + ";DB_CLOSE_DELAY=-1;TRACE_LEVEL_FILE=0";
+            username = "sa";
+            password = "";
+        } else {
+            url = "jdbc:mysql://" + settings.mysqlHost + ":" + settings.mysqlPort + "/" + settings.mysqlDatabase
+                    + "?useSSL=" + settings.mysqlSsl
+                    + "&useUnicode=true&characterEncoding=utf8&autoReconnect=true&serverTimezone=Asia/Shanghai"
+                    + "&allowPublicKeyRetrieval=true&connectTimeout=5000&socketTimeout=30000&tcpKeepAlive=true";
+            username = settings.mysqlUsername;
+            password = settings.mysqlPassword;
+        }
+
+        if (!loadDriver()) {
+            plugin.getLogger().warning("未找到 " + (h2 ? "H2" : "MySQL") + " 驱动，将退回 YAML 存储。");
+            return;
+        }
+
+        boolean fresh = h2 && !new File(databaseFile.getAbsolutePath() + ".mv.db").exists()
+                && !new File(databaseFile.getAbsolutePath() + ".h2.db").exists();
+
+        Connection connection = null;
+        try {
+            connection = open();
+            createTable(connection);
+            available = true;
+            if (h2) {
+                plugin.getLogger().info("H2 存储已就绪：" + databaseFile.getAbsolutePath() + ".mv.db");
+            } else {
+                plugin.getLogger().info("MySQL 存储已连接：" + settings.mysqlHost + ":" + settings.mysqlPort
+                        + "/" + settings.mysqlDatabase);
+            }
+            if (fresh) {
+                migrateFromYaml(connection);
+            }
+        } catch (Throwable exception) {
+            plugin.getLogger().warning((h2 ? "H2" : "MySQL") + " 初始化失败（" + exception.getMessage()
+                    + "），将退回 YAML 存储。");
+            available = false;
+        } finally {
+            closeQuietly(connection);
+        }
+    }
+
+    private File resolveH2File(String configured) {
+        String text = configured == null || configured.trim().isEmpty() ? "xrsearch" : configured.trim();
+        File file = new File(text);
+        if (!file.isAbsolute()) {
+            file = new File(plugin.getDataFolder(), text);
+        }
+        return file;
+    }
+
+    private boolean loadDriver() {
+        if (dialect == Dialect.H2) {
+            try {
+                Class.forName("org.h2.Driver");
+                return true;
+            } catch (Throwable ignored) {
+                return false;
+            }
+        }
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+            return true;
+        } catch (Throwable ignored) {
+            try {
+                Class.forName("com.mysql.jdbc.Driver");
+                return true;
+            } catch (Throwable ignored2) {
+                return false;
+            }
+        }
+    }
+
+    private void createTable(Connection connection) throws SQLException {
+        Statement statement = timed(connection.createStatement());
+        try {
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + " ("
+                    + "uuid VARCHAR(36) NOT NULL, "
+                    + "point_key VARCHAR(255) NOT NULL, "
+                    + "loot_time BIGINT NOT NULL, "
+                    + "PRIMARY KEY (uuid, point_key))");
+            if (dialect == Dialect.H2) {
+                statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_" + table + "_time ON " + table + " (loot_time)");
+            } else {
+                try {
+                    statement.executeUpdate("CREATE INDEX idx_" + table + "_time ON " + table + " (loot_time)");
+                } catch (SQLException ignored) {
+                    // 索引已存在时忽略
+                }
+            }
+        } finally {
+            statement.close();
+        }
+    }
+
+    /** 第一次创建 H2 数据库时，把旧版 data.yml 的冷却记录迁移进来 */
+    private void migrateFromYaml(Connection connection) {
+        File legacy = new File(plugin.getDataFolder(), "data.yml");
+        if (!legacy.exists()) {
+            return;
+        }
+        YamlConfiguration configuration = YamlConfiguration.loadConfiguration(legacy);
+        ConfigurationSection players = configuration.getConfigurationSection("players");
+        if (players == null) {
+            return;
+        }
+        int count = 0;
+        PreparedStatement statement = null;
+        try {
+            statement = timed(connection.prepareStatement("INSERT INTO " + table
+                    + " (uuid, point_key, loot_time) VALUES (?, ?, ?)"));
+            for (String uuidText : players.getKeys(false)) {
+                UUID uuid;
+                try {
+                    uuid = UUID.fromString(uuidText);
+                } catch (Throwable ignored) {
+                    continue;
+                }
+                ConfigurationSection records = players.getConfigurationSection(uuidText);
+                if (records == null) {
+                    continue;
+                }
+                Map<String, Long> recordsMap = YamlStorage.readRecords(records);
+                for (Map.Entry<String, Long> record : recordsMap.entrySet()) {
+                    statement.setString(1, uuid.toString());
+                    // readRecords 已处理旧版点号嵌套和新版 %2E 编码，迁移后 key 与运行时一致。
+                    statement.setString(2, record.getKey());
+                    statement.setLong(3, record.getValue());
+                    statement.addBatch();
+                    count++;
+                }
+            }
+            statement.executeBatch();
+            plugin.getLogger().info("已从 data.yml 迁移 " + count + " 条冷却记录到 H2。");
+        } catch (Throwable exception) {
+            plugin.getLogger().warning("迁移 data.yml 到 H2 失败：" + exception.getMessage());
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    private Connection open() throws SQLException {
+        if (closed) {
+            throw new SQLException("存储已关闭");
+        }
+        // 同时借出的连接数必须有上限：只限制空闲池大小挡不住瞬时并发新建连接。
+        boolean acquired;
+        try {
+            acquired = permits.tryAcquire(5L, TimeUnit.SECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new SQLException("等待数据库连接被中断", exception);
+        }
+        if (!acquired) {
+            throw new SQLException("数据库连接池繁忙（上限 " + poolSize + "）");
+        }
+        boolean success = false;
+        try {
+            // H2 也复用连接：默认单文件库每次冷却查询都新建连接会明显放大主线程开销。
+            synchronized (pool) {
+                while (!pool.isEmpty()) {
+                    Connection pooled = pool.removeFirst();
+                    Long returnedAt = pooledAt.remove(pooled);
+                    try {
+                        if (pooled.isClosed()) {
+                            closePhysical(pooled);
+                            continue;
+                        }
+                        boolean idle = returnedAt == null
+                                || System.currentTimeMillis() - returnedAt.longValue() > 30000L;
+                        // MySQL 空闲超过 30 秒才 ping；高频冷却查询直接复用，避免每条查询多一次网络往返。
+                        if (dialect == Dialect.H2 || !idle || pooled.isValid(1)) {
+                            success = true;
+                            return pooled;
+                        }
+                    } catch (SQLException ignored) {
+                        // 失效连接直接丢弃
+                    }
+                    closePhysical(pooled);
+                }
+            }
+            Connection created = DriverManager.getConnection(url, username, password);
+            success = true;
+            return created;
+        } finally {
+            if (!success) {
+                permits.release();
+            }
+        }
+    }
+
+    @Override
+    public void save() {
+        // SQL 每次写入都是即时提交，无需额外保存
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        available = false;
+        synchronized (pool) {
+            for (Connection connection : pool) {
+                closePhysical(connection);
+            }
+            pool.clear();
+            pooledAt.clear();
+        }
+    }
+
+    @Override
+    public long getLastLoot(UUID uuid, String pointKey) {
+        if (uuid == null || pointKey == null || !available) {
+            return Storage.ERROR;
+        }
+        Connection connection = null;
+        PreparedStatement statement = null;
+        ResultSet resultSet = null;
+        boolean failed = false;
+        try {
+            connection = open();
+            statement = timed(connection.prepareStatement(
+                    "SELECT loot_time FROM " + table + " WHERE uuid = ? AND point_key = ?"));
+            statement.setString(1, uuid.toString());
+            statement.setString(2, pointKey);
+            resultSet = statement.executeQuery();
+            if (resultSet.next()) {
+                return resultSet.getLong(1);
+            }
+        } catch (Throwable exception) {
+            // 冷却查询失败不能静默：否则玩家会反复绕过冷却，且服主看不到原因。
+            failed = true;
+            warnStorage("读取冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+        } finally {
+            closeQuietly(resultSet);
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+        // 查询成功但没有记录是正常状态，必须返回 0；只有真正的读取异常才返回 ERROR。
+        return failed ? Storage.ERROR : 0L;
+    }
+
+    @Override
+    public boolean setLastLoot(UUID uuid, String pointKey, long time) {
+        if (uuid == null || pointKey == null || !available) {
+            return false;
+        }
+        Connection connection = null;
+        PreparedStatement statement = null;
+        try {
+            connection = open();
+            if (dialect == Dialect.H2) {
+                statement = timed(connection.prepareStatement("MERGE INTO " + table
+                        + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"));
+            } else {
+                statement = timed(connection.prepareStatement("INSERT INTO " + table
+                        + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
+                        + "ON DUPLICATE KEY UPDATE loot_time = VALUES(loot_time)"));
+            }
+            statement.setString(1, uuid.toString());
+            statement.setString(2, pointKey);
+            statement.setLong(3, time);
+            statement.executeUpdate();
+            return true;
+        } catch (Throwable exception) {
+            warnStorage("写入 " + dialect + " 冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+            return false;
+        } finally {
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public void remove(UUID uuid, String pointKey) {
+        if (uuid == null || pointKey == null || !available) {
+            return;
+        }
+        Connection connection = null;
+        PreparedStatement statement = null;
+        try {
+            connection = open();
+            statement = timed(connection.prepareStatement(
+                    "DELETE FROM " + table + " WHERE uuid = ? AND point_key = ?"));
+            statement.setString(1, uuid.toString());
+            statement.setString(2, pointKey);
+            statement.executeUpdate();
+        } catch (Throwable exception) {
+            // 删除失败会让 /xrs reset 看起来成功、实际仍冷却，必须留下可诊断日志。
+            warnStorage("删除冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+        } finally {
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public int remove(UUID uuid, Collection<String> pointKeys) {
+        if (uuid == null || !available || pointKeys == null || pointKeys.isEmpty()) {
+            return 0;
+        }
+        return deleteInChunks(uuid, pointKeys, false);
+    }
+
+    @Override
+    public int removePoints(Collection<String> pointKeys) {
+        if (!available || pointKeys == null || pointKeys.isEmpty()) {
+            return 0;
+        }
+        return deleteInChunks(null, pointKeys, true);
+    }
+
+    /**
+     * 分块 DELETE ... IN (...)，避免 1 万个点位产生 1 万次 JDBC 往返。
+     * 每批 400 个键，远低于 MySQL/H2 的参数上限；重复键先去重，计数才准确。
+     */
+    private int deleteInChunks(UUID uuid, Collection<String> pointKeys, boolean allPlayers) {
+        if (!available || pointKeys == null || pointKeys.isEmpty()) {
+            return 0;
+        }
+        Set<String> keys = new HashSet<String>();
+        for (String key : pointKeys) {
+            if (key != null && keys.size() < 100000) {
+                keys.add(key);
+            }
+        }
+        if (keys.isEmpty()) {
+            return 0;
+        }
+        Connection connection = null;
+        int count = 0;
+        try {
+            connection = open();
+            List<String> list = new ArrayList<String>(keys);
+            for (int start = 0; start < list.size(); start += 400) {
+                int end = Math.min(list.size(), start + 400);
+                List<String> batch = list.subList(start, end);
+                StringBuilder sql = new StringBuilder("DELETE FROM ").append(table).append(" WHERE ");
+                if (!allPlayers) {
+                    sql.append("uuid = ? AND ");
+                }
+                sql.append("point_key IN (");
+                for (int index = 0; index < batch.size(); index++) {
+                    if (index > 0) {
+                        sql.append(',');
+                    }
+                    sql.append('?');
+                }
+                sql.append(')');
+                PreparedStatement delete = null;
+                try {
+                    delete = timed(connection.prepareStatement(sql.toString()));
+                    int parameter = 1;
+                    if (!allPlayers) {
+                        delete.setString(parameter++, uuid.toString());
+                    }
+                    for (int index = 0; index < batch.size(); index++) {
+                        delete.setString(parameter++, batch.get(index));
+                    }
+                    count += delete.executeUpdate();
+                } finally {
+                    closeQuietly(delete);
+                }
+            }
+            return count;
+        } catch (Throwable exception) {
+            warnStorage("批量删除冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+            // 已经提交的批次不能当作没删；返回实际删除数，调用方提示才不会完全失真。
+            return count;
+        } finally {
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public int clearAll() {
+        if (!available) {
+            return 0;
+        }
+        Connection connection = null;
+        Statement statement = null;
+        try {
+            connection = open();
+            statement = timed(connection.createStatement());
+            // DELETE 会返回精确条数；TRUNCATE 在部分数据库里不返回行数，还会隐式提交。
+            return statement.executeUpdate("DELETE FROM " + table);
+        } catch (Throwable exception) {
+            warnStorage("清空冷却表失败", exception);
+            discard(connection);
+            connection = null;
+            return 0;
+        } finally {
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public int clean(long before, Collection<String> preserveKeys) {
+        if (!available) {
+            return 0;
+        }
+        Set<String> preserve = preserveKeys == null
+                ? java.util.Collections.<String>emptySet() : new HashSet<String>(preserveKeys);
+        Connection connection = null;
+        PreparedStatement keysStatement = null;
+        ResultSet resultSet = null;
+        int count = 0;
+        try {
+            connection = open();
+            // 先找出仍然有“早于 before”记录的键，再排除永久/超长冷却点位。
+            // 不对每条记录单独 DELETE：十万条记录会产生十万次往返。
+            Set<String> candidates = new HashSet<String>();
+            keysStatement = timed(connection.prepareStatement(
+                    "SELECT DISTINCT point_key FROM " + table + " WHERE loot_time < ?"));
+            keysStatement.setLong(1, before);
+            resultSet = keysStatement.executeQuery();
+            while (resultSet.next()) {
+                String key = resultSet.getString(1);
+                if (key != null && !preserve.contains(key)) {
+                    candidates.add(key);
+                }
+            }
+            // 先关闭游标再执行 DELETE：MySQL 在未读完结果集时复用同一连接执行写语句
+            // 可能报 "Commands out of sync"，即使默认驱动通常会缓冲结果集。
+            closeQuietly(resultSet);
+            resultSet = null;
+            closeQuietly(keysStatement);
+            keysStatement = null;
+            if (candidates.isEmpty()) {
+                return 0;
+            }
+            List<String> keys = new ArrayList<String>(candidates);
+            // 每批 400 个键，远低于 MySQL/H2 的参数上限，同时保持 SQL 长度可控。
+            for (int start = 0; start < keys.size(); start += 400) {
+                int end = Math.min(keys.size(), start + 400);
+                List<String> batch = keys.subList(start, end);
+                StringBuilder sql = new StringBuilder("DELETE FROM ").append(table)
+                        .append(" WHERE loot_time < ? AND point_key IN (");
+                for (int index = 0; index < batch.size(); index++) {
+                    if (index > 0) {
+                        sql.append(',');
+                    }
+                    sql.append('?');
+                }
+                sql.append(')');
+                PreparedStatement delete = null;
+                try {
+                    delete = timed(connection.prepareStatement(sql.toString()));
+                    delete.setLong(1, before);
+                    for (int index = 0; index < batch.size(); index++) {
+                        delete.setString(index + 2, batch.get(index));
+                    }
+                    count += delete.executeUpdate();
+                } finally {
+                    closeQuietly(delete);
+                }
+            }
+            return count;
+        } catch (Throwable exception) {
+            warnStorage("清理过期冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+            return count;
+        } finally {
+            closeQuietly(resultSet);
+            closeQuietly(keysStatement);
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public String name() {
+        String base = dialect == Dialect.H2 ? "H2" : "MYSQL";
+        return available ? base : base + "(不可用)";
+    }
+
+    /**
+     * 单条 JDBC 语句的最长执行时间。
+     * 冷却读写发生在玩家开箱/结束路径上，数据库网络卡死时不能让主线程无限等待；
+     * 超时后按“存储失败”处理，冷却逻辑会失败关闭，避免玩家绕过冷却。
+     */
+    private static final int QUERY_TIMEOUT_SECONDS = 3;
+
+    private static <T extends Statement> T timed(T statement) {
+        if (statement != null) {
+            try {
+                statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+            } catch (SQLException ignored) {
+                // 某些旧驱动不支持查询超时，保持默认行为。
+            }
+        }
+        return statement;
+    }
+
+    private volatile long lastStorageWarningAt = 0L;
+
+    private void warnStorage(String action, Throwable exception) {
+        long now = System.currentTimeMillis();
+        if (now - lastStorageWarningAt < 30000L) {
+            return;
+        }
+        lastStorageWarningAt = now;
+        plugin.getLogger().warning(action + ": " + exception.getMessage());
+    }
+
+    /** 查询失败后连接可能已半损坏，绝不能放回池里污染下一次请求。 */
+    private void discard(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        synchronized (pool) {
+            pooledAt.remove(connection);
+        }
+        closePhysical(connection);
+        permits.release();
+    }
+
+    private void closeQuietly(Connection connection) {
+        if (connection == null) {
+            return;
+        }
+        boolean pooled = false;
+        // 关服线程可能正在 close()：检查和放回必须在同一个 pool 锁内完成，
+        // 否则连接会被放回一个已经清空/关闭的连接池，既泄漏物理连接又会留下死连接。
+        synchronized (pool) {
+            if (!closed && available && pool.size() < poolSize) {
+                pool.addLast(connection);
+                pooledAt.put(connection, System.currentTimeMillis());
+                pooled = true;
+            } else {
+                pooledAt.remove(connection);
+            }
+        }
+        if (!pooled) {
+            closePhysical(connection);
+        }
+        permits.release();
+    }
+
+    private void closePhysical(Connection connection) {
+        if (connection != null) {
+            try {
+                connection.close();
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    private void closeQuietly(Statement statement) {
+        if (statement != null) {
+            try {
+                statement.close();
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+
+    private void closeQuietly(ResultSet resultSet) {
+        if (resultSet != null) {
+            try {
+                resultSet.close();
+            } catch (SQLException ignored) {
+            }
+        }
+    }
+}

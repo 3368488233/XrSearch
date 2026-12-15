@@ -1,0 +1,120 @@
+# ============================================================
+#  机密物资箱（示例）
+#  XrSearch v1.5.1 示例表（可自由修改）
+#  高级搜刮容器：顶级装备与稀有材料
+# ============================================================
+display-name: '&c机密物资箱'
+enabled: true
+reset-time: 1h
+global: true
+auto-loot: false
+break-block: false
+round-down: false
+cost: 0
+min-rolls: 3
+max-rolls: 5
+search-time: 6
+collection-chance: 35
+permission: ''
+sound: ''
+money: 0
+exp: 0
+collections:
+- military
+commands: []
+conditions: []
+
+entries:
+- id: classified_diamond_sword
+  weight: 10
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: LEGENDARY
+  auto-enchant: true
+  display-name: '&6%player% 的斩首者'
+  lore:
+  - '&8机密物资'
+  item:
+    material: DIAMOND_SWORD
+    amount: 1
+- id: classified_diamond_chest
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: LEGENDARY
+  auto-enchant: true
+  item:
+    material: DIAMOND_CHESTPLATE
+    amount: 1
+- id: classified_diamond_helmet
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: EPIC
+  auto-enchant: true
+  item:
+    material: DIAMOND_HELMET
+    amount: 1
+- id: classified_diamond_boots
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: EPIC
+  auto-enchant: true
+  item:
+    material: DIAMOND_BOOTS
+    amount: 1
+- id: classified_gapple
+  weight: 10
+  chance: 100
+  min-amount: 1
+  max-amount: 3
+  rarity: EPIC
+  item:
+    material: GOLDEN_APPLE:1
+    amount: 1
+- id: classified_diamond_block
+  weight: 4
+  chance: 50
+  min-amount: 1
+  max-amount: 2
+  rarity: MYTHIC
+  item:
+    material: DIAMOND_BLOCK
+    amount: 1
+- id: classified_ender_pearl
+  weight: 12
+  chance: 100
+  min-amount: 2
+  max-amount: 8
+  rarity: RARE
+  item:
+    material: ENDER_PEARL
+    amount: 1
+- id: classified_blaze
+  weight: 8
+  chance: 100
+  min-amount: 2
+  max-amount: 6
+  rarity: RARE
+  item:
+    material: BLAZE_ROD
+    amount: 1
+- id: classified_money
+  weight: 6
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  money: 300
+  rarity: COMMON
+- id: classified_exp
+  weight: 6
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  exp: 60
+  rarity: COMMON

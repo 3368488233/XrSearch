@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XrSearch 网页编辑器</title>
+<style>
+/* ---------- 主题变量：默认夜晚，白天由 data-theme="light" 覆盖 ---------- */
+:root{
+  color-scheme:dark;
+  --bg:#0f1115;
+  --panel:#161a22;
+  --panel-2:#131720;
+  --panel-3:#12161e;
+  --border:#262c38;
+  --border-soft:#1f2633;
+  --text:#e6e8ee;
+  --text-2:#c9d1e1;
+  --muted:#8b93a7;
+  --muted-2:#5f6b80;
+  --input:#121722;
+  --code-bg:#0b0e13;
+  --code-text:#d7e0f2;
+  --code-inline:#93c5fd;
+  --code-inline-bg:#161f2e;
+  --hover:#1d2431;
+  --accent:#2dd4bf;
+  --accent-text:#06251f;
+  --accent-2:#6ee7b7;
+  --accent-bg:#1f3b32;
+  --danger:#fca5a5;
+  --track:#0d1118;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#f4f6fa;
+  --panel:#ffffff;
+  --panel-2:#f8fafc;
+  --panel-3:#f1f5f9;
+  --border:#dbe2ec;
+  --border-soft:#e6ecf4;
+  --text:#1b2433;
+  --text-2:#33415c;
+  --muted:#5d6b82;
+  --muted-2:#7c889c;
+  --input:#ffffff;
+  --code-bg:#ffffff;
+  --code-text:#1f2a3d;
+  --code-inline:#1d4ed8;
+  --code-inline-bg:#e8efff;
+  --hover:#eef3f9;
+  --accent:#0e9488;
+  --accent-text:#ffffff;
+  --accent-2:#0b7a6f;
+  --accent-bg:#d8f3ee;
+  --danger:#c02626;
+  --track:#e7edf5;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);transition:background-color .18s,color .18s}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 22px;background:var(--panel);border-bottom:1px solid var(--border);transition:background-color .18s,border-color .18s}
+header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.5px}
+header h1 span{color:var(--accent)}
+header .right{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header .meta{font-size:12px;color:var(--muted)}
+.theme{display:flex;background:var(--track);border:1px solid var(--border);border-radius:8px;padding:3px}
+.theme button{background:transparent;border:0;color:var(--muted);padding:5px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+.theme button:hover{color:var(--text-2)}
+.theme button.active{background:var(--accent-bg);color:var(--accent-2)}
+main{display:grid;grid-template-columns:268px 1fr;height:calc(100vh - 58px)}
+aside{background:var(--panel-2);border-right:1px solid var(--border);padding:14px;overflow:auto;transition:background-color .18s,border-color .18s}
+aside h2{font-size:12px;color:var(--muted);letter-spacing:1px;margin:0 0 10px}
+#tables button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--text-2);padding:8px 10px;border-radius:7px;cursor:pointer;font-size:13px;line-height:1.35}
+#tables button:hover{background:var(--hover)}
+#tables button.active{background:var(--accent-bg)}
+#tables .label{display:block;color:inherit;font-weight:500}
+#tables button.active .label{color:var(--accent-2)}
+#tables .file{display:block;margin-top:2px;font-size:11px;color:var(--muted-2);font-family:Consolas,"SFMono-Regular",Menlo,monospace}
+#tables .empty{font-size:12px;color:var(--muted)}
+section{display:flex;flex-direction:column;min-width:0}
+.toolbar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--panel-3);border-bottom:1px solid var(--border);flex-wrap:wrap;transition:background-color .18s,border-color .18s}
+.toolbar .name{font-size:13px;color:var(--text-2);flex:1;min-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.toolbar .name b{font-weight:600;color:var(--text)}
+.toolbar .name code{margin-left:8px;font-size:11px;color:var(--muted);font-family:Consolas,"SFMono-Regular",Menlo,monospace}
+.tabs{display:flex;background:var(--track);border:1px solid var(--border);border-radius:8px;padding:3px}
+.tabs button{background:transparent;border:0;color:var(--muted);padding:6px 14px;border-radius:6px;cursor:pointer;font-size:12px}
+.tabs button.active{background:var(--accent-bg);color:var(--accent-2)}
+button.primary{background:var(--accent);color:var(--accent-text);border:0;border-radius:7px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.ghost{background:var(--hover);color:var(--text-2);border:1px solid var(--border);border-radius:7px;padding:8px 12px;cursor:pointer}
+button:hover{filter:brightness(1.06)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#editor{flex:1;width:100%;resize:none;border:0;outline:none;background:var(--code-bg);color:var(--code-text);font-family:Consolas,"SFMono-Regular",Menlo,monospace;font-size:13px;line-height:1.65;padding:18px 20px;tab-size:2;transition:background-color .18s,color .18s}
+#form{flex:1;overflow:auto;padding:18px 20px;display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:12px 18px;align-content:start;background:var(--code-bg);transition:background-color .18s}
+#form.hidden,#editor.hidden{display:none}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:var(--muted)}
+.field input{background:var(--input);border:1px solid var(--border);border-radius:7px;color:var(--text);padding:7px 9px;font-size:13px;outline:none}
+.field input:focus{border-color:var(--accent)}
+.field small{color:var(--muted-2);font-size:11px}
+.check{display:flex;align-items:center;gap:8px;padding-top:18px}
+.check input{width:16px;height:16px;accent-color:var(--accent)}
+.check label{font-size:13px;color:var(--text-2)}
+#status{padding:7px 16px;font-size:12px;color:var(--muted);background:var(--panel-3);border-top:1px solid var(--border);min-height:30px;transition:background-color .18s,border-color .18s}
+#status.ok{color:var(--accent-2)}.bad{color:var(--danger)}
+.hint{padding:9px 16px;background:var(--panel-2);border-bottom:1px solid var(--border-soft);color:var(--muted);font-size:12px;transition:background-color .18s,border-color .18s}
+.hint code{color:var(--code-inline);background:var(--code-inline-bg);padding:1px 5px;border-radius:4px}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{display:none}#form{grid-template-columns:1fr}header .meta{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>XrSearch <span>网页编辑器</span></h1>
+  <div class="right">
+    <div class="meta">表单 / YAML 双模式 · 保存后自动热重载 · Ctrl+S 保存</div>
+    <div class="theme" id="theme" role="group" aria-label="界面主题">
+      <button type="button" data-mode="auto" title="按现实时间自动切换（07:00-18:59 白天）">自动</button>
+      <button type="button" data-mode="light">白天</button>
+      <button type="button" data-mode="dark">夜晚</button>
+    </div>
+  </div>
+</header>
+<main>
+  <aside>
+    <h2>战利品表</h2>
+    <div id="tables"><div class="empty">加载中...</div></div>
+  </aside>
+  <section>
+    <div class="toolbar">
+      <div class="name" id="current">未选择战利品表</div>
+      <div class="tabs">
+        <button id="tabForm" class="active">表单</button>
+        <button id="tabYaml">YAML</button>
+      </div>
+      <button class="ghost" id="reloadBtn">重载全部</button>
+      <button class="primary" id="saveBtn">保存</button>
+    </div>
+    <div class="hint" id="hint">表单编辑表级参数；条目明细、子奖池和条件在 <code>YAML</code> 标签页编辑。保存前会自动校验。</div>
+    <div id="form"></div>
+    <textarea id="editor" class="hidden" spellcheck="false" placeholder="从左侧选择一张战利品表..."></textarea>
+    <div id="status">就绪</div>
+  </section>
+</main>
+<script>
+/* ---------- 主题：自动 / 白天 / 夜晚，自动按现实时间 ---------- */
+const THEME_KEY = 'xrsearch-editor-theme';
+const DAY_START = 7;
+const DAY_END = 19;
+const themeBox = document.getElementById('theme');
+let themeMode = readThemeMode();
+let themeTimer = 0;
+
+function readThemeMode() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark' || saved === 'auto') return saved;
+  } catch (e) { /* 隐私模式禁用 localStorage 时忽略 */ }
+  return 'auto';
+}
+function resolvedTheme() {
+  if (themeMode !== 'auto') return themeMode;
+  const hour = new Date().getHours();
+  return hour >= DAY_START && hour < DAY_END ? 'light' : 'dark';
+}
+function applyTheme() {
+  const theme = resolvedTheme();
+  document.documentElement.setAttribute('data-theme', theme);
+  themeBox.querySelectorAll('button').forEach(b => {
+    const on = b.dataset.mode === themeMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+function setThemeMode(mode) {
+  themeMode = mode;
+  try { localStorage.setItem(THEME_KEY, mode); } catch (e) { /* 忽略 */ }
+  applyTheme();
+  scheduleThemeTick();
+}
+function scheduleThemeTick() {
+  if (themeTimer) { clearInterval(themeTimer); themeTimer = 0; }
+  if (themeMode !== 'auto') return;
+  // 每分钟检查一次现实时间；跨过 07:00 / 19:00 时自动换色。
+  themeTimer = setInterval(applyTheme, 60000);
+}
+themeBox.querySelectorAll('button').forEach(b => {
+  b.addEventListener('click', () => setThemeMode(b.dataset.mode));
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) applyTheme();
+});
+applyTheme();
+scheduleThemeTick();
+
+/* ---------- 基础工具 ---------- */
+const token = new URLSearchParams(location.search).get('token') || '';
+const editor = document.getElementById('editor');
+const formBox = document.getElementById('form');
+const statusBox = document.getElementById('status');
+const current = document.getElementById('current');
+const hint = document.getElementById('hint');
+let active = '';
+let activeLabel = '';
+let mode = 'form';
+
+const fields = [
+  {key:'display-name', label:'显示名', type:'text', hint:'支持 & 颜色代码'},
+  {key:'reset-time', label:'重置时间', type:'text', fallback:'5m', hint:'300 / 5m / 1h / -1（永不重置）'},
+  {key:'enabled', label:'启用', type:'bool', fallback:'true'},
+  {key:'global', label:'全局共享', type:'bool', fallback:'false'},
+  {key:'auto-loot', label:'自动拾取', type:'bool', fallback:'false'},
+  {key:'auto-name', label:'自动命名', type:'bool', fallback:'false'},
+  {key:'break-block', label:'搜完消失', type:'bool', fallback:'false'},
+  {key:'round-down', label:'冷却向下取整', type:'bool', fallback:'false'},
+  {key:'permission', label:'权限节点', type:'text', hint:'留空表示不限制'},
+  {key:'cost', label:'开启花费', type:'number', fallback:'0', hint:'Vault 金币'},
+  {key:'min-rolls', label:'最少件数', type:'number', fallback:'1'},
+  {key:'max-rolls', label:'最多件数', type:'number', fallback:'1'},
+  {key:'search-time', label:'搜刮耗时（秒）', type:'text', fallback:'-1', hint:'-1 表示跟随全局'},
+  {key:'collection-chance', label:'子奖池概率（%）', type:'number', fallback:'25'},
+  {key:'money', label:'额外金钱', type:'number', fallback:'0'},
+  {key:'exp', label:'额外经验', type:'number', fallback:'0'},
+  {key:'sound', label:'开箱音效', type:'text', hint:'留空使用全局'}
+];
+
+function setStatus(text, ok) {
+  statusBox.textContent = text;
+  statusBox.className = ok === undefined ? '' : (ok ? 'ok' : 'bad');
+}
+function apiUrl(path, extra) {
+  const q = [];
+  if (token) q.push('token=' + encodeURIComponent(token));
+  if (extra) q.push(extra);
+  return path + (q.length ? '?' + q.join('&') : '');
+}
+async function api(path, options) {
+  const res = await fetch(path, options);
+  if (!res.ok) throw new Error((await res.text()) || ('HTTP ' + res.status));
+  return res;
+}
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function unquote(value) {
+  let v = (value == null ? '' : String(value)).trim();
+  if ((v.startsWith("'") && v.endsWith("'")) || (v.startsWith('"') && v.endsWith('"'))) {
+    v = v.substring(1, v.length - 1);
+  }
+  return v;
+}
+function yamlString(value) {
+  const v = String(value == null ? '' : value);
+  if (v === '') return "''";
+  if (/^(true|false|null|~|yes|no|on|off)$/i.test(v) || /[:#\[\]{}&*!|>'"%@`]/.test(v) || /^[-?:,\s]|\s$/.test(v)) {
+    return "'" + v.replace(/'/g, "''") + "'";
+  }
+  return v;
+}
+function rootLines(text) {
+  return text.split(/\r?\n/).map((line, index) => {
+    const match = /^([A-Za-z0-9_-]+):(.*)$/.exec(line);
+    return {line, index, key: match ? match[1] : null, value: match ? match[2] : null};
+  });
+}
+function readRoot(text, key) {
+  for (const item of rootLines(text)) {
+    if (item.key === key) return unquote(item.value);
+  }
+  return '';
+}
+function writeRoot(text, key, value) {
+  const lines = text.split(/\r?\n/);
+  let found = false;
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^([A-Za-z0-9_-]+):(.*)$/.exec(lines[i]);
+    if (match && match[1] === key) {
+      lines[i] = key + ': ' + value;
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    let insertAt = lines.length;
+    for (let i = 0; i < lines.length; i++) {
+      if (/^entries:\s*$/.test(lines[i])) { insertAt = i; break; }
+    }
+    lines.splice(insertAt, 0, key + ': ' + value);
+  }
+  return lines.join('\n');
+}
+function renderForm(text) {
+  formBox.innerHTML = '';
+  fields.forEach(field => {
+    const wrap = document.createElement('div');
+    if (field.type === 'bool') {
+      wrap.className = 'check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.id = 'f_' + field.key;
+      // 缺省键必须用表插件的默认值：enabled 缺省为 true，不能因为表单没显示就写成 false。
+      const raw = readRoot(text, field.key);
+      input.checked = /^true$/i.test(raw === '' ? (field.fallback || 'false') : raw);
+      const label = document.createElement('label');
+      label.htmlFor = input.id;
+      label.textContent = field.label;
+      wrap.appendChild(input);
+      wrap.appendChild(label);
+    } else {
+      wrap.className = 'field';
+      const label = document.createElement('label');
+      label.htmlFor = 'f_' + field.key;
+      label.textContent = field.label;
+      const input = document.createElement('input');
+      input.id = 'f_' + field.key;
+      input.type = field.type === 'number' ? 'number' : 'text';
+      if (field.type === 'number') input.step = 'any';
+      const raw = readRoot(text, field.key);
+      input.value = raw === '' ? (field.fallback || '') : raw;
+      wrap.appendChild(label);
+      wrap.appendChild(input);
+      if (field.hint) {
+        const small = document.createElement('small');
+        small.textContent = field.hint;
+        wrap.appendChild(small);
+      }
+    }
+    formBox.appendChild(wrap);
+  });
+}
+function syncFormToYaml() {
+  let text = editor.value || '';
+  fields.forEach(field => {
+    const input = document.getElementById('f_' + field.key);
+    if (!input) return;
+    const value = field.type === 'bool' ? (input.checked ? 'true' : 'false') : yamlString(input.value);
+    text = writeRoot(text, field.key, value);
+  });
+  editor.value = text;
+}
+function switchMode(next) {
+  if (next === mode) return;
+  if (mode === 'form' && next === 'yaml') syncFormToYaml();
+  if (mode === 'yaml' && next === 'form') renderForm(editor.value);
+  mode = next;
+  document.getElementById('tabForm').classList.toggle('active', mode === 'form');
+  document.getElementById('tabYaml').classList.toggle('active', mode === 'yaml');
+  formBox.classList.toggle('hidden', mode !== 'form');
+  editor.classList.toggle('hidden', mode !== 'yaml');
+  hint.innerHTML = mode === 'form'
+    ? '表单编辑表级参数；条目明细、子奖池和条件在 <code>YAML</code> 标签页编辑。保存前会自动校验。'
+    : '直接编辑 YAML；字段说明见 <code>docs/02-配置文档.md</code>。保存会先校验格式，再写回 <code>plugins/XrSearch/loot/</code>。';
+}
+function updateTitle() {
+  if (!active) {
+    current.textContent = '未选择战利品表';
+    return;
+  }
+  current.innerHTML = '<b>' + escapeHtml(activeLabel || active) + '</b><code>' + escapeHtml(active) + '.yml</code>';
+}
+function renderTableList(items) {
+  const box = document.getElementById('tables');
+  box.innerHTML = '';
+  if (!items.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = '没有战利品表';
+    box.appendChild(empty);
+    return;
+  }
+  items.forEach(item => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.name = item.name;
+    const entryValue = Number(item.entries);
+    const entryCount = Number.isFinite(entryValue) ? Math.max(0, Math.trunc(entryValue)) : 0;
+    b.innerHTML = '<span class="label">' + escapeHtml(item.display || item.name) + '</span>'
+      + '<span class="file">' + escapeHtml(item.name) + '.yml · ' + entryCount + ' 条</span>';
+    b.onclick = () => openTable(item.name, item.display || item.name, b);
+    box.appendChild(b);
+  });
+}
+async function loadTables() {
+  try {
+    const text = await (await api(apiUrl('/api/tables'))).text();
+    let items;
+    try {
+      items = JSON.parse(text);
+    } catch (e) {
+      // 兼容旧版服务端：每行一个表名。
+      items = text.split('\n').map(s => s.trim()).filter(Boolean).map(name => ({name: name, display: name, entries: 0}));
+    }
+    renderTableList(items);
+    const keep = items.find(item => item.name === active);
+    if (keep) {
+      activeLabel = keep.display || keep.name;
+      updateTitle();
+      const btn = document.querySelector('#tables button[data-name="' + active + '"]');
+      if (btn) btn.classList.add('active');
+    } else if (items.length) {
+      await openTable(items[0].name, items[0].display || items[0].name, document.querySelector('#tables button'));
+    }
+    setStatus('已加载 ' + items.length + ' 张战利品表', true);
+  } catch (e) { setStatus('加载失败：' + e.message, false); }
+}
+async function openTable(name, label, btn) {
+  try {
+    active = name;
+    activeLabel = label || name;
+    document.querySelectorAll('#tables button').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    updateTitle();
+    const text = await (await api(apiUrl('/api/table', 'name=' + encodeURIComponent(name)))).text();
+    editor.value = text;
+    renderForm(text);
+    switchMode('form');
+    setStatus('已打开 ' + (activeLabel || name), true);
+  } catch (e) { setStatus('打开失败：' + e.message, false); }
+}
+async function save() {
+  if (!active) return;
+  try {
+    if (mode === 'form') syncFormToYaml();
+    setStatus('保存中...');
+    const response = await api(apiUrl('/api/table', 'name=' + encodeURIComponent(active)), {
+      method: 'POST',
+      headers: {'Content-Type': 'text/yaml; charset=UTF-8'},
+      body: editor.value
+    });
+    const result = (await response.text()).trim();
+    renderForm(editor.value);
+    if (result === 'SAVED_PENDING') {
+      setStatus('文件已写入，但内存重载超时；请点击“重载全部”确认最新内容', false);
+    } else {
+      setStatus('已保存并触发热重载：' + (activeLabel || active), true);
+    }
+    await loadTables();
+  } catch (e) { setStatus('保存失败：' + e.message, false); }
+}
+async function reloadAll() {
+  try {
+    await api(apiUrl('/api/reload'), {method: 'POST'});
+    setStatus('已重载全部战利品表', true);
+    await loadTables();
+  } catch (e) { setStatus('重载失败：' + e.message, false); }
+}
+document.getElementById('saveBtn').onclick = save;
+document.getElementById('reloadBtn').onclick = reloadAll;
+document.getElementById('tabForm').onclick = () => switchMode('form');
+document.getElementById('tabYaml').onclick = () => switchMode('yaml');
+editor.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+});
+loadTables();
+</script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XrSearch 1.5.39 安装教程</title>
+<style>
+  :root {
+    --bg: #0f1218;
+    --panel: #171c25;
+    --panel-2: #1d2430;
+    --text: #e8edf5;
+    --muted: #9aa8bb;
+    --line: #2a3442;
+    --accent: #62d6b0;
+    --accent-2: #8ab4ff;
+    --warn: #ffcc66;
+    --danger: #ff8f8f;
+    --code: #0b0e13;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(98,214,176,.12), transparent 60%), var(--bg);
+    color: var(--text);
+    font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    line-height: 1.75;
+    font-size: 16px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: blur(14px);
+    background: rgba(15,18,24,.82);
+    border-bottom: 1px solid var(--line);
+  }
+  .header-inner {
+    max-width: 1120px; margin: 0 auto; padding: 14px 22px;
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .brand-mark {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #3a9f88);
+    color: #06110d; font-weight: 900; display: grid; place-items: center;
+    box-shadow: 0 8px 24px rgba(98,214,176,.22); flex: 0 0 auto;
+  }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
+  .brand-text strong { font-size: 16px; letter-spacing: .2px; }
+  .brand-text span { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 13px; padding: 4px 0; }
+  nav a:hover { color: var(--accent); }
+  main { max-width: 1120px; margin: 0 auto; padding: 44px 22px 72px; }
+  .hero {
+    border: 1px solid var(--line);
+    background: linear-gradient(145deg, rgba(29,36,48,.95), rgba(23,28,37,.82));
+    border-radius: 20px; padding: 34px 32px; margin-bottom: 28px;
+    position: relative; overflow: hidden;
+  }
+  .hero::after {
+    content: ""; position: absolute; width: 280px; height: 280px; right: -80px; top: -120px;
+    border-radius: 50%; background: radial-gradient(circle, rgba(98,214,176,.22), transparent 68%);
+  }
+  .eyebrow { color: var(--accent); font-size: 13px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+  h1 { font-size: clamp(30px, 4vw, 44px); line-height: 1.2; margin: 10px 0 12px; letter-spacing: -0.6px; }
+  .lead { color: #c3cedd; max-width: 820px; margin: 0; font-size: 17px; }
+  .hero-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+  .pill {
+    border: 1px solid rgba(98,214,176,.25); background: rgba(98,214,176,.09);
+    color: #bff3e2; border-radius: 999px; padding: 7px 12px; font-size: 12px;
+  }
+  .layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; align-items: start; }
+  aside {
+    position: sticky; top: 82px; border: 1px solid var(--line); background: rgba(23,28,37,.7);
+    border-radius: var(--radius); padding: 18px;
+  }
+  aside strong { display: block; font-size: 13px; color: var(--muted); margin-bottom: 10px; letter-spacing: .5px; }
+  aside a { display: block; color: #c6d2e2; text-decoration: none; font-size: 14px; padding: 7px 8px; border-radius: 8px; }
+  aside a:hover { background: var(--panel-2); color: var(--accent); }
+  article { min-width: 0; }
+  section {
+    border: 1px solid var(--line); background: rgba(23,28,37,.74);
+    border-radius: var(--radius); padding: 26px 28px; margin-bottom: 18px;
+  }
+  h2 { font-size: 23px; margin: 0 0 10px; letter-spacing: -0.2px; }
+  h3 { font-size: 17px; margin: 24px 0 8px; color: #dce7f5; }
+  p { margin: 10px 0; color: #c6d2e2; }
+  ul, ol { margin: 10px 0 10px 22px; padding: 0; color: #c6d2e2; }
+  li { margin: 6px 0; }
+  strong { color: #f2f7ff; }
+  code {
+    font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+    background: #11161e; border: 1px solid #263242; border-radius: 6px;
+    padding: 2px 6px; color: #a7e9d4; font-size: 13px;
+  }
+  pre {
+    background: var(--code); border: 1px solid #263242; border-radius: 12px;
+    padding: 16px 18px; overflow: auto; line-height: 1.65; margin: 12px 0;
+  }
+  pre code { background: transparent; border: 0; padding: 0; color: #cfe7dd; font-size: 13px; }
+  .note, .warn, .ok {
+    border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 14px;
+    border: 1px solid;
+  }
+  .note { background: rgba(138,180,255,.08); border-color: rgba(138,180,255,.24); color: #c9dcff; }
+  .warn { background: rgba(255,204,102,.08); border-color: rgba(255,204,102,.24); color: #ffe1a3; }
+  .ok { background: rgba(98,214,176,.08); border-color: rgba(98,214,176,.24); color: #bff3e2; }
+  .steps { counter-reset: step; list-style: none; margin-left: 0; }
+  .steps > li { counter-increment: step; position: relative; padding-left: 42px; margin: 16px 0; }
+  .steps > li::before {
+    content: counter(step); position: absolute; left: 0; top: 0;
+    width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+    background: rgba(98,214,176,.12); color: var(--accent); border: 1px solid rgba(98,214,176,.24);
+    font-size: 13px; font-weight: 800;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mini { border: 1px solid var(--line); background: var(--panel-2); border-radius: 10px; padding: 14px; }
+  .mini b { display: block; color: #eaf3ff; margin-bottom: 4px; font-size: 14px; }
+  .mini span { color: var(--muted); font-size: 13px; }
+  footer { max-width: 1120px; margin: 0 auto; padding: 0 22px 42px; color: #7f8da1; font-size: 13px; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+    aside strong { grid-column: 1 / -1; }
+    .header-inner { flex-direction: column; align-items: flex-start; }
+    nav { gap: 4px 10px; }
+  }
+  @media (max-width: 620px) {
+    main { padding: 26px 14px 54px; }
+    .hero { padding: 24px 18px; }
+    section { padding: 20px 16px; }
+    .grid-2 { grid-template-columns: 1fr; }
+    aside { grid-template-columns: 1fr; }
+    h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark">XR</div>
+      <div class="brand-text"><strong>XrSearch 安装教程</strong><span>版本 1.5.39 · 全版本容器搜刮</span></div>
+    </div>
+    <nav>
+      <a href="#prepare">准备</a>
+      <a href="#install">安装</a>
+      <a href="#bind">绑定点位</a>
+      <a href="#config">配置</a>
+      <a href="#verify">验收</a>
+      <a href="#faq">排查</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="eyebrow">Installation Guide</div>
+    <h1>把搜刮系统装进你的服务器</h1>
+    <p class="lead">从备份、替换 jar、启动检查，到绑定第一个箱子、调四档玻璃板，再到取完自动关闭。按顺序做完即可上线，不需要资源包。</p>
+    <div class="hero-meta">
+      <span class="pill">Paper / Spigot 1.8.8–26.4</span>
+      <span class="pill">Folia 26.3</span>
+      <span class="pill">Java 8 / 17 / 21 / 25</span>
+      <span class="pill">H2 / MySQL / YAML</span>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside>
+      <strong>本页目录</strong>
+      <a href="#prepare">1. 安装前准备</a>
+      <a href="#install">2. 放入 jar 并启动</a>
+      <a href="#bind">3. 绑定搜刮点</a>
+      <a href="#config">4. 四档玻璃板配置</a>
+      <a href="#web">5. 网页编辑器</a>
+      <a href="#verify">6. 验收清单</a>
+      <a href="#faq">7. 常见问题</a>
+      <a href="#upgrade">8. 升级与回滚</a>
+    </aside>
+
+    <article>
+      <section id="prepare">
+        <h2>1. 安装前准备</h2>
+        <p>先确认服务端核心与 Java。XrSearch 编译目标是 Java 8 字节码，但服务端自身仍需满足对应版本要求。</p>
+        <div class="grid-2">
+          <div class="mini"><b>Paper / Spigot</b><span>1.8.8 至 26.4；1.8–1.12 使用传统材质名，1.13+ 自动切扁平化。</span></div>
+          <div class="mini"><b>Folia</b><span>26.3 已适配；玩家相关操作会调度到区域线程。</span></div>
+          <div class="mini"><b>Java</b><span>1.8–1.16 用 Java 8；1.20.6 用 Java 21；26.x 用 Java 25。</span></div>
+          <div class="mini"><b>存储</b><span>默认 H2，单文件免安装；群组服可改 MySQL / MariaDB。</span></div>
+        </div>
+        <div class="warn"><strong>先备份。</strong>停服后完整复制一份服务器目录，至少备份 <code>plugins/</code>、<code>world</code> 与数据库。不要在服还开着时直接覆盖 jar。</div>
+      </section>
+
+      <section id="install">
+        <h2>2. 放入 jar 并启动</h2>
+        <ol class="steps">
+          <li><strong>停服。</strong>在控制台执行 <code>stop</code>，等待进程完全退出，不要直接杀进程。</li>
+          <li><strong>删除旧版。</strong>进入 <code>plugins/</code>，删除旧的 <code>XrSearch-*.jar</code>；不要同时保留两个版本。</li>
+          <li><strong>放入新 jar。</strong>把 <code>XrSearch-1.5.39.jar</code> 放进 <code>plugins/</code>。</li>
+          <li><strong>启动服务端。</strong>观察控制台，出现 <code>Enabling XrSearch v1.5.39</code> 与 <code>XrSearch v1.5.39 启动完成</code> 即加载成功。</li>
+          <li><strong>首次生成配置。</strong>插件会创建 <code>plugins/XrSearch/config.yml</code>、<code>messages.yml</code>、<code>loot/</code> 与 H2 数据库。</li>
+        </ol>
+        <pre><code>[XrSearch] Enabling XrSearch v1.5.39
+[XrSearch] 已加载 3 张战利品表。
+[XrSearch] H2 存储已就绪：plugins/XrSearch/xrsearch.mv.db
+[XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/
+[XrSearch] XrSearch v1.5.39 启动完成</code></pre>
+        <div class="note">如果日志出现“网页编辑器启动失败”，游戏内搜刮仍可正常使用。通常是 8765 端口被占用，改 <code>web-editor.port</code> 后重启即可。</div>
+        <div class="ok"><strong>1.5.39 变更：</strong>同一 tick 先揭示战利品，再刷新新的活动格；取消搜索时动作栏立即清空，不再残留最后一帧。旧配置、旧战利品表、旧数据库可直接沿用。</div>
+      </section>
+
+      <section id="bind">
+        <h2>3. 绑定第一个搜刮点</h2>
+        <p>拿一张已有的战利品表，把准星对准箱子、桶、熔炉等允许的方块，执行命令：</p>
+        <pre><code>/xrs link civilian</code></pre>
+        <p>看到“已绑定”后，右键那个方块即可打开搜刮界面。检查已绑定点位：</p>
+        <pre><code>/xrs points</code></pre>
+        <ul>
+          <li><code>/xrs unlink</code>：解除准星方块的绑定。</li>
+          <li><code>/xrs auto civilian 8</code>：扫描附近 8 格容器并批量绑定，适合副本布点。</li>
+          <li><code>/xrs test civilian</code>：调试模拟一次搜刮，不记冷却。</li>
+        </ul>
+        <div class="ok">第一次测试建议用 <code>civilian</code> 表，确认能打开界面、能看到格内数字、能取走物品。</div>
+      </section>
+
+      <section id="config">
+        <h2>4. 四档玻璃板配置</h2>
+        <p>1.5.39 默认是平面玻璃板。没有物品的格子保持空气；只有实际会出物品的格子铺白色静态板；当前搜索格按进度换四档颜色。</p>
+        <pre><code>search:
+  placeholder-shape: PANE
+  searching-item:
+    material: WHITE_STAINED_GLASS_PANE
+    name: '&amp;f搜索中'
+  slot-progress:
+    enabled: true
+    background: LIGHT_GRAY_STAINED_GLASS_PANE
+    thresholds:
+      - percent: 25
+        background: LIGHT_BLUE_STAINED_GLASS_PANE
+      - percent: 50
+        background: YELLOW_STAINED_GLASS_PANE
+      - percent: 75
+        background: ORANGE_STAINED_GLASS_PANE</code></pre>
+        <ul>
+          <li><code>PANE</code>：玻璃板，默认，推荐。</li>
+          <li><code>BLOCK</code>：立体玻璃块，想要旧版视觉时改这一行。</li>
+          <li><code>AUTO</code>：按材质名后缀判断板/块。</li>
+        </ul>
+        <p>改完执行 <code>/xrs reload</code>。如果只想关掉格内数字，把 <code>slot-progress.enabled</code> 改成 <code>false</code>；如果连底部 HUD 也不要，把 <code>progress-display</code> 改成 <code>NONE</code>。</p>
+        <div class="warn">静态占位与四档底色要使用同一种形态。不要静态写玻璃板、四档写玻璃块，否则界面会板块混用。</div>
+      </section>
+
+      <section id="web">
+        <h2>5. 网页编辑器</h2>
+        <p>默认只监听本机，地址在启动日志里。浏览器打开：</p>
+        <pre><code>http://127.0.0.1:8765/</code></pre>
+        <p>左侧选表，右侧可视化改显示名、重置时间、掉落数量、搜刮耗时与条目；也可以切到 YAML 模式直接编辑。保存前会做语法与语义校验，保存成功后自动重载。</p>
+        <div class="warn">不要把 <code>allow-remote</code> 直接开给公网。远程访问必须设置至少 16 位 <code>token</code>，并通过反向代理加 HTTPS；否则只监听 <code>127.0.0.1</code>。</div>
+      </section>
+
+      <section id="verify">
+        <h2>6. 验收清单</h2>
+        <ol class="steps">
+          <li><strong>版本。</strong><code>/xrs version</code> 显示 1.5.39 与正确的服务端版本。</li>
+          <li><strong>兼容诊断。</strong><code>/xrs compat</code> 检查表数量、空表、失效子奖池、绑定点位、存储与网页编辑器。</li>
+          <li><strong>27 格。</strong>打开 <code>done5</code> 或自己的表：空槽是空气，有物品的格子才有白色玻璃板，当前格显示 1–99。</li>
+          <li><strong>四档。</strong>同一件物品从低到高应看到浅灰、浅蓝、黄色、橙色；到 100% 变成真实战利品。</li>
+          <li><strong>取完关闭。</strong>逐格取走全部物品，界面应自动关闭，没有复制或卡死。</li>
+          <li><strong>45 格。</strong>用 <code>/xrs aniget big45</code> 或自己的大表检查 5 行布局。</li>
+          <li><strong>重载。</strong><code>/xrs reload</code> 应在几十毫秒内完成；TPS 不应因空载重载明显下降。</li>
+        </ol>
+        <div class="note">1.8–1.12 客户端会把 65–99 的数量显示成 64，1% 的“数量 1”会被原版隐藏；这是客户端限制，不是插件漏刷。</div>
+      </section>
+
+      <section id="faq">
+        <h2>7. 常见问题</h2>
+        <h3>右键没有反应</h3>
+        <p>先看 <code>/xrs points</code> 是否有这个坐标；确认方块类型在 <code>search.allowed-blocks</code>；确认没有其他插件取消右键事件。</p>
+        <h3>格子里没有数字</h3>
+        <p>检查 <code>slot-progress.enabled</code> 是否为 true；检查当前格是否已经 100% 变成战利品；1% 时数量 1 不显示数字是原版行为。</p>
+        <h3>玻璃是方块不是板</h3>
+        <p>把 <code>search.placeholder-shape</code> 改成 <code>PANE</code>，再执行 <code>/xrs reload</code>。</p>
+        <h3>空槽也有玻璃</h3>
+        <p>空槽本应为空气。若看到玻璃，确认该格是否真的会出物品；检查是否使用了旧版本 jar，或把测试表误当成正式表。</p>
+        <h3>网页打不开</h3>
+        <p>确认服务端与浏览器在同一台机器；检查 8765 端口；远程访问要设置 token 与 bind，并放行防火墙。</p>
+      </section>
+
+      <section id="upgrade">
+        <h2>8. 升级与回滚</h2>
+        <p>升级：停服，删除旧 jar，放入 1.5.39，启动，执行 <code>/xrs compat</code>。旧 <code>config.yml</code>、<code>loot/</code> 与数据库可直接沿用。</p>
+        <p>回滚：停服，换回上一版 jar，启动即可。1.5.39 没有新增配置键，回滚不会损坏表或数据库。</p>
+        <div class="ok"><strong>交付校验：</strong>jar 5,414,145 字节，SHA256 <code>755df7bdb930fa9c926048da96cc34e2400c42ac3ec18f537ebb6e47e735c541</code>。安装前可核对哈希，避免下载不完整。</div>
+      </section>
+    </article>
+  </div>
+</main>
+
+<footer>
+  XrSearch 1.5.39 · 本教程为离线单文件页面，不依赖外部字体、脚本或图片。所有测试均在我方云主机本地测试服完成，不代表玩家正式服负载。
+</footer>
+</body>
+</html>

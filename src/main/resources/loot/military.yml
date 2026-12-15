@@ -1,0 +1,125 @@
+# ============================================================
+#  军用物资箱（示例）
+#  XrSearch v1.5.1 示例表（可自由修改）
+#  中级搜刮容器：装备、弹药、爆炸物
+# ============================================================
+display-name: '&e军用物资箱'
+enabled: true
+reset-time: 15m
+global: false
+auto-loot: false
+break-block: false
+round-down: false
+cost: 0
+min-rolls: 3
+max-rolls: 4
+search-time: 4
+collection-chance: 25
+permission: ''
+sound: ''
+money: 0
+exp: 0
+collections: []
+commands: []
+conditions: []
+
+entries:
+- id: military_sword
+  weight: 10
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: RARE
+  auto-enchant: true
+  item:
+    material: IRON_SWORD
+    amount: 1
+- id: military_bow
+  weight: 8
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: RARE
+  auto-enchant: true
+  item:
+    material: BOW
+    amount: 1
+- id: military_arrow
+  weight: 14
+  chance: 100
+  min-amount: 8
+  max-amount: 32
+  rarity: COMMON
+  item:
+    material: ARROW
+    amount: 1
+- id: military_helmet
+  weight: 7
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: RARE
+  auto-enchant: true
+  item:
+    material: IRON_HELMET
+    amount: 1
+- id: military_chestplate
+  weight: 5
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  rarity: EPIC
+  auto-enchant: true
+  item:
+    material: IRON_CHESTPLATE
+    amount: 1
+- id: military_gapple
+  weight: 6
+  chance: 100
+  min-amount: 1
+  max-amount: 2
+  rarity: EPIC
+  item:
+    material: GOLDEN_APPLE
+    amount: 1
+- id: military_tnt
+  weight: 6
+  chance: 100
+  min-amount: 1
+  max-amount: 4
+  rarity: UNCOMMON
+  item:
+    material: TNT
+    amount: 1
+- id: military_diamond
+  weight: 3
+  chance: 60
+  min-amount: 1
+  max-amount: 2
+  rarity: LEGENDARY
+  item:
+    material: DIAMOND
+    amount: 1
+- id: military_emerald_block
+  weight: 1
+  chance: 30
+  min-amount: 1
+  max-amount: 1
+  rarity: LEGENDARY
+  item:
+    material: EMERALD_BLOCK
+    amount: 1
+- id: military_money
+  weight: 5
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  money: 80
+  rarity: COMMON
+- id: military_exp
+  weight: 4
+  chance: 100
+  min-amount: 1
+  max-amount: 1
+  exp: 15
+  rarity: COMMON
