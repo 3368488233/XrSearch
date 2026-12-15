@@ -30,6 +30,11 @@ public class ChatInputManager implements Listener {
     // 聊天事件是异步线程，request/cancel 在主线程；必须使用并发容器，
     // 否则同时输入/退出时可能破坏 HashMap 内部结构。
     private final Map<UUID, Consumer<String>> waiting = new ConcurrentHashMap<UUID, Consumer<String>>();
+    /**
+     * 现代 AsyncChatEvent 注册成功后，旧 AsyncPlayerChatEvent 只作为兼容占位，
+     * 不再消费输入；否则新版 Paper 同时触发两套事件时会出现一次输入两次回调。
+     */
+    private volatile boolean modernChatRegistered = false;
 
     public ChatInputManager(XrSearch plugin) {
         this.plugin = plugin;
@@ -59,6 +64,9 @@ public class ChatInputManager implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncPlayerChatEvent event) {
+        if (modernChatRegistered) {
+            return;
+        }
         if (handleMessage(event.getPlayer(), event.getMessage())) {
             event.setCancelled(true);
         }
@@ -104,8 +112,10 @@ public class ChatInputManager implements Listener {
                     }
                 }
             }, plugin);
+            modernChatRegistered = true;
         } catch (Throwable ignored) {
-            // 旧版本没有 AsyncChatEvent，经典事件已经足够
+            // 旧版本没有 AsyncChatEvent，经典事件已经足够；标志保持 false。
+            modernChatRegistered = false;
         }
     }
 

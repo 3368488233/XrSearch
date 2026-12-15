@@ -2,9 +2,15 @@
 <!--
   XrSearch 构建脚本
   本项目刻意使用 1.8.8 的 Spigot API 作为编译基准，
-  这样编译出来的插件可以在 1.8 ~ 1.21+ 的所有服务端核心上运行。
+  这样编译出来的插件可以在 1.8 ~ 26.4 的所有服务端核心上运行。
   所有高版本 API 均通过反射调用，不会在低版本报 NoSuchMethodError。
-  构建命令：mvn clean package
+
+  构建命令：
+    ./build.sh                 # 无 Maven、离线可用的正式构建（推荐）
+    mvn clean package          # 生成 jar + sources/javadoc，跑单元测试
+
+  H2 / MySQL 驱动不展开进主类路径，而是以独立 jar 放在 jar 的 lib/ 下，
+  运行时由 JdbcDriverLoader 用独立 ClassLoader 加载，避免版本冲突。
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -13,43 +19,36 @@
 
     <groupId>com.xrsearch</groupId>
     <artifactId>XrSearch</artifactId>
-    <version>1.5.39</version>
+    <version>1.5.40</version>
     <packaging>jar</packaging>
 
     <name>XrSearch</name>
     <description>仿三角洲搜刮 / 高自由度战利品系统，支持 1.8 - 26.4 全版本核心</description>
+    <url>https://github.com/xrsearch/XrSearch</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
+        <junit.version>5.10.2</junit.version>
     </properties>
 
-    <repositories>
-        <repository>
-            <id>spigot-repo</id>
-            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
-        </repository>
-    </repositories>
-
     <dependencies>
-        <!-- 1.8.8 API：全版本兼容的编译基准 -->
+        <!-- 1.8.8 API：全版本兼容的编译基准。使用仓库内离线 jar，保证无网也能构建。 -->
         <dependency>
             <groupId>org.spigotmc</groupId>
             <artifactId>spigot-api</artifactId>
             <version>1.8.8-R0.1-SNAPSHOT</version>
-            <scope>provided</scope>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/lib/spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar</systemPath>
         </dependency>
-        <!-- 与 build.sh 内置的离线驱动保持同一版本，保证 mvn package 也能得到可运行 jar -->
+
+        <!-- 仅测试作用域；运行时不引入任何新依赖。 -->
         <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.2.224</version>
-        </dependency>
-        <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>8.0.33</version>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>${junit.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -59,6 +58,15 @@
             <resource>
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>
+            </resource>
+            <!-- 驱动以独立 jar 内嵌，不展开 com/mysql、org/h2 类。 -->
+            <resource>
+                <directory>${project.basedir}/lib</directory>
+                <targetPath>lib</targetPath>
+                <includes>
+                    <include>h2.jar</include>
+                    <include>mysql-connector-j-8.0.33.jar</include>
+                </includes>
             </resource>
         </resources>
         <plugins>
@@ -77,6 +85,11 @@
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.2.5</version>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>
                 <version>3.3.0</version>
                 <configuration>
@@ -84,39 +97,43 @@
                         <manifest>
                             <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
                         </manifest>
+                        <manifestEntries>
+                            <Implementation-Title>XrSearch</Implementation-Title>
+                            <Implementation-Version>${project.version}</Implementation-Version>
+                            <Implementation-Vendor>XrSearch</Implementation-Vendor>
+                        </manifestEntries>
                     </archive>
                 </configuration>
             </plugin>
+            <!-- 1.8 服务端没有 Maven 元数据要求；sources/javadoc 是发布工程附件。 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.5.1</version>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>3.3.1</version>
                 <executions>
                     <execution>
-                        <phase>package</phase>
+                        <id>attach-sources</id>
                         <goals>
-                            <goal>shade</goal>
+                            <goal>jar-no-fork</goal>
                         </goals>
-                        <configuration>
-                            <createDependencyReducedPom>false</createDependencyReducedPom>
-                            <artifactSet>
-                                <includes>
-                                    <include>com.h2database:h2</include>
-                                    <include>com.mysql:mysql-connector-j</include>
-                                </includes>
-                            </artifactSet>
-                            <filters>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                        <exclude>module-info.class</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>3.6.3</version>
+                <configuration>
+                    <doclint>none</doclint>
+                    <failOnError>false</failOnError>
+                    <quiet>true</quiet>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
                     </execution>
                 </executions>
             </plugin>

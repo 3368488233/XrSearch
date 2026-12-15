@@ -100,6 +100,8 @@ public class XrCommand implements CommandExecutor, TabCompleter {
             {"points [表]", "查看已绑定的搜刮点", "xrsearch.command.list"},
             {"compat [report]", "输出兼容与配置诊断报告", "xrsearch.command.info"},
             {"backup [list|restore <备份名>]", "备份或恢复配置/掉落表", "xrsearch.command.backup"},
+            {"status", "查看存储/会话/网页状态", "xrsearch.command.info"},
+            {"migrate", "把 data.yml 合并到当前数据库", "xrsearch.command.migrate"},
             {"clean", "清理过期数据", "xrsearch.command.clean"},
             {"test <表>", "调试：模拟一次搜刮（不记冷却）", "xrsearch.command.debug"},
             {"touch", "调试：模拟右键最近搜刮点", "xrsearch.command.debug"},
@@ -179,6 +181,29 @@ public class XrCommand implements CommandExecutor, TabCompleter {
                 }
             } catch (Throwable exception) {
                 plugin.getMessages().send(sender, "general.reload-failed", "error", exception.getMessage());
+            }
+            return true;
+        }
+        if (sub.equals("status")) {
+            if (!require(sender, "xrsearch.command.info")) {
+                return true;
+            }
+            sendStatus(sender);
+            return true;
+        }
+        if (sub.equals("migrate")) {
+            if (!require(sender, "xrsearch.command.migrate")) {
+                return true;
+            }
+            if (plugin.isStorageDegraded()) {
+                sender.sendMessage(Text.color("&c当前处于 YAML 降级状态，无法回迁。请先恢复数据库并重启，再执行 /xrs migrate。"));
+                return true;
+            }
+            int migrated = plugin.migrateYamlToDatabase();
+            if (migrated < 0) {
+                sender.sendMessage(Text.color("&c回迁失败：当前不是可用的 SQL 存储，或 data.yml 不存在/不可读。"));
+            } else {
+                sender.sendMessage(Text.color("&a已从 data.yml 合并 &e" + migrated + " &a条冷却记录到数据库。"));
             }
             return true;
         }
@@ -1615,6 +1640,24 @@ public class XrCommand implements CommandExecutor, TabCompleter {
         messages.sendRaw(sender, "command.help-footer");
     }
 
+    /** /xrs status：把最容易误判的存储降级、会话数和网页监听状态直接打出来。 */
+    private void sendStatus(CommandSender sender) {
+        sender.sendMessage(Text.color("&8&m--------&r &bXrSearch 状态 &8&m--------"));
+        sender.sendMessage(Text.color("&7版本: &f" + plugin.getDescription().getVersion()
+                + " &8| &7服务端: &f" + Bukkit.getBukkitVersion()));
+        sender.sendMessage(Text.color("&7存储: &f" + plugin.getStorageStatus()));
+        if (plugin.isStorageDegraded()) {
+            sender.sendMessage(Text.color("&c警告: 数据库与 YAML 可能分离；恢复数据库后执行 /xrs migrate 合并。"));
+        }
+        sender.sendMessage(Text.color("&7战利品表: &f" + plugin.getLootManager().getTables().size()
+                + " &8| &7搜刮点: &f" + plugin.getSearchManager().size()
+                + " &8| &7会话: &f" + plugin.getSearchManager().activeSessions()));
+        com.xrsearch.web.WebEditorServer web = plugin.getWebEditor();
+        sender.sendMessage(Text.color("&7网页编辑器: &f"
+                + (web != null && web.isRunning() ? "运行中" : "未运行")
+                + " &8| &7地址: &f" + (web != null && web.isRunning() ? web.url() : "无")));
+    }
+
     private boolean require(CommandSender sender, String permission) {
         if (sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin")) {
             return true;
@@ -1639,7 +1682,8 @@ public class XrCommand implements CommandExecutor, TabCompleter {
                     "edit", "editor", "link", "unlink", "auto", "add", "remove", "money", "exp", "time",
                     "global", "autoloot", "break", "cost", "rolls", "searchtime", "permission", "tier",
                     "round", "condition", "command", "message", "collection", "give", "aniget", "anigive",
-                    "compat", "backup", "reset", "points", "clean", "reload", "version", "spill", "test", "touch"};
+                    "compat", "backup", "status", "migrate", "reset", "points", "clean", "reload",
+                    "version", "spill", "test", "touch"};
             for (String sub : subcommands) {
                 if (sub.startsWith(prefix)) {
                     result.add(sub);

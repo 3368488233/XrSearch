@@ -4,7 +4,7 @@ set -e
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE"
-VERSION="${VERSION:-1.5.39}"
+VERSION="${VERSION:-1.5.40}"
 CP="$BASE/lib/spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar"
 
 if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
@@ -35,20 +35,27 @@ mkdir -p "$BASE/.build/stage/loot" "$BASE/.build/stage/web"
 cp src/main/resources/loot/*.yml "$BASE/.build/stage/loot/"
 cp src/main/resources/web/*.html "$BASE/.build/stage/web/"
 
-for DRIVER in "$BASE/lib/h2.jar" "$BASE/lib/mysql-connector-j-8.0.33.jar"; do
-  if [ -f "$DRIVER" ]; then
-    unzip -q -o "$DRIVER" -d "$BASE/.build/stage" -x "META-INF/*"
-    # 驱动自带的 module-info.class 是 Java 9+ 模块描述，插件用不到，删掉保持 jar 干净。
-    rm -f "$BASE/.build/stage/module-info.class"
+# 驱动不展开进主类路径：以独立 jar 内嵌到 lib/，运行时由 JdbcDriverLoader
+# 释放到 plugins/XrSearch/lib/ 并用独立 ClassLoader 加载，避免版本冲突。
+mkdir -p "$BASE/.build/stage/lib"
+for PAIR in "h2.jar:h2.jar" "mysql-connector-j-8.0.33.jar:mysql-connector-j-8.0.33.jar"; do
+  SRC_NAME="${PAIR%%:*}"
+  DEST_NAME="${PAIR##*:}"
+  SRC="$BASE/lib/${SRC_NAME}"
+  if [ -f "$SRC" ]; then
+    cp "$SRC" "$BASE/.build/stage/lib/${DEST_NAME}"
   else
-    echo "警告: 缺少驱动 $DRIVER"
+    echo "警告: 缺少驱动 $SRC"
   fi
 done
 
-# 驱动 jar 自带的说明/许可证/构建信息与插件运行无关，删掉以保持发布 jar 干净。
-rm -f "$BASE/.build/stage/INFO_BIN" "$BASE/.build/stage/INFO_SRC" \
-      "$BASE/.build/stage/LICENSE" "$BASE/.build/stage/README" \
-      "$BASE/.build/stage/CHANGELOG" "$BASE/.build/stage/NOTICE"
+# 写入可追溯的构建信息；Maven 构建也会自动带 pom.properties。
+mkdir -p "$BASE/.build/stage/META-INF/maven/com.xrsearch/XrSearch"
+cat > "$BASE/.build/stage/META-INF/maven/com.xrsearch/XrSearch/pom.properties" <<EOF
+groupId=com.xrsearch
+artifactId=XrSearch
+version=${VERSION}
+EOF
 
 cd "$BASE/.build/stage"
 "$JAR" cf "$BASE/target/XrSearch-${VERSION}.jar" .

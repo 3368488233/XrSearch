@@ -2411,7 +2411,10 @@ public class SearchManager {
                     plugin.getLogger().warning("等待 Folia 搜刮会话结束超时，已放弃本次重载。");
                 }
             } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
+                // 共享线程不能保留中断标记：清除后明确放弃本次等待，
+                // 由 sessions.isEmpty() 判断是否允许继续重载。
+                Thread.interrupted();
+                plugin.getLogger().warning("等待 Folia 搜刮会话结束被中断，已清理中断标记并放弃本次重载。");
             }
             // 只有 map 真的空了才允许继续重载；旧会话不能再触碰新加载的点位。
             return sessions.isEmpty();

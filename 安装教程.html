@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>XrSearch 1.5.39 安装教程</title>
+<title>XrSearch 1.5.40 安装教程</title>
 <style>
   :root {
     --bg: #0f1218;
@@ -142,7 +142,7 @@
   <div class="header-inner">
     <div class="brand">
       <div class="brand-mark">XR</div>
-      <div class="brand-text"><strong>XrSearch 安装教程</strong><span>版本 1.5.39 · 全版本容器搜刮</span></div>
+      <div class="brand-text"><strong>XrSearch 安装教程</strong><span>版本 1.5.40 · 全版本容器搜刮</span></div>
     </div>
     <nav>
       <a href="#prepare">准备</a>
@@ -199,17 +199,17 @@
         <ol class="steps">
           <li><strong>停服。</strong>在控制台执行 <code>stop</code>，等待进程完全退出，不要直接杀进程。</li>
           <li><strong>删除旧版。</strong>进入 <code>plugins/</code>，删除旧的 <code>XrSearch-*.jar</code>；不要同时保留两个版本。</li>
-          <li><strong>放入新 jar。</strong>把 <code>XrSearch-1.5.39.jar</code> 放进 <code>plugins/</code>。</li>
-          <li><strong>启动服务端。</strong>观察控制台，出现 <code>Enabling XrSearch v1.5.39</code> 与 <code>XrSearch v1.5.39 启动完成</code> 即加载成功。</li>
+          <li><strong>放入新 jar。</strong>把 <code>XrSearch-1.5.40.jar</code> 放进 <code>plugins/</code>。</li>
+          <li><strong>启动服务端。</strong>观察控制台，出现 <code>Enabling XrSearch v1.5.40</code> 与 <code>XrSearch v1.5.40 启动完成</code> 即加载成功。</li>
           <li><strong>首次生成配置。</strong>插件会创建 <code>plugins/XrSearch/config.yml</code>、<code>messages.yml</code>、<code>loot/</code> 与 H2 数据库。</li>
         </ol>
-        <pre><code>[XrSearch] Enabling XrSearch v1.5.39
+        <pre><code>[XrSearch] Enabling XrSearch v1.5.40
 [XrSearch] 已加载 3 张战利品表。
 [XrSearch] H2 存储已就绪：plugins/XrSearch/xrsearch.mv.db
 [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/
-[XrSearch] XrSearch v1.5.39 启动完成</code></pre>
+[XrSearch] XrSearch v1.5.40 启动完成</code></pre>
         <div class="note">如果日志出现“网页编辑器启动失败”，游戏内搜刮仍可正常使用。通常是 8765 端口被占用，改 <code>web-editor.port</code> 后重启即可。</div>
-        <div class="ok"><strong>1.5.39 变更：</strong>同一 tick 先揭示战利品，再刷新新的活动格；取消搜索时动作栏立即清空，不再残留最后一帧。旧配置、旧战利品表、旧数据库可直接沿用。</div>
+        <div class="ok"><strong>1.5.40 变更：</strong>JDBC 驱动隔离、调度热路径去锁、启动回滚、Web 自动随机 token、存储降级显式化；视觉上空槽保持空气，实际物品格白色玻璃板，当前格绿色→浅蓝→黄色→橙色。旧配置、旧战利品表、旧数据库可直接沿用。</div>
       </section>
 
       <section id="bind">
@@ -228,15 +228,17 @@
 
       <section id="config">
         <h2>4. 四档玻璃板配置</h2>
-        <p>1.5.39 默认是平面玻璃板。没有物品的格子保持空气；只有实际会出物品的格子铺白色静态板；当前搜索格按进度换四档颜色。</p>
-        <pre><code>search:
+        <p>1.5.40 默认是平面玻璃板。没有物品的格子保持空气；只有实际会出物品的格子铺白色静态板；当前搜索格按进度换绿色、浅蓝、黄色、橙色四档。</p>
+        <pre><code>config-version: 3
+
+search:
   placeholder-shape: PANE
   searching-item:
     material: WHITE_STAINED_GLASS_PANE
     name: '&amp;f搜索中'
   slot-progress:
     enabled: true
-    background: LIGHT_GRAY_STAINED_GLASS_PANE
+    background: GREEN_STAINED_GLASS_PANE
     thresholds:
       - percent: 25
         background: LIGHT_BLUE_STAINED_GLASS_PANE
@@ -255,8 +257,8 @@
 
       <section id="web">
         <h2>5. 网页编辑器</h2>
-        <p>默认只监听本机，地址在启动日志里。浏览器打开：</p>
-        <pre><code>http://127.0.0.1:8765/</code></pre>
+        <p>默认只监听本机，地址在启动日志里。<code>web.token</code> 为空时插件会自动生成 192 位随机 token，并打印带 token 的临时地址。浏览器打开日志中的完整地址：</p>
+        <pre><code>http://127.0.0.1:8765/?token=自动生成的令牌</code></pre>
         <p>左侧选表，右侧可视化改显示名、重置时间、掉落数量、搜刮耗时与条目；也可以切到 YAML 模式直接编辑。保存前会做语法与语义校验，保存成功后自动重载。</p>
         <div class="warn">不要把 <code>allow-remote</code> 直接开给公网。远程访问必须设置至少 16 位 <code>token</code>，并通过反向代理加 HTTPS；否则只监听 <code>127.0.0.1</code>。</div>
       </section>
@@ -264,10 +266,11 @@
       <section id="verify">
         <h2>6. 验收清单</h2>
         <ol class="steps">
-          <li><strong>版本。</strong><code>/xrs version</code> 显示 1.5.39 与正确的服务端版本。</li>
+          <li><strong>版本。</strong><code>/xrs version</code> 显示 1.5.40 与正确的服务端版本。</li>
+          <li><strong>状态。</strong><code>/xrs status</code> 查看版本、存储类型/降级原因、表/点位/会话数、网页状态与地址。</li>
           <li><strong>兼容诊断。</strong><code>/xrs compat</code> 检查表数量、空表、失效子奖池、绑定点位、存储与网页编辑器。</li>
           <li><strong>27 格。</strong>打开 <code>done5</code> 或自己的表：空槽是空气，有物品的格子才有白色玻璃板，当前格显示 1–99。</li>
-          <li><strong>四档。</strong>同一件物品从低到高应看到浅灰、浅蓝、黄色、橙色；到 100% 变成真实战利品。</li>
+          <li><strong>四档。</strong>同一件物品从低到高应看到绿色、浅蓝、黄色、橙色；到 100% 变成真实战利品。</li>
           <li><strong>取完关闭。</strong>逐格取走全部物品，界面应自动关闭，没有复制或卡死。</li>
           <li><strong>45 格。</strong>用 <code>/xrs aniget big45</code> 或自己的大表检查 5 行布局。</li>
           <li><strong>重载。</strong><code>/xrs reload</code> 应在几十毫秒内完成；TPS 不应因空载重载明显下降。</li>
@@ -291,16 +294,17 @@
 
       <section id="upgrade">
         <h2>8. 升级与回滚</h2>
-        <p>升级：停服，删除旧 jar，放入 1.5.39，启动，执行 <code>/xrs compat</code>。旧 <code>config.yml</code>、<code>loot/</code> 与数据库可直接沿用。</p>
-        <p>回滚：停服，换回上一版 jar，启动即可。1.5.39 没有新增配置键，回滚不会损坏表或数据库。</p>
-        <div class="ok"><strong>交付校验：</strong>jar 5,414,145 字节，SHA256 <code>755df7bdb930fa9c926048da96cc34e2400c42ac3ec18f537ebb6e47e735c541</code>。安装前可核对哈希，避免下载不完整。</div>
+        <p>升级：停服，删除旧 jar，放入 1.5.40，启动，执行 <code>/xrs status</code> 与 <code>/xrs compat</code>。旧 <code>config.yml</code>、<code>loot/</code> 与数据库可直接沿用；缺少 <code>config-version</code> 时按 v1 兼容读取，不回写文件。</p>
+        <p>数据库异常时插件会降级到 YAML 并继续启动，日志会明确提示“数据库与 YAML 可能分离”。修好数据库、重启后执行 <code>/xrs migrate</code> 把 <code>data.yml</code> 合并回 SQL；降级状态下该命令会被拒绝。</p>
+        <p>回滚：停服，换回上一版 jar，启动即可。1.5.40 新增的配置键都有默认值，回滚不会损坏表或数据库。</p>
+        <div class="ok"><strong>交付校验：</strong>jar 5,205,084 字节，SHA256 <code>b6915413d4cdfaa0a2fa4511a3451924b0d9af2544c539ba959f2dd1be7220c2</code>。安装前可核对哈希，避免下载不完整。</div>
       </section>
     </article>
   </div>
 </main>
 
 <footer>
-  XrSearch 1.5.39 · 本教程为离线单文件页面，不依赖外部字体、脚本或图片。所有测试均在我方云主机本地测试服完成，不代表玩家正式服负载。
+  XrSearch 1.5.40 · 本教程为离线单文件页面，不依赖外部字体、脚本或图片。所有测试均在我方云主机本地测试服完成，不代表玩家正式服负载。
 </footer>
 </body>
 </html>

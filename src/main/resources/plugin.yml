@@ -1,6 +1,6 @@
 name: XrSearch
 main: com.xrsearch.XrSearch
-version: 1.5.39
+version: 1.5.40
 api-version: '1.13'
 folia-supported: true
 description: 纯容器搜刮系统，仿三角洲品质节奏，支持 1.8 - 26.4
@@ -42,6 +42,7 @@ permissions:
       xrsearch.command.clean: true
       xrsearch.command.debug: true
       xrsearch.command.backup: true
+      xrsearch.command.migrate: true
   xrsearch.speed.10:
     description: 搜刮速度 +10%
     default: false
@@ -66,6 +67,7 @@ permissions:
       xrsearch.command.clean: true
       xrsearch.command.debug: true
       xrsearch.command.backup: true
+      xrsearch.command.migrate: true
       xrsearch.command.give: true
   xrsearch.use:
     description: 允许搜刮容器
@@ -117,4 +119,7 @@ permissions:
     default: op
   xrsearch.command.backup:
     description: 允许备份与恢复配置
+    default: op
+  xrsearch.command.migrate:
+    description: 允许把 data.yml 合并到数据库
     default: op

@@ -53,6 +53,8 @@ public final class XrSearch extends JavaPlugin {
     private volatile Scheduler.TaskHandle saveTask;
     private volatile WebEditorServer webEditor;
     private volatile com.xrsearch.search.SlotProgress slotProgress;
+    /** 数据库不可用时记录可读原因；null 表示当前存储没有降级。 */
+    private volatile String storageFallbackReason;
 
     public static XrSearch getInstance() {
         return instance;
@@ -63,6 +65,24 @@ public final class XrSearch extends JavaPlugin {
         instance = this;
         long startTime = System.currentTimeMillis();
 
+        try {
+            enableComponents(startTime);
+        } catch (Throwable failure) {
+            getLogger().log(java.util.logging.Level.SEVERE,
+                    "XrSearch 启动失败，正在回滚已启动组件；请根据下方原因修复后重启。", failure);
+            rollbackEnable();
+            if (failure instanceof RuntimeException) {
+                throw (RuntimeException) failure;
+            }
+            if (failure instanceof Error) {
+                throw (Error) failure;
+            }
+            throw new IllegalStateException("XrSearch 启动失败", failure);
+        }
+    }
+
+    /** 分阶段启动；任一步抛异常都由 onEnable 统一回滚。 */
+    private void enableComponents(long startTime) {
         // 1. 版本探测
         Compat.init();
         Scheduler.init(this);
@@ -163,6 +183,22 @@ public final class XrSearch extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        shutdownComponents();
+        if (instance == this) {
+            instance = null;
+        }
+        getLogger().info("XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。");
+    }
+
+    /** 关服与启动失败回滚共用；所有步骤幂等，重复调用不会二次写盘/二次关闭。 */
+    private void rollbackEnable() {
+        shutdownComponents();
+        if (instance == this) {
+            instance = null;
+        }
+    }
+
+    private void shutdownComponents() {
         if (saveTask != null) {
             saveTask.cancel();
             saveTask = null;
@@ -188,6 +224,11 @@ public final class XrSearch extends JavaPlugin {
             } catch (Throwable exception) {
                 getLogger().warning("关服保存 points.yml 失败: " + exception.getMessage());
             }
+            searchManager = null;
+        }
+        if (chatInput != null) {
+            chatInput.cancelAll();
+            chatInput = null;
         }
         if (storage != null) {
             try {
@@ -195,35 +236,83 @@ public final class XrSearch extends JavaPlugin {
             } catch (Throwable exception) {
                 getLogger().warning("关闭存储失败: " + exception.getMessage());
             }
+            storage = null;
         }
-        if (instance == this) {
-            instance = null;
-        }
-        getLogger().info("XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。");
     }
 
     /** 根据配置创建存储后端 */
     private Storage createStorage() {
+        storageFallbackReason = null;
         String type = settings.storageType == null ? "H2" : settings.storageType.toUpperCase(java.util.Locale.ROOT);
         if ("H2".equals(type) || "MYSQL".equals(type)) {
             SqlStorage sqlStorage = new SqlStorage(this, settings, type);
             try {
                 sqlStorage.init();
                 if (sqlStorage.isAvailable()) {
+                    storageFallbackReason = null;
                     return sqlStorage;
                 }
             } catch (Throwable exception) {
-                getLogger().warning(type + " 初始化失败: " + exception.getMessage());
+                getLogger().warning(type + " 初始化异常: " + safeMessage(exception));
+            }
+            String reason = sqlStorage.failureReason();
+            if (reason == null || reason.trim().isEmpty()) {
+                reason = type + " 未就绪";
             }
             // 初始化失败时可能已经建好连接池；不关闭会占着 H2 文件锁/数据库连接，
             // 回退到 YAML 后这些连接也不会再有人使用。
             sqlStorage.close();
-            getLogger().warning("已自动切换到 YAML 存储。");
+            storageFallbackReason = reason;
+            getLogger().severe("数据库存储不可用（" + reason + "），已降级为 YAML 存储。");
+            getLogger().severe("降级期间只读写独立文件 data.yml，不会自动写回数据库，数据库与 YAML 可能分离。");
+            getLogger().severe("恢复数据库后请先停服备份 data.yml，再启动执行 /xrs migrate 显式合并；不要直接删除任一方数据。");
         }
         YamlStorage yamlStorage = new YamlStorage(this);
         // YAML 没有在构造函数里读文件；必须显式初始化，否则 data.yml 永远不会创建
         yamlStorage.init();
         return yamlStorage;
+    }
+
+    /** 当前存储状态；数据库降级时明确带上原因，供 /xrs status 与启动日志使用。 */
+    public String getStorageStatus() {
+        Storage current = storage;
+        if (current == null) {
+            return "未初始化";
+        }
+        String reason = storageFallbackReason;
+        return reason == null ? current.name() : current.name() + "（已降级：" + reason + "）";
+    }
+
+    /** 是否处于“数据库不可用、临时使用 YAML”的降级状态。 */
+    public boolean isStorageDegraded() {
+        return storageFallbackReason != null;
+    }
+
+    /**
+     * 把 data.yml 显式合并到当前 SQL 库；仅数据库存储可用时有效。
+     * 降级为 YAML 时必须先恢复数据库并重启，不能在 YAML 上执行。
+     *
+     * @return 导入条数；不可用/失败返回 -1
+     */
+    public int migrateYamlToDatabase() {
+        Storage current = storage;
+        if (!(current instanceof SqlStorage)) {
+            return -1;
+        }
+        SqlStorage sql = (SqlStorage) current;
+        if (!sql.isAvailable()) {
+            return -1;
+        }
+        return sql.importFromYaml(new java.io.File(getDataFolder(), "data.yml"));
+    }
+
+    private static String safeMessage(Throwable failure) {
+        if (failure == null) {
+            return "未知错误";
+        }
+        String message = failure.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? failure.getClass().getSimpleName() : message;
     }
 
     /** 重载全部配置（/xrs reload）。保留 void 入口，兼容已有外部调用。 */
@@ -387,7 +476,10 @@ public final class XrSearch extends JavaPlugin {
                     getLogger().warning("等待编辑器界面关闭超时，将继续重载战利品表。");
                 }
             } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
+                // 共享主线程/重载线程不能被留下中断标记；清理任务已到此为止，
+                // 继续后续重载即可，下一次等待会重新响应中断。
+                Thread.interrupted();
+                getLogger().warning("等待编辑器界面关闭被中断，已清理中断标记并继续。");
             }
         } catch (Throwable ignored) {
             // 关服/混合端可能没有在线玩家接口，不影响数据保存
