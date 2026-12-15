@@ -33,6 +33,9 @@ public final class Settings {
 
     private final JavaPlugin plugin;
 
+    /** 配置文件结构版本；旧文件缺少该键时为 1，按兼容默认值读取。 */
+    public int configVersion = 1;
+
     // 通用
     public boolean debug = false;
     public long saveInterval = 300L;
@@ -78,7 +81,7 @@ public final class Settings {
     /** 是否只给“当前正在搜索的那一格”显示 1-99% 的格内进度数字。 */
     public boolean slotProgressEnabled = true;
     /** 基础底色，接受颜色名或染色玻璃材质名。 */
-    public String slotProgressBackground = "LIGHT_GRAY_STAINED_GLASS_PANE";
+    public String slotProgressBackground = "GREEN_STAINED_GLASS_PANE";
     /** 进度达到某个百分比后切换的底色；按 percent 升序保存。 */
     public final List<SlotProgressThreshold> slotProgressThresholds = new ArrayList<SlotProgressThreshold>();
 
@@ -289,6 +292,23 @@ public final class Settings {
         addSlotProgressThreshold(thresholdPercent, thresholdBackground);
     }
 
+    /** 旧默认四档：25 浅蓝 / 50 黄 / 75 橙；用于一次性迁移底色，不覆盖自定义配置。 */
+    private boolean isLegacyDefaultThresholds() {
+        if (slotProgressThresholds.size() != 3) {
+            return false;
+        }
+        int[] percents = {25, 50, 75};
+        String[] colors = {"LIGHT_BLUE", "YELLOW", "ORANGE"};
+        for (int i = 0; i < 3; i++) {
+            SlotProgressThreshold threshold = slotProgressThresholds.get(i);
+            if (threshold.percent != percents[i]
+                    || !colors[i].equals(ProgressColor.normalize(threshold.background))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** 返回某个进度值应使用的底色；阈值为空时使用基础底色。 */
     public String slotProgressBackground(int percent) {
         String result = slotProgressBackground;
@@ -355,6 +375,14 @@ public final class Settings {
     /** 从 config.yml 读取全部配置 */
     public void load() {
         FileConfiguration config = plugin.getConfig();
+
+        configVersion = Math.max(1, config.getInt("config-version", 1));
+        if (configVersion < 2) {
+            // 1.5.40 没有破坏性字段变更；旧配置直接按新默认值读取即可，
+            // 不回写文件，避免 Bukkit 保存时丢掉管理员注释。
+            plugin.getLogger().info("检测到旧版 config.yml（config-version=" + configVersion
+                    + "），已按 1.5.40 兼容默认值读取；如需新键可参考默认配置手动补充。");
+        }
 
         debug = config.getBoolean("general.debug", false);
         saveInterval = Math.max(30L, Math.min(86400L, config.getLong("general.save-interval", 300L)));
@@ -438,18 +466,18 @@ public final class Settings {
         ConfigurationSection slotProgressSection = config.getConfigurationSection("search.slot-progress");
         if (slotProgressSection == null) {
             slotProgressEnabled = true;
-            slotProgressBackground = "LIGHT_GRAY_STAINED_GLASS_PANE";
+            slotProgressBackground = "GREEN_STAINED_GLASS_PANE";
             addSlotProgressThreshold(25, "LIGHT_BLUE_STAINED_GLASS_PANE");
             addSlotProgressThreshold(50, "YELLOW_STAINED_GLASS_PANE");
             addSlotProgressThreshold(75, "ORANGE_STAINED_GLASS_PANE");
         } else {
             slotProgressEnabled = slotProgressSection.getBoolean("enabled", true);
             slotProgressBackground = limit(slotProgressSection.getString("background",
-                    "LIGHT_GRAY_STAINED_GLASS_PANE"), 64);
+                    "GREEN_STAINED_GLASS_PANE"), 64);
             if (!ProgressColor.isKnown(slotProgressBackground)) {
-                plugin.getLogger().warning("search.slot-progress.background 不是可识别颜色，已回退为浅灰："
+                plugin.getLogger().warning("search.slot-progress.background 不是可识别颜色，已回退为绿色："
                         + slotProgressBackground);
-                slotProgressBackground = "LIGHT_GRAY_STAINED_GLASS_PANE";
+                slotProgressBackground = "GREEN_STAINED_GLASS_PANE";
             }
             // 1.5.6 兼容三种历史写法：
             //   1) 推荐的新写法：thresholds 为 - percent/background 列表
@@ -485,6 +513,19 @@ public final class Settings {
                     return Integer.compare(left.percent, right.percent);
                 }
             });
+            // 1.5.40 起第一档改成白色：旧默认的浅灰玻璃板在灰色空槽上几乎看不出来，
+            // 玩家会误以为只有蓝/黄/橙三档。只在“整组仍是旧默认四档”时迁移，
+            // 管理员自定义过任何一档都不动。
+            if (configVersion < 3
+                    && "LIGHT_GRAY".equals(ProgressColor.normalize(slotProgressBackground))
+                    && isLegacyDefaultThresholds()) {
+                slotProgressBackground = "GREEN_STAINED_GLASS_PANE";
+                if (!legacySlotProgressNotified) {
+                    legacySlotProgressNotified = true;
+                    plugin.getLogger().info("检测到旧版默认进度底色（浅灰），已升级为绿色；"
+                            + "当前四档：绿 / 浅蓝 / 黄 / 橙。");
+                }
+            }
         }
         requireEmptyHand = config.getBoolean("search.require-empty-hand", false);
         sneakToLoot = config.getBoolean("search.sneak-to-loot", false);

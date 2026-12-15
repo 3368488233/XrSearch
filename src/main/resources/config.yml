@@ -6,6 +6,10 @@
 # 所有时间单位：秒（支持 10s / 5m / 1h / 7d / 1w / 250ms，也支持 1.5 这种小数秒）
 # ============================================================
 
+# 配置文件结构版本。1.5.40 起写入；旧配置缺少此键时按 v1 读取，
+# 现有字段完全兼容，不做破坏性改写。
+config-version: 3
+
 general:
   # 是否在控制台输出调试信息（排查问题时开启）
   debug: false
@@ -43,7 +47,7 @@ search:
   # 只影响“什么时候亮”，不影响物品最终摆在哪个格子。
   reveal-order: LEFT_TO_RIGHT
   # 未揭示格子的“搜刮中”占位物品（支持 1.8 与 1.13+ 材质名）
-  # 静态占位默认白色玻璃板：灰色空槽上也能一眼看出“这一格有物品”；空槽仍为空气。
+  # 静态占位默认白色玻璃板：只有“有物品的格子”才显示，空槽仍为空气。
   searching-item:
     material: WHITE_STAINED_GLASS_PANE
     name: '&f搜索中'
@@ -51,15 +55,16 @@ search:
   # 占位玻璃形态：PANE（玻璃板，默认）/ BLOCK（玻璃块）/ AUTO（按材质后缀）
   # 1.5.37 起默认玻璃板；想恢复 1.5.31–1.5.36 的立体块，改成 BLOCK。
   placeholder-shape: PANE
-  # 未揭示格子的格内百分比（1-99）。使用玻璃板或玻璃块 + 堆叠数量显示，无需资源包。
-  # 1–99 显示在格子右下角；达到 100% 时该格会被战利品替换。
+  # 未揭示格子的格内百分比（1–99）。使用玻璃板或玻璃块 + 堆叠数量显示，无需资源包。
+  # 数字显示在格子右下角；达到 100% 时该格会被战利品替换。
   slot-progress:
     enabled: true
     # 当前搜索格的基础底色；可写颜色名，也可写染色玻璃名（如 LIGHT_BLUE_STAINED_GLASS_PANE）
     # 静态占位用上面的 searching-item.material；这里只影响“正在搜索的那一格”。
-    background: LIGHT_GRAY_STAINED_GLASS_PANE
+    # 1.5.40 起第一档改为绿色，与白色静态占位、浅蓝档都能明显区分。
+    background: GREEN_STAINED_GLASS_PANE
     # 达到百分比后切换底色；按 percent 升序，最多 8 条。
-    # 默认四档形态：浅灰 -> 浅蓝 -> 黄 -> 橙；100% 时由真实战利品替换。
+    # 默认四档形态：绿 -> 浅蓝 -> 黄 -> 橙；100% 时由真实战利品替换。
     thresholds:
       - percent: 25
         background: LIGHT_BLUE_STAINED_GLASS_PANE
@@ -233,6 +238,7 @@ web-editor:
   bind: 127.0.0.1
   port: 8765
   # 访问地址：http://127.0.0.1:8765/?token=你的token
+  # 留空时每次启动自动生成随机临时 token（重启变化），用 /xrs editor 查看完整地址。
   token: ''
   allow-remote: false
   # 对外展示地址；留空时按 bind + port 自动拼。反代/端口映射时填完整地址。

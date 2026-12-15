@@ -7,7 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.sql.Connection;
-import java.sql.DriverManager;
+import java.sql.Driver;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
@@ -49,6 +50,8 @@ public final class SqlStorage implements Storage {
     private String password;
     private volatile boolean available = false;
     private volatile boolean closed = false;
+    /** 最近一次初始化失败的简明原因；供主类明确提示降级，不吞异常。 */
+    private volatile String failureReason;
     /** H2/MySQL 共用连接池；H2 复用连接可显著降低单文件库的冷却查询开销 */
     private final Deque<Connection> pool = new ArrayDeque<Connection>();
     /** 记录连接最后一次归还时间；MySQL 只在空闲较久时做 isValid，避免每次冷却查询都发一次 ping。 */
@@ -56,6 +59,9 @@ public final class SqlStorage implements Storage {
     /** 同时借出的连接上限，避免千人服瞬时把 MySQL max_connections 打满 */
     private final Semaphore permits;
     private int poolSize = 4;
+    /** 驱动由独立 ClassLoader 从内嵌 jar 加载，主类路径不暴露第三方驱动包名。 */
+    private JdbcDriverLoader driverLoader;
+    private Driver driver;
 
     public SqlStorage(JavaPlugin plugin, Settings settings, String type) {
         this.plugin = plugin;
@@ -76,9 +82,14 @@ public final class SqlStorage implements Storage {
         return available;
     }
 
+    public String failureReason() {
+        return failureReason;
+    }
+
     @Override
     public void init() {
         closed = false;
+        failureReason = null;
         boolean h2 = dialect == Dialect.H2;
         File databaseFile = null;
         if (h2) {
@@ -105,7 +116,10 @@ public final class SqlStorage implements Storage {
         }
 
         if (!loadDriver()) {
-            plugin.getLogger().warning("未找到 " + (h2 ? "H2" : "MySQL") + " 驱动，将退回 YAML 存储。");
+            if (failureReason == null) {
+                failureReason = "未找到 " + (h2 ? "H2" : "MySQL") + " 驱动";
+            }
+            plugin.getLogger().warning(failureReason + "，将退回 YAML 存储。");
             return;
         }
 
@@ -124,10 +138,11 @@ public final class SqlStorage implements Storage {
                         + "/" + settings.mysqlDatabase);
             }
             if (fresh) {
-                migrateFromYaml(connection);
+                migrateFromYaml(connection, new File(plugin.getDataFolder(), "data.yml"), false);
             }
         } catch (Throwable exception) {
-            plugin.getLogger().warning((h2 ? "H2" : "MySQL") + " 初始化失败（" + exception.getMessage()
+            failureReason = safeMessage(exception);
+            plugin.getLogger().warning((h2 ? "H2" : "MySQL") + " 初始化失败（" + failureReason
                     + "），将退回 YAML 存储。");
             available = false;
         } finally {
@@ -145,24 +160,30 @@ public final class SqlStorage implements Storage {
     }
 
     private boolean loadDriver() {
+        String resource;
+        String fileName;
+        String className;
         if (dialect == Dialect.H2) {
-            try {
-                Class.forName("org.h2.Driver");
-                return true;
-            } catch (Throwable ignored) {
-                return false;
-            }
+            resource = "lib/h2.jar";
+            fileName = "h2-2.2.224.jar";
+            className = "org.h2.Driver";
+        } else {
+            resource = "lib/mysql-connector-j-8.0.33.jar";
+            fileName = "mysql-connector-j-8.0.33.jar";
+            className = "com.mysql.cj.jdbc.Driver";
         }
+        JdbcDriverLoader candidate = new JdbcDriverLoader(plugin, resource, fileName, className);
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
+            driver = candidate.load();
+            driverLoader = candidate;
+            plugin.getLogger().info("已加载隔离 JDBC 驱动：" + className + "（" + fileName + "）");
             return true;
-        } catch (Throwable ignored) {
-            try {
-                Class.forName("com.mysql.jdbc.Driver");
-                return true;
-            } catch (Throwable ignored2) {
-                return false;
-            }
+        } catch (Throwable failure) {
+            candidate.close();
+            failureReason = "驱动加载失败：" + safeMessage(failure);
+            plugin.getLogger().warning("加载 " + (dialect == Dialect.H2 ? "H2" : "MySQL")
+                    + " 驱动失败：" + safeMessage(failure));
+            return false;
         }
     }
 
@@ -188,22 +209,53 @@ public final class SqlStorage implements Storage {
         }
     }
 
-    /** 第一次创建 H2 数据库时，把旧版 data.yml 的冷却记录迁移进来 */
-    private void migrateFromYaml(Connection connection) {
-        File legacy = new File(plugin.getDataFolder(), "data.yml");
-        if (!legacy.exists()) {
-            return;
+    /**
+     * 显式把 data.yml 合并到当前 SQL 库。
+     * 用于“数据库恢复后从 YAML 降级数据回迁”；merge=true 时同键以 YAML 的较新时间覆盖。
+     *
+     * @return 导入的记录数；存储不可用/文件不存在/失败返回 -1
+     */
+    public int importFromYaml(File legacy) {
+        if (!available || legacy == null || !legacy.isFile()) {
+            return -1;
+        }
+        Connection connection = null;
+        try {
+            connection = open();
+            return migrateFromYaml(connection, legacy, true);
+        } catch (Throwable exception) {
+            warnStorage("从 data.yml 合并冷却记录失败", exception);
+            return -1;
+        } finally {
+            closeQuietly(connection);
+        }
+    }
+
+    /** 第一次创建 H2 数据库时把旧版 data.yml 迁入；返回导入条数，失败抛给调用方记录。 */
+    private int migrateFromYaml(Connection connection, File legacy, boolean merge) throws SQLException {
+        if (legacy == null || !legacy.isFile()) {
+            return 0;
         }
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(legacy);
         ConfigurationSection players = configuration.getConfigurationSection("players");
         if (players == null) {
-            return;
+            return 0;
         }
         int count = 0;
         PreparedStatement statement = null;
         try {
-            statement = timed(connection.prepareStatement("INSERT INTO " + table
-                    + " (uuid, point_key, loot_time) VALUES (?, ?, ?)"));
+            String sql;
+            if (dialect == Dialect.H2) {
+                sql = merge
+                        ? "MERGE INTO " + table + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"
+                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?)";
+            } else {
+                sql = merge
+                        ? "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
+                                + "ON DUPLICATE KEY UPDATE loot_time = VALUES(loot_time)"
+                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?)";
+            }
+            statement = timed(connection.prepareStatement(sql));
             for (String uuidText : players.getKeys(false)) {
                 UUID uuid;
                 try {
@@ -226,9 +278,9 @@ public final class SqlStorage implements Storage {
                 }
             }
             statement.executeBatch();
-            plugin.getLogger().info("已从 data.yml 迁移 " + count + " 条冷却记录到 H2。");
-        } catch (Throwable exception) {
-            plugin.getLogger().warning("迁移 data.yml 到 H2 失败：" + exception.getMessage());
+            plugin.getLogger().info("已从 data.yml " + (merge ? "合并" : "迁移") + " " + count + " 条冷却记录到 "
+                    + (dialect == Dialect.H2 ? "H2" : "MySQL") + "。");
+            return count;
         } finally {
             closeQuietly(statement);
         }
@@ -243,7 +295,9 @@ public final class SqlStorage implements Storage {
         try {
             acquired = permits.tryAcquire(5L, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
+            // 调用方可能是主线程/区域线程；InterruptedException 抛出时中断标记已被清除，
+            // 不要重新设置，否则会污染共享线程的后续任务。本次请求按存储失败处理。
+            Thread.interrupted();
             throw new SQLException("等待数据库连接被中断", exception);
         }
         if (!acquired) {
@@ -274,7 +328,21 @@ public final class SqlStorage implements Storage {
                     closePhysical(pooled);
                 }
             }
-            Connection created = DriverManager.getConnection(url, username, password);
+            Driver activeDriver = driver;
+            if (activeDriver == null) {
+                throw new SQLException("JDBC 驱动尚未加载");
+            }
+            Properties properties = new Properties();
+            if (username != null) {
+                properties.setProperty("user", username);
+            }
+            if (password != null) {
+                properties.setProperty("password", password);
+            }
+            Connection created = activeDriver.connect(url, properties);
+            if (created == null) {
+                throw new SQLException("JDBC 驱动不接受当前连接地址");
+            }
             success = true;
             return created;
         } finally {
@@ -299,6 +367,12 @@ public final class SqlStorage implements Storage {
             }
             pool.clear();
             pooledAt.clear();
+        }
+        driver = null;
+        JdbcDriverLoader loader = driverLoader;
+        driverLoader = null;
+        if (loader != null) {
+            loader.close();
         }
     }
 
@@ -596,6 +670,15 @@ public final class SqlStorage implements Storage {
     }
 
     private volatile long lastStorageWarningAt = 0L;
+
+    private static String safeMessage(Throwable failure) {
+        if (failure == null) {
+            return "未知错误";
+        }
+        String message = failure.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? failure.getClass().getSimpleName() : message;
+    }
 
     private void warnStorage(String action, Throwable exception) {
         long now = System.currentTimeMillis();

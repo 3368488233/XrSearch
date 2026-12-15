@@ -42,6 +42,13 @@ public class XrLootEvent extends Event implements Cancellable {
         return result;
     }
 
+    /**
+     * 返回本次战利品的可变列表；监听器可以增删元素，事件结束后由会话消费。
+     * <p>
+     * 这是历史公开契约，1.5.40 保持不变；需要只读快照的调用方请自行
+     * {@code new ArrayList<>(getItems())}。列表元素仍是 ItemStack，修改前
+     * 建议先 clone，避免影响抽取器的内部结果。
+     */
     public List<ItemStack> getItems() {
         return result.getItems();
     }

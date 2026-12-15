@@ -464,7 +464,8 @@ public class SearchSession {
                 ? ProgressColor.glassMaterial(configuredMaterial, settings.placeholderShape)
                 : configuredMaterial;
         Material material = MaterialCompat.firstOf(resolvedMaterial,
-                "WHITE_STAINED_GLASS_PANE", "WHITE_STAINED_GLASS", "LIGHT_GRAY_STAINED_GLASS_PANE", "GRAY_STAINED_GLASS", "STAINED_GLASS_PANE", "PAPER");
+                "LIGHT_GRAY_STAINED_GLASS_PANE", "WHITE_STAINED_GLASS_PANE", "WHITE_STAINED_GLASS",
+                "GRAY_STAINED_GLASS", "STAINED_GLASS_PANE", "PAPER");
         String name = settings.searchingName == null ? "&f搜索中" : settings.searchingName;
         if (name.contains("%progress%")) {
             name = name.replace("%progress%", percent > 0 ? percent + "%" : "").trim();

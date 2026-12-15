@@ -46,6 +46,7 @@ public final class WebEditorServer {
     /** 表列表 JSON 缓存；LootManager 的 revision 变化（重载/保存/删除）时自动失效 */
     private volatile String tablesJsonCache;
     private volatile long tablesJsonRevision = -1L;
+    private volatile boolean generatedToken = false;
 
     public WebEditorServer(XrSearch plugin) {
         this.plugin = plugin;
@@ -63,10 +64,17 @@ public final class WebEditorServer {
             loopback = true;
         }
         this.boundHost = bind;
-        this.token = plugin.getSettings().webEditorToken == null ? "" : plugin.getSettings().webEditorToken;
+        String configuredToken = plugin.getSettings().webEditorToken == null
+                ? "" : plugin.getSettings().webEditorToken.trim();
+        boolean generated = configuredToken.isEmpty();
+        this.generatedToken = generated;
+        this.token = generated ? randomToken() : configuredToken;
         if (!loopback && this.token.length() < 16) {
             plugin.getLogger().warning("网页编辑器监听外网时 token 至少需要 16 个字符，已拒绝启动。请设置更长的 web-editor.token。");
             return;
+        }
+        if (generated) {
+            plugin.getLogger().warning("web-editor.token 为空，已为本次启动生成临时随机 token（重启后会变化）。");
         }
         this.htmlPage = readResource("web/editor.html");
         if (this.htmlPage == null) {
@@ -83,6 +91,9 @@ public final class WebEditorServer {
             // 不要把 token 写进控制台/日志文件；管理员在 config.yml 查看即可。
             plugin.getLogger().info("网页编辑器已启动: http://" + bind + ":" + port
                     + "/" + (token.isEmpty() ? "" : "（token 已设置，访问时请附加 ?token=...）"));
+            if (generatedToken) {
+                plugin.getLogger().warning("本次临时访问地址（含 token，请勿发到公开频道）：" + url());
+            }
         } catch (Throwable exception) {
             plugin.getLogger().warning("网页编辑器启动失败（不影响游戏内功能）: " + exception.getMessage());
             stop();
@@ -169,7 +180,11 @@ public final class WebEditorServer {
      * 监听公网时 Host 可能是反代域名，无法穷举；此时由 token 承担认证。
      */
     private boolean hostAllowed(HttpExchange exchange) {
-        String host = exchange.getRequestHeaders().getFirst("Host");
+        return hostAllowed(exchange.getRequestHeaders().getFirst("Host"), boundHost);
+    }
+
+    /** 纯函数：验证 Host 头是否与实际绑定地址匹配；便于单元测试。 */
+    static boolean hostAllowed(String host, String bind) {
         if (host == null || host.trim().isEmpty()) {
             return false;
         }
@@ -183,7 +198,6 @@ public final class WebEditorServer {
                 value = value.substring(0, colon);
             }
         }
-        String bind = boundHost;
         boolean loopback = "127.0.0.1".equals(bind)
                 || "localhost".equalsIgnoreCase(bind) || "::1".equals(bind);
         if (loopback) {
@@ -192,13 +206,16 @@ public final class WebEditorServer {
         return true;
     }
 
-    /** 浏览器跨站 POST 会带 Origin；必须与当前 Host 同源。curl 等无 Origin 的请求放行。 */
     private boolean originAllowed(HttpExchange exchange) {
-        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        return originAllowed(exchange.getRequestHeaders().getFirst("Origin"),
+                exchange.getRequestHeaders().getFirst("Host"));
+    }
+
+    /** 纯函数：Origin 必须与当前 Host 同源；无 Origin 的非浏览器请求放行。 */
+    static boolean originAllowed(String origin, String host) {
         if (origin == null || origin.trim().isEmpty()) {
             return true;
         }
-        String host = exchange.getRequestHeaders().getFirst("Host");
         if (host == null) {
             return false;
         }
@@ -206,6 +223,13 @@ public final class WebEditorServer {
         String expectedHttps = "https://" + host;
         String value = origin.trim();
         return expectedHttp.equalsIgnoreCase(value) || expectedHttps.equalsIgnoreCase(value);
+    }
+
+    /** 生成 192 位 URL 安全随机 token；不依赖可预测的伪随机数。 */
+    private static String randomToken() {
+        byte[] bytes = new byte[24];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private final class Handler implements HttpHandler {
@@ -613,7 +637,9 @@ public final class WebEditorServer {
                 return false;
             }
         } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+            // HTTP 工作线程会被后续请求复用，不能留下中断标记。
+            Thread.interrupted();
+            plugin.getLogger().warning("网页重载等待被中断，已清理中断标记。");
             return false;
         }
         return ok.get();

@@ -183,7 +183,7 @@ public final class ConditionChecker {
     }
 
     /** 解析 >=100 / <=50 / >10 / <5 / 10-20 / 100 这类数值条件；null 表示写法非法。 */
-    private static Boolean checkNumber(double actual, String expression) {
+    static Boolean checkNumber(double actual, String expression) {
         String text = expression.trim();
         try {
             if (text.startsWith(">=")) {

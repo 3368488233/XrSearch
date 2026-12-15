@@ -28,6 +28,8 @@ public final class Scheduler {
     private static Method ownedByCurrentRegionMethod;
     /** Folia 下会被多个区域线程同时访问，必须 volatile 才能安全发布。 */
     private static volatile boolean ownedByCurrentRegionResolved;
+    /** 只保护首次解析；解析完成后热路径只读 volatile 标志，不再进入监视器。 */
+    private static final Object OWNED_REGION_LOCK = new Object();
     /** Folia 区域调度器：按方块坐标投递任务，供 /xrs spill 等无玩家来源使用。 */
     private static Object regionScheduler;
     private static Method regionRun;
@@ -38,6 +40,8 @@ public final class Scheduler {
     private static Method entityRunDelayed;
     private static Method entityRunAtFixedRate;
     private static volatile boolean entityResolved;
+    /** 只保护首次解析；解析完成后热路径只读 volatile 标志，不再进入监视器。 */
+    private static final Object ENTITY_SCHEDULER_LOCK = new Object();
     /** Folia ScheduledTask 的公共接口方法；实现类可能是包私有，必须通过接口反射调用。 */
     private static Method foliaTaskCancel;
     private static Method foliaTaskIsCancelled;
@@ -248,17 +252,22 @@ public final class Scheduler {
      * 标志位在所有字段写完后才置位，避免别的线程看到「已完成但方法为 null」
      * 而误判为非本区域，进而多绕一次实体调度。
      */
-    private static synchronized void resolveOwnedByCurrentRegion() {
+    private static void resolveOwnedByCurrentRegion() {
         if (ownedByCurrentRegionResolved) {
             return;
         }
-        try {
-            ownedByCurrentRegionMethod = Bukkit.class.getMethod(
-                    "isOwnedByCurrentRegion", org.bukkit.entity.Entity.class);
-        } catch (Throwable ignored) {
-            ownedByCurrentRegionMethod = null;
+        synchronized (OWNED_REGION_LOCK) {
+            if (ownedByCurrentRegionResolved) {
+                return;
+            }
+            try {
+                ownedByCurrentRegionMethod = Bukkit.class.getMethod(
+                        "isOwnedByCurrentRegion", org.bukkit.entity.Entity.class);
+            } catch (Throwable ignored) {
+                ownedByCurrentRegionMethod = null;
+            }
+            ownedByCurrentRegionResolved = true;
         }
-        ownedByCurrentRegionResolved = true;
     }
 
     /**
@@ -346,30 +355,35 @@ public final class Scheduler {
         return runTimer(task, delayTicks, periodTicks);
     }
 
-    private static synchronized void resolveEntityScheduler() {
+    private static void resolveEntityScheduler() {
         if (entityResolved) {
             return;
         }
-        if (!folia) {
+        synchronized (ENTITY_SCHEDULER_LOCK) {
+            if (entityResolved) {
+                return;
+            }
+            if (!folia) {
+                entityResolved = true;
+                return;
+            }
+            try {
+                entityGetScheduler = org.bukkit.entity.Entity.class.getMethod("getScheduler");
+                Class<?> entitySchedulerClass = Class.forName("io.papermc.paper.threadedregions.scheduler.EntityScheduler");
+                Class<?> consumerClass = Class.forName("java.util.function.Consumer");
+                Class<?> pluginClass = Class.forName("org.bukkit.plugin.Plugin");
+                entityRun = entitySchedulerClass.getMethod("run", pluginClass, consumerClass, Runnable.class);
+                entityRunDelayed = entitySchedulerClass.getMethod("runDelayed", pluginClass, consumerClass, Runnable.class, long.class);
+                entityRunAtFixedRate = entitySchedulerClass.getMethod("runAtFixedRate", pluginClass, consumerClass, Runnable.class, long.class, long.class);
+            } catch (Throwable ignored) {
+                entityGetScheduler = null;
+                entityRun = null;
+                entityRunDelayed = null;
+                entityRunAtFixedRate = null;
+            }
+            // 标志位最后置位：其他区域线程看到 true 时，上面四个字段一定已经写完。
             entityResolved = true;
-            return;
         }
-        try {
-            entityGetScheduler = org.bukkit.entity.Entity.class.getMethod("getScheduler");
-            Class<?> entitySchedulerClass = Class.forName("io.papermc.paper.threadedregions.scheduler.EntityScheduler");
-            Class<?> consumerClass = Class.forName("java.util.function.Consumer");
-            Class<?> pluginClass = Class.forName("org.bukkit.plugin.Plugin");
-            entityRun = entitySchedulerClass.getMethod("run", pluginClass, consumerClass, Runnable.class);
-            entityRunDelayed = entitySchedulerClass.getMethod("runDelayed", pluginClass, consumerClass, Runnable.class, long.class);
-            entityRunAtFixedRate = entitySchedulerClass.getMethod("runAtFixedRate", pluginClass, consumerClass, Runnable.class, long.class, long.class);
-        } catch (Throwable ignored) {
-            entityGetScheduler = null;
-            entityRun = null;
-            entityRunDelayed = null;
-            entityRunAtFixedRate = null;
-        }
-        // 标志位最后置位：其他区域线程看到 true 时，上面四个字段一定已经写完。
-        entityResolved = true;
     }
 
     private static java.util.function.Consumer<Object> consumer(final Runnable task) {
