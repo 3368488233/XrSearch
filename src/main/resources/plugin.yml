@@ -1,0 +1,120 @@
+name: XrSearch
+main: com.xrsearch.XrSearch
+version: 1.5.39
+api-version: '1.13'
+folia-supported: true
+description: 纯容器搜刮系统，仿三角洲品质节奏，支持 1.8 - 26.4
+load: POSTWORLD
+softdepend:
+  - Vault
+  - PlaceholderAPI
+  - ItemsAdder
+  - CraftEngine
+  - WorldGuard
+  - WorldEdit
+
+commands:
+  xrs:
+    description: XrSearch 主命令
+    usage: /xrs help
+    aliases: [xrsearch, loot]
+
+permissions:
+  xrsearch.*:
+    description: 全部权限
+    default: op
+    children:
+      xrsearch.admin: true
+      xrsearch.use: true
+      xrsearch.bypass: true
+      xrsearch.command.give: true
+      xrsearch.command.spill: true
+      xrsearch.command.reload: true
+      xrsearch.command.reset: true
+      xrsearch.command.create: true
+      xrsearch.command.delete: true
+      xrsearch.command.link: true
+      xrsearch.command.unlink: true
+      xrsearch.command.manage: true
+      xrsearch.command.list: true
+      xrsearch.command.info: true
+      xrsearch.command.edit: true
+      xrsearch.command.clean: true
+      xrsearch.command.debug: true
+      xrsearch.command.backup: true
+  xrsearch.speed.10:
+    description: 搜刮速度 +10%
+    default: false
+  xrsearch.speed.50:
+    description: 搜刮速度 +50%
+    default: false
+  xrsearch.admin:
+    description: 管理员总权限
+    default: op
+    children:
+      xrsearch.command.spill: true
+      xrsearch.command.reload: true
+      xrsearch.command.reset: true
+      xrsearch.command.create: true
+      xrsearch.command.delete: true
+      xrsearch.command.link: true
+      xrsearch.command.unlink: true
+      xrsearch.command.manage: true
+      xrsearch.command.list: true
+      xrsearch.command.info: true
+      xrsearch.command.edit: true
+      xrsearch.command.clean: true
+      xrsearch.command.debug: true
+      xrsearch.command.backup: true
+      xrsearch.command.give: true
+  xrsearch.use:
+    description: 允许搜刮容器
+    default: true
+  xrsearch.bypass:
+    description: 无视搜刮冷却
+    default: op
+  xrsearch.command.spill:
+    description: 允许在指定位置洒出战利品
+    default: op
+  xrsearch.command.give:
+    description: 允许把战利品强制给予玩家
+    default: op
+  xrsearch.command.reload:
+    description: 允许重载插件
+    default: op
+  xrsearch.command.reset:
+    description: 允许重置搜刮冷却
+    default: op
+  xrsearch.command.create:
+    description: 允许创建战利品表
+    default: op
+  xrsearch.command.delete:
+    description: 允许删除战利品表
+    default: op
+  xrsearch.command.link:
+    description: 允许绑定搜刮点
+    default: op
+  xrsearch.command.unlink:
+    description: 允许解绑搜刮点
+    default: op
+  xrsearch.command.manage:
+    description: 允许增删战利品条目
+    default: op
+  xrsearch.command.list:
+    description: 允许查看表列表
+    default: op
+  xrsearch.command.info:
+    description: 允许查看表详情
+    default: op
+  xrsearch.command.edit:
+    description: 允许打开编辑器
+    default: op
+  xrsearch.command.clean:
+    description: 允许清理过期数据
+    default: op
+  xrsearch.command.debug:
+    description: 允许调试
+    default: op
+  xrsearch.command.backup:
+    description: 允许备份与恢复配置
+    default: op
