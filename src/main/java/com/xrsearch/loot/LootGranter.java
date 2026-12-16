@@ -1,6 +1,6 @@
 package com.xrsearch.loot;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.hook.VaultHook;
@@ -23,7 +23,7 @@ public final class LootGranter {
     }
 
     /** 把战利品直接给玩家：物品进背包，钱/经验/命令同步结算 */
-    public static void give(XrSearch plugin, Player player, RollResult result) {
+    public static void give(XrSearchContext plugin, Player player, RollResult result) {
         if (player == null || result == null) {
             return;
         }
@@ -72,7 +72,7 @@ public final class LootGranter {
     }
 
     /** 把战利品掉落在世界坐标（物品掉地，钱/经验/命令给 player，可为 null） */
-    public static void drop(XrSearch plugin, Player player, RollResult result, Location location) {
+    public static void drop(XrSearchContext plugin, Player player, RollResult result, Location location) {
         if (result == null || location == null || location.getWorld() == null) {
             return;
         }
@@ -88,7 +88,7 @@ public final class LootGranter {
         }
         if (Compat.isFolia()) {
             // 掉落坐标可能不在命令发送者所在区域；必须投递到目标方块所属区域线程。
-            final XrSearch owner = plugin;
+            final XrSearchContext owner = plugin;
             final Location target = location;
             if (!Scheduler.runLaterAt(target, 0L, new Runnable() {
                 @Override
@@ -106,7 +106,7 @@ public final class LootGranter {
         if (player != null) {
             // 物品掉落在 location 所在区域；钱/经验/消息属于玩家状态。
             // Folia 下 spill 的坐标可能和玩家不在同一区域，必须切回玩家区域线程。
-            final XrSearch owner = plugin;
+            final XrSearchContext owner = plugin;
             final Player target = player;
             final RollResult reward = result;
             if (Compat.isFolia()) {
@@ -125,7 +125,7 @@ public final class LootGranter {
     }
 
     /** 在当前区域线程把物品掉到地上；单个物品失败不影响其余物品。 */
-    private static void dropItems(XrSearch plugin, Location location, List<ItemStack> items) {
+    private static void dropItems(XrSearchContext plugin, Location location, List<ItemStack> items) {
         if (location == null || location.getWorld() == null || items == null) {
             return;
         }
@@ -145,7 +145,7 @@ public final class LootGranter {
     }
 
     /** 发放只属于玩家状态的部分：金币、经验、命令、消息。 */
-    private static void awardPlayerExtras(XrSearch plugin, Player player, RollResult result) {
+    private static void awardPlayerExtras(XrSearchContext plugin, Player player, RollResult result) {
         if (player == null || result == null) {
             return;
         }
@@ -166,7 +166,7 @@ public final class LootGranter {
     }
 
     /** 统一处理经济发奖：Vault 返回 false 与抛异常都不能静默吞掉。 */
-    private static void depositMoney(XrSearch plugin, Player player, double amount) {
+    private static void depositMoney(XrSearchContext plugin, Player player, double amount) {
         try {
             if (!VaultHook.deposit(player, amount) && plugin != null) {
                 plugin.getLogger().warning("发放战利品金币失败（经济插件返回 false），玩家: "
@@ -225,7 +225,7 @@ public final class LootGranter {
     }
 
     /** 执行战利品命令奖励，供搜刮、spill 与命令发奖复用 */
-    public static void runCommands(final XrSearch plugin, final Player player, final List<String> commands) {
+    public static void runCommands(final XrSearchContext plugin, final Player player, final List<String> commands) {
         if (commands == null || commands.isEmpty()) {
             return;
         }
@@ -253,7 +253,7 @@ public final class LootGranter {
         runCommandsNow(plugin, player, commands);
     }
 
-    private static void runCommandsNow(XrSearch plugin, Player player, List<String> commands) {
+    private static void runCommandsNow(XrSearchContext plugin, Player player, List<String> commands) {
         int executed = 0;
         for (String command : commands) {
             if (++executed > RollResult.MAX_COMMANDS) {

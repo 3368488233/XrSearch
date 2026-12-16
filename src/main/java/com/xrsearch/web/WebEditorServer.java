@@ -4,7 +4,7 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.loot.LootTable;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -36,7 +36,7 @@ import java.util.Locale;
 public final class WebEditorServer {
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
-    private final XrSearch plugin;
+    private final XrSearchContext plugin;
     private HttpServer server;
     private ExecutorService executor;
     private String token;
@@ -54,7 +54,7 @@ public final class WebEditorServer {
     /** token 校验失败限流与临时锁定，按客户端地址隔离。 */
     private final TokenAuthThrottle authThrottle = new TokenAuthThrottle();
 
-    public WebEditorServer(XrSearch plugin) {
+    public WebEditorServer(XrSearchContext plugin) {
         this.plugin = plugin;
     }
 

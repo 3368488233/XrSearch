@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.config.Settings;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.loot.LootTable;
@@ -74,7 +74,7 @@ class SearchManagerTest {
                 + "  chance: 100\n";
     }
 
-    private static XrSearch plugin(Path dir) {
+    private static XrSearchContext plugin(Path dir) {
         TestFixtures.writeLootTable(dir, "civilian", table("civilian", ""));
         TestFixtures.writeLootTable(dir, "mining", table("mining", ""));
         TestFixtures.writeLootTable(dir, "global_tbl", table("global_tbl", "global: true\nreset-time: 5m\n"));
@@ -83,14 +83,14 @@ class SearchManagerTest {
         TestFixtures.writeLootTable(dir, "round", table("round", "reset-time: 1h\nround-down: true\nglobal: true\n"));
         TestFixtures.writeLootTable(dir, "short", table("short", "reset-time: 100ms\n"));
         TestFixtures.writeLootTable(dir, "disabled", "name: \"disabled\"\nenabled: false\nentries:\n- item:\n    material: STONE\n");
-        XrSearch plugin = TestFixtures.createPlugin(dir, snapshot());
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, snapshot());
         plugin.getLootManager().loadAll();
         return plugin;
     }
 
     @Test
     void linkUpdateUnlinkAndBlockRemoval(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         Player player = FakeBukkit.createPlayer("Alex", "world");
@@ -147,7 +147,7 @@ class SearchManagerTest {
 
     @Test
     void unlinkTableRenameCleanAndPreserve(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         SearchPoint multi = manager.link(FakeBukkit.worlds().block(world, 10, 64, 10, Material.CHEST), "civilian,mining", "");
@@ -276,7 +276,7 @@ class SearchManagerTest {
     @Test
     void cooldownCalculationsMarkLootedAndReset(@TempDir Path dir) throws Exception {
         TestFixtures.writeLootTable(dir, "zero", table("zero", "reset-time: 0ms\n"));
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         Player player = restricted(FakeBukkit.createPlayer("Dave", "world"), "xrsearch.use");
@@ -383,7 +383,7 @@ class SearchManagerTest {
 
     @Test
     void failingStorageFallsBackToMemoryAndFailsClosed(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         FailingStorage storage = new FailingStorage();
         SearchManager manager = new SearchManager(plugin, storage);
         Player player = restricted(FakeBukkit.createPlayer("Eve", "world"), "xrsearch.use");
@@ -418,7 +418,7 @@ class SearchManagerTest {
 
     @Test
     void preserveKeysAndVirtualCleanups(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         SearchPoint normal = manager.link(FakeBukkit.worlds().block(world, 300, 64, 0, Material.CHEST), "civilian", "");
@@ -447,7 +447,7 @@ class SearchManagerTest {
 
     @Test
     void autoLinkScansAllowedBlocksOnly(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         FakeBukkit.worlds().block(world, 398, 64, 400, Material.CHEST);
@@ -466,7 +466,7 @@ class SearchManagerTest {
 
     @Test
     void reloadAndDeleteGatingAndEndAllSessions(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         Player player = restricted(FakeBukkit.createPlayer("Frank", "world"), "xrsearch.use");
@@ -515,7 +515,7 @@ class SearchManagerTest {
         TestFixtures.writeLootTable(dir, "civilian", table("civilian", ""));
         TestFixtures.writeLootTable(dir, "vip", "name: \"vip\"\npermission: xrsearch.vip\nentries:\n- item:\n    material: GOLD_INGOT\n");
         TestFixtures.writeLootTable(dir, "cond", "name: \"cond\"\nconditions:\n- 'money:>=100'\nentries:\n- item:\n    material: GOLD_INGOT\n");
-        XrSearch plugin = TestFixtures.createPlugin(dir, guardedSnapshot());
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, guardedSnapshot());
         plugin.getLootManager().loadAll();
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
@@ -602,7 +602,7 @@ class SearchManagerTest {
 
     @Test
     void tableDeleteAndUnlinkTableFullBranches(@TempDir Path dir) {
-        XrSearch plugin = plugin(dir);
+        XrSearchContext plugin = plugin(dir);
         SearchManager manager = plugin.getSearchManager();
         World world = FakeBukkit.world("world");
         // 多表点位（主表+副表）与虚拟点

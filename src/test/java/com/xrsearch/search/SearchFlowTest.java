@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.config.Settings;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.testsupport.FakeBukkit;
@@ -67,7 +67,7 @@ class SearchFlowTest {
     void manualFullFlowRevealClickCollectAndFinish(@TempDir Path dir) throws Exception {
         TestFixtures.writeLootTable(dir, "civilian",
                 TestFixtures.simpleTable("civilian", Material.DIAMOND, 120));
-        XrSearch plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
         plugin.getLootManager().loadAll();
         SearchManager manager = plugin.getSearchManager();
         Player player = FakeBukkit.createPlayer("Steve", "world");

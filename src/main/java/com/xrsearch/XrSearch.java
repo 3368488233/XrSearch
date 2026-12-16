@@ -46,7 +46,7 @@ import com.xrsearch.gui.EditorHolder;
  *   <li>全套 GUI 编辑器，无需手改配置</li>
  * </ul>
  */
-public final class XrSearch extends JavaPlugin {
+public final class XrSearch extends JavaPlugin implements XrSearchContext {
 
     private static volatile XrSearch instance;
 

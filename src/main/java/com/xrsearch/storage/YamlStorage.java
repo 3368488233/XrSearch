@@ -4,7 +4,7 @@ import com.xrsearch.compat.Scheduler;
 import com.xrsearch.util.FileUtil;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.plugin.java.JavaPlugin;
+import com.xrsearch.XrSearchContext;
 
 import java.io.File;
 import java.util.logging.Logger;
@@ -51,7 +51,7 @@ public final class YamlStorage implements Storage {
     private final AtomicLong mutationVersion = new AtomicLong();
     private final Object fileWriteLock = new Object();
 
-    public YamlStorage(JavaPlugin plugin) {
+    public YamlStorage(XrSearchContext plugin) {
         this(plugin.getDataFolder(), plugin.getLogger());
     }
 

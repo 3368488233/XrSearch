@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.util.ItemUtil;
@@ -29,7 +29,7 @@ public final class SlotProgress {
 
     private static final int MAX_PROGRESS = 99;
 
-    private final XrSearch plugin;
+    private final XrSearchContext plugin;
     /**
      * 按百分比缓存 1–99 的成品物品。百分比范围固定且很小，使用数组而不是
      * ConcurrentHashMap：热路径上不再做 Integer 键装箱、哈希桶查找和节点遍历。
@@ -46,7 +46,7 @@ public final class SlotProgress {
     private static volatile Method maxStackSizeMethod;
     private static volatile boolean maxStackSizeResolved = false;
 
-    public SlotProgress(XrSearch plugin) {
+    public SlotProgress(XrSearchContext plugin) {
         this.plugin = plugin;
     }
 

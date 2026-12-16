@@ -22,15 +22,17 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 
 ## 兼容矩阵
 
-| 服务端 | 版本 | 说明 |
-| --- | --- | --- |
-| Spigot / Paper | 1.8.8 | 编译基准，传统调度器路径 |
-| Spigot / Paper | 1.12.2 ~ 1.21.x | 启动与核心流程回归通过 |
-| Paper | 26.3 / 26.4 | 26.4 使用 Paper 新版本 API；Folia 26.4 以上游发布为准 |
-| Folia | 26.3 | 区域线程调度、重载与完整搜刮流程实机验证 |
-| Java | 8 / 11 / 17 / 21 | CI 使用 8、17、21 三个 JDK 构建与测试 |
+下表只列有仓库内验证证据的环境；完整记录与日志见 [VERIFICATION.md](VERIFICATION.md) 与 `verification/logs/`。
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。
+| 服务端 | 版本 | 本轮验证证据（2026-12-16） |
+| --- | --- | --- |
+| Spigot / Paper | 1.8.8 | 编译基准；实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动通过 |
+| Paper | 1.16.5 | 实机启动、同上 4 条命令、1.13+ 扁平化模式通过 |
+| Folia | 26.3 | 实机启动、区域线程执行命令、H2 与点位加载通过 |
+| Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动通过 |
+| 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
+
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21 的构建与 `mvn -B verify` 已在本地矩阵验证；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 
@@ -60,8 +62,17 @@ mvn clean package
 
 ### CI 与发布
 
-- `.github/workflows/ci.yml`：JDK 8 / 17 / 21 矩阵，依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn test`
-- `.github/workflows/release.yml`：推送 `v*` 标签时构建 jar 并创建 GitHub Release
+当前状态：GitHub 远端仓库**尚未启用 Actions**。工作流文件 `.github/workflows/ci.yml` 与 `release.yml` 已编写，但推送凭据缺少 GitHub `workflow` scope，尚未推送到远端；因此不能把 CI 结果当作已验证证据。
+
+本地等价验证命令：
+
+```bash
+./build.sh
+./scripts/bootstrap-maven.sh
+mvn -B verify
+```
+
+工作流文件定义：`ci.yml` 在 JDK 8 / 17 / 21 矩阵依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn -B verify`；`release.yml` 在推送 `v*` 标签时构建 jar 并创建 GitHub Release。待推送凭据具备 `workflow` 权限后推送即可启用。
 
 ## 命令与权限
 
@@ -152,7 +163,7 @@ mvn clean package
 mvn test
 ```
 
-测试覆盖纯函数（条件检查、品质计算、掉落边界、Web 安全、备份路径、状态容器等）以及存储、并发与状态机逻辑。GUI 渲染与实机行为通过真实服务端冒烟验证。
+测试覆盖纯函数（条件检查、品质计算、掉落边界、Web 安全、备份路径、状态容器等）以及存储、并发、状态机与 WebEditorServer 真实本机 HTTP 路由/鉴权/限流/错误分支逻辑。测试宿主实现 `XrSearchContext`，不依赖 `JavaPlugin` 或 `sun.misc.Unsafe`。实机冒烟范围与日志见 [VERIFICATION.md](VERIFICATION.md)。
 
 ## 许可证
 

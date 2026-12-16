@@ -1,0 +1,44 @@
+[21:16:39 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[21:16:47 INFO]: Starting minecraft server version 26.4 Release Candidate 2
+[21:16:47 INFO]: This server is running Paper version 26.4-rc-2-48-dev/26.4@2c63d3d (2026-12-07T18:42:06Z) (Implementing API version 26.4-rc-2.build.48-alpha)
+[21:16:47 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.42
+[21:16:49 INFO]: [XrSearch] Enabling XrSearch v1.5.42
+[21:16:49 INFO]: [XrSearch] 检测到旧版 config.yml（config-version=1），已按 1.5.40 兼容默认值读取；如需新键可参考默认配置手动补充。
+[21:16:49 INFO]: [XrSearch] 检测到旧版默认进度底色（浅灰），已升级为绿色；当前四档：绿 / 浅蓝 / 黄 / 橙。
+[21:16:49 INFO]: [XrSearch] 已加载 5 张战利品表。
+[21:16:49 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[21:16:49 INFO]: [XrSearch] H2 存储已就绪：<server>/plugins/XrSearch/xrsearch.mv.db
+[21:16:49 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[21:16:49 WARN]: [XrSearch] web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。
+[21:16:49 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[21:16:49 WARN]: [XrSearch] 本次临时访问地址（含 token，请勿发到公开频道）：http://127.0.0.1:8771/?token=<redacted>
+[21:16:49 INFO]: [XrSearch] ==============================================
+[21:16:49 INFO]: [XrSearch]   XrSearch v1.5.42 启动完成
+[21:16:49 INFO]: [XrSearch]   服务端: 26.4 (1.13+ 扁平化)
+[21:16:49 INFO]: [XrSearch]   战利品表: 5 张
+[21:16:49 INFO]: [XrSearch]   搜刮点: 1 个
+[21:16:49 INFO]: [XrSearch]   存储: H2
+[21:16:49 INFO]: [XrSearch]   经济: 未安装 Vault
+[21:16:49 INFO]: [XrSearch]   耗时: 548 ms
+[21:16:49 INFO]: [XrSearch] ==============================================
+[21:16:50 INFO]: Done (11.822s)! For help, type "help"
+[21:16:50 INFO]: [XrSearch] XrSearch v1.5.42 | 服务端 26.4-rc-2.build.48-alpha | 兼容模式 1.13+ 扁平化 | CE 未启用 | IA 未启用
+[21:16:51 INFO]: 版本: 1.5.42 | 服务端: 26.4-rc-2.build.48-alpha
+[21:16:51 INFO]: 存储: H2
+[21:16:51 INFO]: 战利品表: 5 | 搜刮点: 1 | 会话: 0
+[21:16:51 INFO]: 网页编辑器: 运行中 | 地址: http://127.0.0.1:8771/?token=<redacted>
+[21:16:51 INFO]: 版本: 1.5.42
+[21:16:51 INFO]: 服务端: 26.4-rc-2.build.48-alpha
+[21:16:51 INFO]: 兼容模式: 1.13+ 扁平化
+[21:16:51 INFO]: 存储: H2
+[21:16:51 INFO]: 战利品表: 5
+[21:16:51 INFO]: 条目总数: 42
+[21:16:51 INFO]: 空表: 0
+[21:16:51 INFO]: 失效子奖池: 0
+[21:16:51 INFO]: 绑定点位: 1
+[21:16:51 INFO]: 虚拟点位键: 0
+[21:16:51 INFO]: 网页编辑器: 已启动
+[21:16:51 INFO]: 挂钩: Vault=关 PAPI=关 WG=关 CE=关 IA=关
+[21:16:52 INFO]: [XrSearch] 搜刮点列表 (共 1 个)
+[21:17:10 INFO]: [XrSearch] Disabling XrSearch v1.5.42
+[21:17:11 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。

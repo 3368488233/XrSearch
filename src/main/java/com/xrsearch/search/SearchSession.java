@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -49,7 +49,7 @@ import org.bukkit.inventory.Inventory;
  */
 public class SearchSession extends SearchSessionSettlement {
 
-    public SearchSession(XrSearch plugin, Player player, SearchPoint point, LootTable table,
+    public SearchSession(XrSearchContext plugin, Player player, SearchPoint point, LootTable table,
                          RollResult result, double cost) {
         this.plugin = plugin;
         this.player = player;

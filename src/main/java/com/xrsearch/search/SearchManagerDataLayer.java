@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.SettingsSnapshot;
@@ -51,7 +51,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  */
 abstract class SearchManagerDataLayer {
 
-    protected XrSearch plugin;
+    protected XrSearchContext plugin;
     protected Storage storage;
     /** /xrs reload 会整体替换 Settings 快照；volatile 保证区域线程看到新引用 */
     protected volatile SettingsSnapshot settings;

@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.SettingsSnapshot;
@@ -53,7 +53,7 @@ import com.xrsearch.api.event.XrLootEvent;
  */
 public class SearchManager extends SearchManagerPointLayer {
 
-    public SearchManager(XrSearch plugin, Storage storage) {
+    public SearchManager(XrSearchContext plugin, Storage storage) {
         this.plugin = plugin;
         this.storage = storage;
         this.settings = plugin.getSettings();

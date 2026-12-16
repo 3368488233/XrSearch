@@ -4,7 +4,7 @@ import com.xrsearch.util.Text;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.plugin.java.JavaPlugin;
+import com.xrsearch.XrSearchContext;
 
 import java.io.File;
 import java.io.InputStreamReader;
@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class Messages {
 
-    private final JavaPlugin plugin;
+    private final XrSearchContext plugin;
     private FileConfiguration config;
     private FileConfiguration defaults;
     private String prefix = "&8[&bXrSearch&8] &r";
@@ -32,7 +32,7 @@ public final class Messages {
      */
     private final Map<String, String> coloredCache = new ConcurrentHashMap<String, String>();
 
-    public Messages(JavaPlugin plugin) {
+    public Messages(XrSearchContext plugin) {
         this.plugin = plugin;
         this.coloredPrefix = Text.color(prefix);
     }

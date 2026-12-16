@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.config.Settings;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.testsupport.FakeBukkit;
@@ -75,7 +75,7 @@ class SearchManagerConcurrencyTest {
     void oldSessionCleanupCannotDropNewSessionPointLock(@TempDir Path dir) throws Exception {
         TestFixtures.writeLootTable(dir, "civilian",
                 TestFixtures.simpleTable("civilian", Material.IRON_INGOT, 100));
-        XrSearch plugin = TestFixtures.createPlugin(dir, snapshot());
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, snapshot());
         plugin.getLootManager().loadAll();
         SearchManager manager = plugin.getSearchManager();
         Player playerA = FakeBukkit.createPlayer("Alice", "world");
@@ -147,7 +147,7 @@ class SearchManagerConcurrencyTest {
     void samePlayerReopenDuringOldCleanupKeepsLock(@TempDir Path dir) throws Exception {
         TestFixtures.writeLootTable(dir, "civilian",
                 TestFixtures.simpleTable("civilian", Material.IRON_INGOT, 100));
-        XrSearch plugin = TestFixtures.createPlugin(dir, snapshot());
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, snapshot());
         plugin.getLootManager().loadAll();
         SearchManager manager = plugin.getSearchManager();
         Player player = FakeBukkit.createPlayer("Carol", "world");

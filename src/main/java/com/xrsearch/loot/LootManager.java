@@ -1,7 +1,7 @@
 package com.xrsearch.loot;
 
 import com.xrsearch.util.FileUtil;
-import org.bukkit.plugin.java.JavaPlugin;
+import com.xrsearch.XrSearchContext;
 
 import java.io.File;
 import java.io.InputStream;
@@ -61,7 +61,7 @@ public class LootManager {
         void save(String resource);
     }
 
-    public LootManager(JavaPlugin plugin) {
+    public LootManager(XrSearchContext plugin) {
         this(plugin.getDataFolder(), plugin.getLogger(), plugin.getDescription().getVersion(),
                 new ResourceSaver() {
                     @Override

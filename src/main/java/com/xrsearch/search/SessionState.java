@@ -1,6 +1,6 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 同一时间每位玩家只能有一个会话。
  */
 abstract class SessionState {
-    protected XrSearch plugin;
+    protected XrSearchContext plugin;
     protected Player player;
     protected SearchPoint point;
     protected LootTable table;
