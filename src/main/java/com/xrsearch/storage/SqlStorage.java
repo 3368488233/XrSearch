@@ -1,6 +1,6 @@
 package com.xrsearch.storage;
 
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -42,7 +42,7 @@ public final class SqlStorage implements Storage {
     }
 
     private final JavaPlugin plugin;
-    private final Settings settings;
+    private final SettingsSnapshot settings;
     private final Dialect dialect;
     private final String table;
     private String url;
@@ -63,7 +63,7 @@ public final class SqlStorage implements Storage {
     private JdbcDriverLoader driverLoader;
     private Driver driver;
 
-    public SqlStorage(JavaPlugin plugin, Settings settings, String type) {
+    public SqlStorage(JavaPlugin plugin, SettingsSnapshot settings, String type) {
         this.plugin = plugin;
         this.settings = settings;
         this.dialect = "H2".equalsIgnoreCase(type) ? Dialect.H2 : Dialect.MYSQL;
@@ -200,8 +200,13 @@ public final class SqlStorage implements Storage {
             } else {
                 try {
                     statement.executeUpdate("CREATE INDEX idx_" + table + "_time ON " + table + " (loot_time)");
-                } catch (SQLException ignored) {
-                    // 索引已存在时忽略
+                } catch (SQLException indexFailure) {
+                    // MySQL 重复索引常见 SQLState 42S21/42000；其它错误必须可追踪。
+                    String state = indexFailure.getSQLState();
+                    if (!"42S21".equals(state) && !"42000".equals(state)) {
+                        plugin.getLogger().warning("创建冷却表索引失败（不影响读写）: "
+                                + safeMessage(indexFailure));
+                    }
                 }
             }
         } finally {
@@ -358,7 +363,14 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        // H2 默认 DB_CLOSE_DELAY=-1 会把数据库引擎留在 JVM 里；插件 /reload 或
+        // disable→enable 时新驱动 ClassLoader 会拿不到同一文件的锁。关服前显式
+        // SHUTDOWN，确保文件锁和后台线程都被释放。
+        shutdownH2();
+        if (closed) {
+            return;
+        }
         closed = true;
         available = false;
         synchronized (pool) {
@@ -721,6 +733,35 @@ public final class SqlStorage implements Storage {
             closePhysical(connection);
         }
         permits.release();
+    }
+
+    /** 关闭 H2 引擎；失败只记录，不阻断连接池清理。 */
+    private void shutdownH2() {
+        if (dialect != Dialect.H2 || !available || driver == null) {
+            return;
+        }
+        Connection connection = null;
+        Statement statement = null;
+        try {
+            Properties properties = new Properties();
+            if (username != null) {
+                properties.setProperty("user", username);
+            }
+            if (password != null) {
+                properties.setProperty("password", password);
+            }
+            connection = driver.connect(url, properties);
+            if (connection != null) {
+                statement = connection.createStatement();
+                statement.execute("SHUTDOWN");
+            }
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("关闭 H2 数据库失败（文件锁可能保留到进程退出）: "
+                    + safeMessage(failure));
+        } finally {
+            closeQuietly(statement);
+            closePhysical(connection);
+        }
     }
 
     private void closePhysical(Connection connection) {

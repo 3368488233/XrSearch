@@ -1,6 +1,6 @@
 package com.xrsearch.loot;
 
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.util.FileUtil;
 import com.xrsearch.util.Text;
 import org.bukkit.configuration.ConfigurationSection;
@@ -416,7 +416,7 @@ public class LootTable {
     }
 
     /** 品质速度：本表逐品质优先，未写的品质继续使用全局 */
-    public double qualityMultiplier(String quality, Settings settings) {
+    public double qualityMultiplier(String quality, SettingsSnapshot settings) {
         if (quality == null) {
             return 1.0D;
         }
@@ -429,7 +429,7 @@ public class LootTable {
         return settings.qualityMultiplier(quality);
     }
 
-    public long effectiveSearchMillis(Settings settings) {
+    public long effectiveSearchMillis(SettingsSnapshot settings) {
         if (searchMillis >= 0) {
             return searchMillis;
         }

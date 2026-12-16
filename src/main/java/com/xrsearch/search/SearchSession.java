@@ -4,7 +4,7 @@ import com.xrsearch.XrSearch;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
 import com.xrsearch.loot.LootGranter;
 import com.xrsearch.loot.LootTable;
@@ -50,7 +50,7 @@ public class SearchSession {
     private final Player player;
     private final SearchPoint point;
     private final LootTable table;
-    private final Settings settings;
+    private final SettingsSnapshot settings;
     private final Messages messages;
     /**
      * 进度物品构造器与格内进度开关在会话生命周期内不会变化：

@@ -1,7 +1,7 @@
 package com.xrsearch.listener;
 
 import com.xrsearch.XrSearch;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.search.SearchManager;
 import com.xrsearch.search.SearchPoint;
 import com.xrsearch.search.SearchSession;
@@ -48,7 +48,7 @@ public class PlayerListener implements Listener {
         if (event.getAction() != Action.RIGHT_CLICK_BLOCK) {
             return;
         }
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         if (settings.debug) {
             settings.debug("交互事件: 玩家=" + event.getPlayer().getName()
                     + " 方块=" + event.getClickedBlock()
@@ -144,7 +144,7 @@ public class PlayerListener implements Listener {
      * 物理点位只对“仍然是可搜刮方块”的当前方块生效。
      * 普通容器看 allowed-blocks；CE/IA 自定义方块由各自挂钩识别。
      */
-    private boolean isBoundBlockStillValid(Block block, Settings settings) {
+    private boolean isBoundBlockStillValid(Block block, SettingsSnapshot settings) {
         if (settings.isAllowedBlock(block.getType())) {
             return true;
         }
