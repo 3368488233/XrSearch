@@ -19,6 +19,12 @@
 冒烟覆盖范围：插件加载/启用/停服、H2 存储初始化、默认战利品表加载、`/xrs version`、`/xrs status`、
 `/xrs compat`、`/xrs points`、网页编辑器启动。未覆盖：玩家进服后的完整开箱点击链路、MySQL/MariaDB 实库、1.12.2 与 1.21.x 实机。
 
+## GitHub Actions 持续集成
+
+- 2026-12-16 推送 `.github/workflows/ci.yml` 与 `release.yml` 后，`CI` 工作流在 GitHub 上实际运行并成功：
+  `build (8)`、`build (17)`、`build (21)` 三个矩阵任务均为 completed/success。
+- 运行记录：https://github.com/3368488233/XrSearch/actions/runs/49808518477 （提交 `0b048b3`）。
+
 ## 自动化测试与覆盖率
 
 本地使用 JDK 8、17、21 分别执行 `mvn -B verify`，结果均通过；JaCoCo 覆盖率门槛为

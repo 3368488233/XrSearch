@@ -57,12 +57,16 @@ mvn clean package
 
 `bootstrap-maven.sh` 会调用 `build.sh --libs-only` 准备依赖，然后用 `install:install-file` 把 Spigot API 与 H2 安装到本地 Maven 仓库；`pom.xml` 不再使用 `system` scope 依赖。
 
-- 运行测试：`mvn test`
+- 运行测试与覆盖率门槛：`mvn -B verify`
 - 生成 jar 同时附带 sources / javadoc（配置见 `pom.xml`）
 
 ### CI 与发布
 
-当前状态：GitHub 远端仓库**尚未启用 Actions**。工作流文件 `.github/workflows/ci.yml` 与 `release.yml` 已编写，但推送凭据缺少 GitHub `workflow` scope，尚未推送到远端；因此不能把 CI 结果当作已验证证据。
+GitHub Actions 已启用并通过：
+
+- `.github/workflows/ci.yml`：JDK 8 / 17 / 21 矩阵，依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn -B verify`
+- `.github/workflows/release.yml`：推送 `v*` 标签时构建 jar 并创建 GitHub Release
+- 最近一次矩阵结果见 [Actions 运行记录](https://github.com/3368488233/XrSearch/actions/runs/49808518477)：`build (8)`、`build (17)`、`build (21)` 全部 success
 
 本地等价验证命令：
 
@@ -71,8 +75,6 @@ mvn clean package
 ./scripts/bootstrap-maven.sh
 mvn -B verify
 ```
-
-工作流文件定义：`ci.yml` 在 JDK 8 / 17 / 21 矩阵依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn -B verify`；`release.yml` 在推送 `v*` 标签时构建 jar 并创建 GitHub Release。待推送凭据具备 `workflow` 权限后推送即可启用。
 
 ## 命令与权限
 
