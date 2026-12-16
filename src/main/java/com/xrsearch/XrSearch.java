@@ -4,7 +4,7 @@ import com.xrsearch.command.XrCommand;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.gui.ChatInputManager;
 import com.xrsearch.gui.GuiListener;
 import com.xrsearch.hook.PlaceholderHook;
@@ -44,7 +44,7 @@ public final class XrSearch extends JavaPlugin {
      * 配置与消息对象按“整体快照”替换：/xrs reload 先构建完整的新对象，再一次性赋值。
      * Folia 区域线程不会看到某个 Map 被 clear 到一半的中间状态，正在进行的会话也继续持有旧快照。
      */
-    private volatile Settings settings;
+    private volatile SettingsSnapshot settings;
     private volatile Messages messages;
     private volatile LootManager lootManager;
     private volatile Storage storage;
@@ -54,7 +54,8 @@ public final class XrSearch extends JavaPlugin {
     private volatile WebEditorServer webEditor;
     private volatile com.xrsearch.search.SlotProgress slotProgress;
     /** 数据库不可用时记录可读原因；null 表示当前存储没有降级。 */
-    private volatile String storageFallbackReason;
+    private final com.xrsearch.storage.StorageHealth storageHealth =
+            new com.xrsearch.storage.StorageHealth();
 
     public static XrSearch getInstance() {
         return instance;
@@ -90,8 +91,7 @@ public final class XrSearch extends JavaPlugin {
         // 2. 配置文件
         saveDefaultConfig();
         cleanupRemovedData();
-        settings = new Settings(this);
-        settings.load();
+        settings = SettingsSnapshot.load(this);
         messages = new Messages(this);
         messages.load();
         slotProgress = new com.xrsearch.search.SlotProgress(this);
@@ -118,8 +118,9 @@ public final class XrSearch extends JavaPlugin {
 
         // 7. 命令
         chatInput = new ChatInputManager(this);
-        // Paper/Folia 1.19+ 的现代聊天事件；旧版没有该类时静默跳过。
-        chatInput.registerModernChatEvent();
+        // Paper/Folia 1.19+ 的现代聊天事件；旧版没有该类时才注册经典事件，
+        // 避免两套事件同时触发导致一次输入执行两次回调。
+        boolean modernChat = chatInput.registerModernChatEvent();
         XrCommand command = new XrCommand(this);
         // 主命令是 xrs；旧版曾用 xrsearch，保留兜底避免核心差异。
         org.bukkit.command.PluginCommand pluginCommand = getCommand("xrs");
@@ -129,6 +130,8 @@ public final class XrSearch extends JavaPlugin {
         if (pluginCommand != null) {
             pluginCommand.setExecutor(command);
             pluginCommand.setTabCompleter(command);
+        } else {
+            getLogger().severe("plugin.yml 缺少 xrs/xrsearch 命令声明，游戏内命令不可用。");
         }
 
         // 8. 监听器
@@ -136,7 +139,9 @@ public final class XrSearch extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BlockListener(this), this);
         getServer().getPluginManager().registerEvents(new SearchListener(this), this);
         getServer().getPluginManager().registerEvents(new GuiListener(this), this);
-        getServer().getPluginManager().registerEvents(chatInput, this);
+        if (!modernChat) {
+            getServer().getPluginManager().registerEvents(chatInput, this);
+        }
 
         // 9. 自动保存
         startSaveTask();
@@ -169,16 +174,21 @@ public final class XrSearch extends JavaPlugin {
             saveTask = null;
         }
         long interval = Math.max(30L, settings.saveInterval) * 20L;
-        saveTask = Scheduler.runTimer(new Runnable() {
+        Scheduler.TaskHandle handle = Scheduler.runTimer(new Runnable() {
             @Override
             public void run() {
                 try {
                     storage.save();
-                } catch (Throwable ignored) {
-                    // 忽略
+                } catch (Throwable failure) {
+                    // 自动保存失败必须可定位；存储实现内部已限流，这里补上调度层兜底。
+                    getLogger().warning("自动保存失败（" + storage.name() + "）: " + safeMessage(failure));
                 }
             }
         }, interval, interval);
+        saveTask = handle;
+        if (handle == null || !handle.isScheduled()) {
+            getLogger().warning("自动保存任务未能调度，请检查服务端调度器状态。");
+        }
     }
 
     @Override
@@ -221,6 +231,10 @@ public final class XrSearch extends JavaPlugin {
                 // 和 /xrs reload 一样，只有内存里确实有待保存的改动才落盘，
                 // 避免关服时用旧点位覆盖管理员手工编辑的 points.yml。
                 searchManager.flushIfDirty();
+                // 等异步快照真正落盘再关存储；否则最后一批点位可能随进程退出丢失。
+                if (!searchManager.awaitPendingWrites(5000L)) {
+                    getLogger().warning("关服等待 points.yml 异步写入超时（5 秒）。");
+                }
             } catch (Throwable exception) {
                 getLogger().warning("关服保存 points.yml 失败: " + exception.getMessage());
             }
@@ -242,14 +256,14 @@ public final class XrSearch extends JavaPlugin {
 
     /** 根据配置创建存储后端 */
     private Storage createStorage() {
-        storageFallbackReason = null;
+        storageHealth.markHealthy();
         String type = settings.storageType == null ? "H2" : settings.storageType.toUpperCase(java.util.Locale.ROOT);
         if ("H2".equals(type) || "MYSQL".equals(type)) {
             SqlStorage sqlStorage = new SqlStorage(this, settings, type);
             try {
                 sqlStorage.init();
                 if (sqlStorage.isAvailable()) {
-                    storageFallbackReason = null;
+                    storageHealth.markHealthy();
                     return sqlStorage;
                 }
             } catch (Throwable exception) {
@@ -262,7 +276,7 @@ public final class XrSearch extends JavaPlugin {
             // 初始化失败时可能已经建好连接池；不关闭会占着 H2 文件锁/数据库连接，
             // 回退到 YAML 后这些连接也不会再有人使用。
             sqlStorage.close();
-            storageFallbackReason = reason;
+            storageHealth.markDegraded(reason);
             getLogger().severe("数据库存储不可用（" + reason + "），已降级为 YAML 存储。");
             getLogger().severe("降级期间只读写独立文件 data.yml，不会自动写回数据库，数据库与 YAML 可能分离。");
             getLogger().severe("恢复数据库后请先停服备份 data.yml，再启动执行 /xrs migrate 显式合并；不要直接删除任一方数据。");
@@ -279,13 +293,12 @@ public final class XrSearch extends JavaPlugin {
         if (current == null) {
             return "未初始化";
         }
-        String reason = storageFallbackReason;
-        return reason == null ? current.name() : current.name() + "（已降级：" + reason + "）";
+        return storageHealth.status(current.name());
     }
 
     /** 是否处于“数据库不可用、临时使用 YAML”的降级状态。 */
     public boolean isStorageDegraded() {
-        return storageFallbackReason != null;
+        return storageHealth.isDegraded();
     }
 
     /**
@@ -328,8 +341,7 @@ public final class XrSearch extends JavaPlugin {
         reloadConfig();
 
         // 先在旁路构建完整快照，任何一步失败都不会动到正在运行的旧配置。
-        Settings nextSettings = new Settings(this);
-        nextSettings.load();
+        SettingsSnapshot nextSettings = SettingsSnapshot.load(this);
         Messages nextMessages = new Messages(this);
         nextMessages.load();
 
@@ -390,7 +402,7 @@ public final class XrSearch extends JavaPlugin {
     //  Getter
     // ============================================================
 
-    public Settings getSettings() {
+    public SettingsSnapshot getSettings() {
         return settings;
     }
 
@@ -442,47 +454,24 @@ public final class XrSearch extends JavaPlugin {
                 }
                 return;
             }
-            // Folia 不允许从全局线程读取/关闭玩家背包，必须回到玩家所属区域线程；
-            // 重载表之前还要等这些关闭任务完成，避免旧 GUI 在表替换后继续持有旧对象。
-            final java.util.concurrent.CountDownLatch done =
-                    new java.util.concurrent.CountDownLatch(onlinePlayers.size());
+            // Folia 不允许从全局线程读取/关闭玩家背包。这里只投递关闭任务，不等待：
+            // 全局 tick 线程等待玩家区域任务可能自锁并触发看门狗；而且 GuiListener
+            // 在点击时会用 lootManager.isCurrent(table) 拒绝旧表，关闭晚一 tick 不会写回旧配置。
             for (final org.bukkit.entity.Player online : onlinePlayers) {
                 if (Scheduler.isOwnedByCurrentRegion(online)) {
-                    // 命令/事件就在该玩家区域线程上执行；再排队会等到下一 tick，
-                    // 而当前线程正等待 latch，会造成 3 秒超时。直接关闭。
-                    try {
-                        closeEditorIfOpen(online);
-                    } finally {
-                        done.countDown();
-                    }
+                    closeEditorIfOpen(online);
                     continue;
                 }
-                Scheduler.TaskHandle handle = Scheduler.runFor(online, new Runnable() {
+                Scheduler.runFor(online, new Runnable() {
                     @Override
                     public void run() {
-                        try {
-                            closeEditorIfOpen(online);
-                        } finally {
-                            done.countDown();
-                        }
+                        closeEditorIfOpen(online);
                     }
                 });
-                if (handle == null || !handle.isScheduled()) {
-                    done.countDown();
-                }
             }
-            try {
-                if (!done.await(3L, java.util.concurrent.TimeUnit.SECONDS)) {
-                    getLogger().warning("等待编辑器界面关闭超时，将继续重载战利品表。");
-                }
-            } catch (InterruptedException interrupted) {
-                // 共享主线程/重载线程不能被留下中断标记；清理任务已到此为止，
-                // 继续后续重载即可，下一次等待会重新响应中断。
-                Thread.interrupted();
-                getLogger().warning("等待编辑器界面关闭被中断，已清理中断标记并继续。");
-            }
-        } catch (Throwable ignored) {
-            // 关服/混合端可能没有在线玩家接口，不影响数据保存
+        } catch (Throwable failure) {
+            // 关服/混合端可能没有在线玩家接口，不影响数据保存，但必须留下可排查线索。
+            getLogger().warning("关闭编辑器界面时读取在线玩家失败: " + safeMessage(failure));
         }
     }
 
@@ -496,8 +485,11 @@ public final class XrSearch extends JavaPlugin {
             if (holder instanceof com.xrsearch.gui.EditorHolder) {
                 online.closeInventory();
             }
-        } catch (Throwable ignored) {
-            // 玩家刚好下线时忽略
+        } catch (Throwable failure) {
+            // 玩家刚好下线时常见；调试模式保留线索，不打断重载。
+            if (settings != null && settings.debug) {
+                getLogger().warning("检查编辑器界面失败（玩家可能已下线）: " + safeMessage(failure));
+            }
         }
     }
 }

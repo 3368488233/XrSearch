@@ -12,6 +12,10 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.sql.Driver;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
 import java.util.zip.ZipFile;
 
 /**
@@ -46,8 +50,8 @@ final class JdbcDriverLoader {
     Driver load() throws Exception {
         close();
         File jar = ensureJar();
-        URLClassLoader classLoader = new URLClassLoader(new URL[]{jar.toURI().toURL()},
-                JdbcDriverLoader.class.getClassLoader());
+        URLClassLoader classLoader = new IsolatedDriverClassLoader(
+                new URL[]{jar.toURI().toURL()}, JdbcDriverLoader.class.getClassLoader());
         try {
             Class<?> type = Class.forName(driverClass, true, classLoader);
             Object instance = type.getDeclaredConstructor().newInstance();
@@ -142,6 +146,85 @@ final class JdbcDriverLoader {
             }
         }
         return target;
+    }
+
+    /**
+     * 子优先加载器：插件类路径或服务端若碰巧带有同包驱动，也强制使用内嵌 jar 的版本。
+     * 资源同样子优先，保证 H2 的 data.zip、MySQL 的 services 文件来自驱动自身。
+     */
+    private static final class IsolatedDriverClassLoader extends URLClassLoader {
+
+        private static final String[] DRIVER_PREFIXES = {"org.h2.", "com.mysql."};
+
+        private IsolatedDriverClassLoader(URL[] urls, ClassLoader parent) {
+            super(urls, parent);
+        }
+
+        private static boolean isDriverClass(String name) {
+            for (String prefix : DRIVER_PREFIXES) {
+                if (name.startsWith(prefix)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean isDriverResource(String name) {
+            return name.startsWith("org/h2/") || name.startsWith("com/mysql/")
+                    || name.startsWith("META-INF/services/java.sql.Driver");
+        }
+
+        @Override
+        protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded == null && isDriverClass(name)) {
+                    try {
+                        loaded = findClass(name);
+                    } catch (ClassNotFoundException ignored) {
+                        // 交给父加载器给出标准异常
+                    }
+                }
+                if (loaded == null) {
+                    loaded = super.loadClass(name, false);
+                }
+                if (resolve) {
+                    resolveClass(loaded);
+                }
+                return loaded;
+            }
+        }
+
+        @Override
+        public URL getResource(String name) {
+            if (isDriverResource(name)) {
+                URL own = findResource(name);
+                if (own != null) {
+                    return own;
+                }
+            }
+            return super.getResource(name);
+        }
+
+        @Override
+        public Enumeration<URL> getResources(String name) throws IOException {
+            if (!isDriverResource(name)) {
+                return super.getResources(name);
+            }
+            List<URL> combined = new ArrayList<URL>();
+            Enumeration<URL> own = findResources(name);
+            while (own.hasMoreElements()) {
+                combined.add(own.nextElement());
+            }
+            Enumeration<URL> parent = super.getResources(name);
+            while (parent.hasMoreElements()) {
+                URL url = parent.nextElement();
+                if (!combined.contains(url)) {
+                    combined.add(url);
+                }
+            }
+            return Collections.enumeration(combined);
+        }
     }
 
     private static boolean isValidZip(File file) {

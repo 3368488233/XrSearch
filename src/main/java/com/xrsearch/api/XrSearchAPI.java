@@ -19,7 +19,7 @@ import java.util.List;
 public final class XrSearchAPI {
 
     /** 对外 API 版本；主版本变化才可能移除/改变已有签名。 */
-    public static final String API_VERSION = "1.5.40";
+    public static final String API_VERSION = "1.5.42";
 
     private XrSearchAPI() {
     }

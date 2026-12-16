@@ -1,7 +1,7 @@
 package com.xrsearch.listener;
 
 import com.xrsearch.XrSearch;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.search.SearchPoint;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -40,7 +40,7 @@ public class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         SearchPoint point = plugin.getSearchManager().getPoint(event.getBlock());
         if (point == null) {
             if (!isAutoLinkedBlock(event.getBlock(), settings)) {
@@ -119,7 +119,7 @@ public class BlockListener implements Listener {
     }
 
     /** 复用调用方已经取到的配置快照，避免爆炸/活塞循环里每个方块读一次插件配置。 */
-    private boolean isAutoLinkedBlock(Block block, Settings settings) {
+    private boolean isAutoLinkedBlock(Block block, SettingsSnapshot settings) {
         if (block == null || settings == null) {
             return false;
         }
@@ -135,7 +135,7 @@ public class BlockListener implements Listener {
         return isProtectedBlock(block, plugin.getSettings());
     }
 
-    private boolean isProtectedBlock(Block block, Settings settings) {
+    private boolean isProtectedBlock(Block block, SettingsSnapshot settings) {
         if (block == null || settings == null) {
             return false;
         }
@@ -150,7 +150,7 @@ public class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         if (!settings.protectBlockPlace) {
             return;
         }
@@ -177,7 +177,7 @@ public class BlockListener implements Listener {
     private void protectBlockList(List<Block> blocks) {
         // 没有普通点位、也没有 CE/IA 自动绑定时，整张爆炸列表都不可能是搜刮点；
         // 直接返回，避免大爆炸时对几百个方块逐个做材质与挂钩判断。
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         if (plugin.getSearchManager().size() == 0
                 && settings.craftEngineAutoLink.isEmpty()
                 && settings.itemsAdderAutoLink.isEmpty()) {
@@ -196,7 +196,7 @@ public class BlockListener implements Listener {
         if (!plugin.getSettings().protectPiston) {
             return;
         }
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         for (Block block : event.getBlocks()) {
             if (isProtectedBlock(block, settings)) {
                 event.setCancelled(true);
@@ -210,7 +210,7 @@ public class BlockListener implements Listener {
         if (!plugin.getSettings().protectPiston) {
             return;
         }
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         for (Block block : event.getBlocks()) {
             if (isProtectedBlock(block, settings)) {
                 event.setCancelled(true);
@@ -221,7 +221,7 @@ public class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onLiquid(BlockFromToEvent event) {
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         if (settings.protectLiquid && isProtectedBlock(event.getToBlock(), settings)) {
             event.setCancelled(true);
         }
@@ -229,7 +229,7 @@ public class BlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBurn(BlockBurnEvent event) {
-        Settings settings = plugin.getSettings();
+        SettingsSnapshot settings = plugin.getSettings();
         if (settings.protectFire && isProtectedBlock(event.getBlock(), settings)) {
             event.setCancelled(true);
         }

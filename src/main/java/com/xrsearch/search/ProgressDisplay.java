@@ -1,7 +1,7 @@
 package com.xrsearch.search;
 
 import com.xrsearch.compat.Compat;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -24,7 +24,7 @@ public final class ProgressDisplay {
 
     private final Player player;
     private String type;
-    private final Settings settings;
+    private final SettingsSnapshot settings;
     /** 进度条固定片段只在这里转换一次，每次刷新不再重复走颜色解析 */
     private final String barPrefix;
     private final String barSuffix;
@@ -64,7 +64,7 @@ public final class ProgressDisplay {
     private int earnedExperience = 0;
     private int lastDisplayTotal = 0;
 
-    public ProgressDisplay(Player player, Settings settings) {
+    public ProgressDisplay(Player player, SettingsSnapshot settings) {
         this.player = player;
         this.settings = settings;
         this.barPrefix = Text.color("&7[");

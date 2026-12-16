@@ -3,7 +3,7 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearch;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
 import com.xrsearch.loot.ConditionChecker;
 import com.xrsearch.loot.LootTable;
@@ -53,15 +53,15 @@ public class SearchManager {
     private final XrSearch plugin;
     private final Storage storage;
     /** /xrs reload 会整体替换 Settings 快照；volatile 保证区域线程看到新引用 */
-    private volatile Settings settings;
+    private volatile SettingsSnapshot settings;
     private final File file;
-    // Folia 会在不同区域线程同时触发玩家事件；这里的共享容器必须是并发的。
-    // 值对象（SearchPoint）的易变字段另行使用 volatile，结构安全与可见性分开处理。
-    private volatile Map<String, SearchPoint> points = new ConcurrentHashMap<String, SearchPoint>();
-    private final Map<UUID, SearchSession> sessions = new ConcurrentHashMap<UUID, SearchSession>();
-    /** 正在创建会话的玩家；Folia 同一玩家的事件理论上串行，但跨插件/代理触发仍可能并发 */
-    private final Set<UUID> startingPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private final Map<String, UUID> pointLocks = new ConcurrentHashMap<String, UUID>();
+    // 状态容器独立成类：点位/虚拟表、兜底冷却、会话表、点位锁各自有清晰边界，
+    // SearchManager 只保留门面与业务编排。容器本身仍是并发的（Folia 区域线程）。
+    private final PointRepository points = new PointRepository();
+    private final FallbackCooldownStore fallback = new FallbackCooldownStore();
+    private final SessionRegistry sessions = new SessionRegistry();
+    private final PointLockRegistry pointLocks = new PointLockRegistry();
+    private final SearchPersistence persistence;
     /**
      * 点位锁与“会话入表/离表”必须作为一个整体更新。
      * 旧实现先 remove(session) 再 remove(pointLock)，两者之间的窗口里同一玩家重新开箱，
@@ -70,8 +70,6 @@ public class SearchManager {
     private final Object pointLockMonitor = new Object();
     /** 全局冷却（含虚拟点）使用的固定 UUID */
     public static final UUID GLOBAL_UUID = new UUID(0L, 0L);
-    /** 虚拟点 key -> 表名，用于 /xrs reset 时一并清理 */
-    private volatile Map<String, String> virtualTables = new ConcurrentHashMap<String, String>();
     /**
      * CE/IA 自动绑定会为每个方块生成虚拟键；没有上限时长期运行会把
      * points.yml 写爆、内存也被历史方块占满。达到上限后只停止新增映射，
@@ -86,34 +84,6 @@ public class SearchManager {
      */
     private static final int MAX_AUTO_LINK_SCAN = 65536;
     private volatile boolean virtualLimitWarned = false;
-    /**
-     * 存储写入失败时的内存冷却兜底。SQL 故障但读取仍可用时，不能让 write 静默失败后
-     * 下一 tick 就变成“无冷却”；这里保存最近一次写入时间，成功写入或重置时清理。
-     * <p>
-     * 按点位分组（pointKey -> UUID -> 时间），而不是拼接 "uuid|pointKey" 字符串：
-     * 每次冷却读写少一次字符串分配；删除点位时直接移除一个分组，O(1) 完成，
-     * 不需要在几千/几万条兜底记录里反复扫描。
-     */
-    private final Map<String, Map<UUID, Long>> fallbackLastLoot =
-            new ConcurrentHashMap<String, Map<UUID, Long>>();
-    /** 兜底表的分组增删共用这一把专用锁；不要锁并发容器本身。 */
-    private final Object fallbackLock = new Object();
-    /** 兜底总条数；分组内使用 ConcurrentHashMap，计数只用于容量上限判断，允许极端并发下少量误差。 */
-    private final AtomicInteger fallbackEntryCount = new AtomicInteger();
-    /**
-     * 存储长时间不可用时，兜底表也不能无限增长。超过上限后不再记录新的兜底；
-     * 此时 remaining() 读取存储仍会失败关闭，因此不会放宽冷却，只是少一层内存保险。
-     */
-    private static final int MAX_FALLBACK_ENTRIES = 50000;
-    private volatile boolean fallbackLimitWarned = false;
-    private long saveVersion = 0L;
-    private volatile long writtenVersion = 0L;
-    /** 点位文件写入锁：磁盘 IO 不能占用管理器对象锁，否则高频全局冷却会卡主线程。 */
-    private final Object fileWriteLock = new Object();
-    private volatile Scheduler.TaskHandle saveTask;
-    private volatile boolean saveDirty = false;
-    /** 已交给异步线程、但尚未写完的快照数；重载前必须等它们落盘或同步重写。 */
-    private final AtomicInteger pendingWrites = new AtomicInteger();
     /** /xrs reload 期间拒绝新会话，避免区域线程读到替换中的点位/表对象 */
     private volatile boolean reloading = false;
     /**
@@ -134,10 +104,11 @@ public class SearchManager {
         this.storage = storage;
         this.settings = plugin.getSettings();
         this.file = new File(plugin.getDataFolder(), "points.yml");
+        this.persistence = new SearchPersistence(plugin, file, points, fallback);
     }
 
     /** /xrs reload 切换到新的配置快照；旧会话仍持有它们自己的 Settings */
-    public void setSettings(Settings settings) {
+    public void setSettings(SettingsSnapshot settings) {
         if (settings != null) {
             this.settings = settings;
         }
@@ -198,474 +169,29 @@ public class SearchManager {
         }
     }
 
-    /** 加载 points.yml；文件读写共用 fileWriteLock，避免旧快照在重载后覆盖新文件 */
-    public synchronized void load() {
-        synchronized (fileWriteLock) {
-            loadLocked();
-        }
+    /** 加载 points.yml；真正的文件解析与快照替换由 SearchPersistence 负责。 */
+    public void load() {
+        persistence.load();
     }
 
-    private void loadLocked() {
-        // 记住重载前的脏状态：如果文件损坏而保留旧内存点位，旧的未落盘改动
-        // 不能因为这次失败的重载被悄悄丢掉。
-        final boolean dirtyBefore = saveDirty;
-        saveDirty = false;
-        if (saveTask != null) {
-            saveTask.cancel();
-            saveTask = null;
-        }
-        saveVersion++;
-        // 作废 load 之前尚未落盘的旧异步快照，避免旧数据覆盖重载后的 points.yml
-        writtenVersion = saveVersion;
-        if (!file.exists()) {
-            points = new ConcurrentHashMap<String, SearchPoint>();
-            virtualTables = new ConcurrentHashMap<String, String>();
-            // 文件被删除时旧点位/冷却兜底不能再复活。
-            fallbackClear();
-            return;
-        }
-        // 先解析到临时容器，完整成功后再替换内存引用。
-        // 旧实现先 clear 再解析；YAML 读失败时会把正在运行的点位全部清空。
-        Map<String, SearchPoint> parsedPoints = new LinkedHashMap<String, SearchPoint>();
-        Map<String, String> parsedVirtual = new LinkedHashMap<String, String>();
-        YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
-        // 空文件通常是磁盘写入被截断/手工误清空；此时保留内存点位，避免运行中的点位瞬间消失。
-        if (file.length() == 0L) {
-            plugin.getLogger().warning("points.yml 为空文件，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        // Bukkit 对格式错误的 YAML 往往只打日志并返回空配置；此时不能把正在运行的点位清空。
-        if (file.length() > 0L && configuration.getKeys(false).isEmpty()) {
-            plugin.getLogger().warning("points.yml 为空或格式错误，保留当前内存点位。");
-            // 不设置脏标记：管理员修好文件后 /xrs reload 应直接读取新文件，
-            // 不能被重载前的 flush 用旧内存覆盖。
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        if (configuration.contains("points") && !configuration.isList("points")) {
-            plugin.getLogger().warning("points.yml 的 points 节点不是列表，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        // 当前版本保存时一定写出 points 节点（即使空列表）。非空文件缺少该节点，
-        // 说明文件被手工改坏或被其它程序截断，此时不能把正在运行的点位清空。
-        if (file.length() > 0L && !configuration.contains("points")) {
-            plugin.getLogger().warning("points.yml 缺少 points 节点，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        // 只取一次列表再自行筛选 Map，避免 getMapList + getList 对 10000 个点位做两遍解析。
-        List<?> rawList = configuration.getList("points");
-        if (rawList == null) {
-            // points: 后面留空会被解析成 null；这不是“管理员删光点位”，不能清空运行中的点位。
-            plugin.getLogger().warning("points.yml 的 points 节点无法解析，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        List<Map<?, ?>> list = new ArrayList<Map<?, ?>>(rawList.size());
-        for (Object element : rawList) {
-            if (element instanceof Map) {
-                list.add((Map<?, ?>) element);
-            }
-        }
-        if (!rawList.isEmpty() && list.isEmpty()) {
-            // points 是列表但元素不是键值对（例如写成了字符串）：保留旧点位，
-            // 不能让一次手误把运行中的全部搜刮点清空。
-            plugin.getLogger().warning("points.yml 的 points 元素不是键值对，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        for (Map<?, ?> map : list) {
-            try {
-                Object worldObject = map.get("world");
-                Object tableObject = map.get("table");
-                if (!(worldObject instanceof String) || !(tableObject instanceof String)) {
-                    continue;
-                }
-                String world = ((String) worldObject).trim();
-                Integer x = coordinate(map.get("x"));
-                Integer y = coordinate(map.get("y"));
-                Integer z = coordinate(map.get("z"));
-                String table = ((String) tableObject).trim();
-                if (x == null || y == null || z == null
-                        || "null".equals(world) || world.isEmpty() || world.length() > 128
-                        || "null".equals(table) || table.trim().isEmpty()
-                        || table.length() > SearchPoint.MAX_TABLE_SPEC_LENGTH
-                        || (table.indexOf(',') < 0 && table.length() > 64)
-                        || SearchPoint.canonicalTable(table).isEmpty()) {
-                    continue;
-                }
-                SearchPoint point = new SearchPoint(world, x, y, z, table);
-                Object tier = map.get("tier");
-                if (tier != null) {
-                    String tierText = String.valueOf(tier).trim();
-                    point.setTier(tierText.length() > 64 ? tierText.substring(0, 64) : tierText);
-                }
-                Object enabled = map.get("enabled");
-                if (enabled != null) {
-                    point.setEnabled(Boolean.parseBoolean(String.valueOf(enabled)));
-                }
-                Object reset = map.get("global-reset");
-                if (reset != null) {
-                    point.setGlobalResetAt(globalResetValue(reset));
-                }
-                parsedPoints.put(point.key(), point);
-            } catch (Throwable exception) {
-                plugin.getLogger().warning("读取搜刮点失败: " + exception.getMessage());
-            }
-        }
-        if (!list.isEmpty() && parsedPoints.isEmpty()) {
-            plugin.getLogger().warning("points.yml 中的点位全部无法解析，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
-        }
-        org.bukkit.configuration.ConfigurationSection virtualSection =
-                configuration.getConfigurationSection("virtual-tables");
-        if (configuration.contains("virtual-tables") && virtualSection == null) {
-            // virtual-tables 被改成字符串/列表时不能把 CE/IA 虚拟映射全部丢掉；
-            // 点位仍按新文件加载，但虚拟映射保留上一版内存值。
-            plugin.getLogger().warning("points.yml 的 virtual-tables 不是配置节，保留旧虚拟点映射。");
-            parsedVirtual.putAll(virtualTables);
-        } else if (virtualSection == null) {
-            // 当前版本即使没有虚拟点也会写出空的 virtual-tables；整个节点缺失通常是
-            // 手工编辑/旧文件截断，不能因此让 CE/IA 自动绑定在本次重载后全部失效。
-            parsedVirtual.putAll(virtualTables);
-        }
-        if (virtualSection != null) {
-            // ConfigurationSection#set 会把键里的“.”当成路径分隔符；旧版本保存的
-            // 世界名/自定义方块 ID 可能被拆成多层。这里递归拼回完整键，避免映射丢失。
-            readVirtualTables(virtualSection, "", parsedVirtual, 0);
-        }
-        // 整体替换引用：网页/命令线程要么看到旧点位，要么看到新点位，不会看到清空到一半的列表。
-        points = new ConcurrentHashMap<String, SearchPoint>(parsedPoints);
-        virtualTables = new ConcurrentHashMap<String, String>(parsedVirtual);
-        // 成功加载后只保留当前仍存在的点位/虚拟键兜底；旧键已经不可达，
-        // 继续保留会让长期运行的服积累历史冷却，也可能让新绑定继承旧时间。
-        pruneFallbackForLoaded(parsedPoints.keySet(), parsedVirtual.keySet());
-        virtualLimitWarned = false;
-        // 不能因为 points.yml 读取成功就清空内存冷却兜底：存储写入失败后即使
-        // 文件本身完好，数据库仍可能不可用；清掉兜底会让重载后的点位瞬间失去冷却。
-        // 兜底只在点位删除、重置或进程关闭时清理，并有 MAX_FALLBACK_ENTRIES 上限。
-        fallbackLimitWarned = false;
-        plugin.getLogger().info("已加载 " + points.size() + " 个搜刮点。");
+    /** 标记 points.yml 需要保存；持久化层负责合并同一秒内的多次写入。 */
+    public void save() {
+        persistence.save();
     }
 
-    /** 坏文件重载时恢复之前的脏标记，并让未落盘的内存点位继续走异步保存。 */
-    private void restoreDirtyAfterInvalidLoad(boolean dirtyBefore) {
-        saveDirty = dirtyBefore;
-        if (dirtyBefore) {
-            save();
-        }
+    /** 重载前落盘尚未保存的改动。 */
+    public void flushIfDirty() {
+        persistence.flushIfDirty();
     }
 
-    /**
-     * 成功加载后裁剪兜底冷却。
-     * <p>
-     * 只在 points.yml 真正被替换后调用；无效文件重载必须保留全部兜底。
-     * 兜底分组和计数在同一把锁内更新，避免与区域线程的 fallbackPut/Remove 竞争。
-     */
-    private void pruneFallbackForLoaded(Set<String> loadedPoints, Set<String> loadedVirtual) {
-        if (fallbackLastLoot.isEmpty()) {
-            return;
-        }
-        synchronized (fallbackLock) {
-            List<String> removedKeys = new ArrayList<String>();
-            for (String key : fallbackLastLoot.keySet()) {
-                if ((loadedPoints != null && loadedPoints.contains(key))
-                        || (loadedVirtual != null && loadedVirtual.contains(key))) {
-                    continue;
-                }
-                removedKeys.add(key);
-            }
-            for (String key : removedKeys) {
-                Map<UUID, Long> values = fallbackLastLoot.remove(key);
-                if (values != null) {
-                    int removed = values.size();
-                    values.clear();
-                    if (removed > 0) {
-                        int remaining = fallbackEntryCount.addAndGet(-removed);
-                        if (remaining < 0) {
-                            fallbackEntryCount.set(0);
-                        }
-                    }
-                }
-            }
-        }
+    /** 管理命令/关服用：立即同步写盘。 */
+    public void saveNow() {
+        persistence.saveNow();
     }
 
-    private void readVirtualTables(ConfigurationSection section, String prefix,
-                                   Map<String, String> target, int depth) {
-        if (section == null || depth > 16) {
-            return;
-        }
-        for (Map.Entry<String, Object> entry : section.getValues(false).entrySet()) {
-            String key = entry.getKey();
-            if (key == null || key.isEmpty()) {
-                continue;
-            }
-            String fullKey = prefix.isEmpty() ? key : prefix + "." + key;
-            // 1.4.0 已移除 NPC / 投票 / 发射器，旧 points.yml 里的对应虚拟键直接丢弃，
-            // 避免它们继续占用冷却数据；CE/IA 的 ce: / ia: 键保留。
-            // 旧版本还把战利品袋的随机键写进了 virtual-tables，1.5.0 一并清掉。
-            if (fullKey.startsWith("npc:") || fullKey.startsWith("vote:")
-                    || fullKey.startsWith("dispenser:") || fullKey.startsWith("bag:")) {
-                continue;
-            }
-            Object raw = entry.getValue();
-            if (raw instanceof ConfigurationSection) {
-                readVirtualTables((ConfigurationSection) raw, fullKey, target, depth + 1);
-                continue;
-            }
-            String value = raw == null ? "" : String.valueOf(raw).trim();
-            if (!value.isEmpty() && !"null".equalsIgnoreCase(value) && fullKey.length() <= 255
-                    && value.length() <= SearchPoint.MAX_TABLE_SPEC_LENGTH) {
-                String canonical = SearchPoint.canonicalTable(value);
-                if (canonical.isEmpty()) {
-                    continue;
-                }
-                if (target.size() < MAX_VIRTUAL_TABLES || target.containsKey(fullKey)) {
-                    target.put(fullKey, canonical);
-                } else if (!virtualLimitWarned) {
-                    virtualLimitWarned = true;
-                    plugin.getLogger().warning("虚拟点映射超过 " + MAX_VIRTUAL_TABLES
-                            + " 条，后续新 CE/IA 方块将不再写入 points.yml（冷却仍生效）。");
-                }
-            }
-        }
-    }
-
-    /** 解析坐标；缺失/非法/越界返回 null，由调用方跳过该点位，避免静默落到 0,0,0。 */
-    private Integer coordinate(Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            long parsed;
-            if (value instanceof Number) {
-                double raw = ((Number) value).doubleValue();
-                if (Double.isNaN(raw) || Double.isInfinite(raw)) {
-                    return null;
-                }
-                parsed = (long) raw;
-            } else {
-                parsed = Long.parseLong(String.valueOf(value).trim());
-            }
-            if (parsed < Integer.MIN_VALUE || parsed > Integer.MAX_VALUE) {
-                return null;
-            }
-            return (int) parsed;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    /** 解析全局冷却时间戳；NaN/负值按 0 处理，超大值钳制到 Long.MAX_VALUE。 */
-    private long globalResetValue(Object value) {
-        if (value == null) {
-            return 0L;
-        }
-        try {
-            double parsed = value instanceof Number
-                    ? ((Number) value).doubleValue()
-                    : Double.parseDouble(String.valueOf(value).trim());
-            if (Double.isNaN(parsed) || parsed <= 0.0D) {
-                return 0L;
-            }
-            if (Double.isInfinite(parsed) || parsed >= (double) Long.MAX_VALUE) {
-                return Long.MAX_VALUE;
-            }
-            return (long) parsed;
-        } catch (Throwable ignored) {
-            return 0L;
-        }
-    }
-
-    /**
-     * 点位保存快照。只复制 8 个原始字段，不构造 Map；
-     * 上万点位时，主线程不再为每个点创建 LinkedHashMap，Map/YAML 组装全部交给异步线程。
-     */
-    private static final class PointSnapshot {
-        private final String world;
-        private final int x;
-        private final int y;
-        private final int z;
-        private final String table;
-        private final String tier;
-        private final boolean enabled;
-        private final long globalResetAt;
-
-        private PointSnapshot(SearchPoint point) {
-            this.world = point.getWorld();
-            this.x = point.getX();
-            this.y = point.getY();
-            this.z = point.getZ();
-            this.table = point.getTable();
-            this.tier = point.getTier();
-            this.enabled = point.isEnabled();
-            this.globalResetAt = point.getGlobalResetAt();
-        }
-    }
-
-    private List<PointSnapshot> snapshotPoints() {
-        List<PointSnapshot> list = new ArrayList<PointSnapshot>(points.size());
-        for (SearchPoint point : points.values()) {
-            list.add(new PointSnapshot(point));
-        }
-        return list;
-    }
-
-    /**
-     * 标记 points.yml 需要保存。
-     * 同一秒内的多次全局冷却写入合并成一次异步落盘，避免高频搜刮把磁盘打满。
-     */
-    public synchronized void save() {
-        saveDirty = true;
-        if (saveTask != null) {
-            return;
-        }
-        try {
-            saveTask = Scheduler.runLater(new Runnable() {
-                @Override
-                public void run() {
-                    saveTask = null;
-                    if (!saveDirty) {
-                        return;
-                    }
-                    writeSnapshotAsync();
-                }
-            }, 20L);
-        } catch (Throwable ignored) {
-            // 插件正在关闭、调度器已拒绝任务时，直接走异步/同步兜底
-            saveTask = null;
-            writeSnapshotAsync();
-        }
-    }
-
-    /**
-     * 重载前落盘尚未保存的改动；没有脏数据时不能覆盖管理员刚编辑的 points.yml。
-     * 异步写盘进行中时 saveDirty 可能已经是 false，此时必须同步重写一份最新快照，
-     * 否则紧接着的 load() 会读到上一版 points.yml。
-     */
-    public synchronized void flushIfDirty() {
-        if (saveDirty || pendingWrites.get() > 0) {
-            saveNow();
-        }
-    }
-
-    /** 管理命令/关服用：立即同步写盘 */
-    public synchronized void saveNow() {
-        saveDirty = false;
-        if (saveTask != null) {
-            saveTask.cancel();
-            saveTask = null;
-        }
-        writePoints(snapshotPoints(), new LinkedHashMap<String, String>(virtualTables), file, ++saveVersion);
-    }
-
-    /**
-     * 在锁内取快照并启动异步写。save() 的调度任务和失败重试都走这里，
-     * 避免“先取快照、后进锁”导致虚拟表/点位列表来自两个不同版本。
-     */
-    private synchronized void writeSnapshotAsync() {
-        saveDirty = false;
-        writeAsync(snapshotPoints(), new LinkedHashMap<String, String>(virtualTables));
-    }
-
-    private synchronized void writeAsync(List<PointSnapshot> list, Map<String, String> virtualSnapshot) {
-        final long writeVersion = ++saveVersion;
-        final File target = file;
-        pendingWrites.incrementAndGet();
-        Runnable writer = new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    writePoints(list, virtualSnapshot, target, writeVersion);
-                } finally {
-                    pendingWrites.decrementAndGet();
-                }
-            }
-        };
-        try {
-            Scheduler.runAsync(writer);
-        } catch (Throwable ignored) {
-            writer.run();
-        }
-    }
-
-    private void writePoints(List<PointSnapshot> list,
-                             Map<String, String> virtualSnapshot,
-                             File target, long writeVersion) {
-        boolean failed = false;
-        boolean needAnotherWrite = false;
-        synchronized (fileWriteLock) {
-            if (writeVersion < writtenVersion) {
-                return;
-            }
-            try {
-                List<Map<String, Object>> serialized = new ArrayList<Map<String, Object>>(list.size());
-                for (PointSnapshot point : list) {
-                    Map<String, Object> map = new LinkedHashMap<String, Object>();
-                    map.put("world", point.world);
-                    map.put("x", point.x);
-                    map.put("y", point.y);
-                    map.put("z", point.z);
-                    map.put("table", point.table);
-                    map.put("tier", point.tier);
-                    map.put("enabled", point.enabled);
-                    map.put("global-reset", point.globalResetAt);
-                    serialized.add(map);
-                }
-                YamlConfiguration configuration = new YamlConfiguration();
-                configuration.set("points", serialized);
-                configuration.set("virtual-tables", virtualSnapshot);
-                FileUtil.saveYaml(configuration, target);
-                writtenVersion = writeVersion;
-                needAnotherWrite = saveDirty;
-            } catch (Throwable exception) {
-                saveDirty = true;
-                failed = true;
-                plugin.getLogger().warning("保存 points.yml 失败: " + exception.getMessage());
-            }
-        }
-        // 不能在 fileWriteLock 内回调 scheduleRetry()：saveNow() 持有管理器对象锁等待
-        // fileWriteLock，而 scheduleRetry() 又需要管理器对象锁，会形成死锁。
-        if (failed) {
-            scheduleRetry();
-        } else if (needAnotherWrite) {
-            try {
-                Scheduler.run(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (saveDirty) {
-                            save();
-                        }
-                    }
-                });
-            } catch (Throwable ignored) {
-                // 关服阶段由 saveNow 同步兜底
-            }
-        }
-    }
-
-    /** 写盘失败后的延迟重试；调度器拒绝（关服）时由 saveNow 兜底 */
-    private synchronized void scheduleRetry() {
-        if (saveTask != null) {
-            return;
-        }
-        try {
-            saveTask = Scheduler.runLater(new Runnable() {
-                @Override
-                public void run() {
-                    saveTask = null;
-                    if (saveDirty) {
-                        writeSnapshotAsync();
-                    }
-                }
-            }, 100L);
-        } catch (Throwable ignored) {
-            // 关服阶段调度器会拒绝任务，saveNow 会在 storage 关闭前同步写盘
-        }
+    /** 关服时等待异步写盘完成；超时返回 false，由调用方记录。 */
+    public boolean awaitPendingWrites(long timeoutMillis) {
+        return persistence.awaitPending(timeoutMillis);
     }
 
     /**
@@ -887,7 +413,7 @@ public class SearchManager {
         // 虚拟点（CraftEngine/ItemsAdder 自动绑定）没有 points.yml 记录，删表时必须同步清掉映射与冷却。
         Set<String> virtualRemoved = new HashSet<String>();
         Set<String> virtualCooldownCleared = new HashSet<String>();
-        java.util.Iterator<Map.Entry<String, String>> virtualIterator = virtualTables.entrySet().iterator();
+        java.util.Iterator<Map.Entry<String, String>> virtualIterator = points.virtualEntrySet().iterator();
         while (virtualIterator.hasNext()) {
             Map.Entry<String, String> entry = virtualIterator.next();
             String spec = entry.getValue();
@@ -896,13 +422,13 @@ public class SearchManager {
             }
             String remaining = removeTableFromSpec(spec, table);
             if (remaining.isEmpty()) {
-                if (virtualTables.remove(entry.getKey(), spec)) {
+                if (points.virtualRemove(entry.getKey(), spec)) {
                     virtualRemoved.add(entry.getKey());
                     count++;
                 }
                 continue;
             }
-            if (!virtualTables.replace(entry.getKey(), spec, remaining)) {
+            if (!points.virtualReplace(entry.getKey(), spec, remaining)) {
                 continue;
             }
             count++;
@@ -1035,7 +561,7 @@ public class SearchManager {
         if (key == null || key.isEmpty()) {
             return;
         }
-        boolean hadMapping = virtualTables.remove(key) != null;
+        boolean hadMapping = points.virtualRemove(key) != null;
         // 即使映射不存在也要清冷却：虚拟映射可能因 1 万条上限被拒绝，
         // 但冷却先写进了 Storage；方块被管理员拆掉后若不清，同一坐标的新方块会继承旧冷却。
         try {
@@ -1083,9 +609,8 @@ public class SearchManager {
         }
         if (ok) {
             fallbackRemove(uuid, pointKey);
-        } else if (!fallbackPut(uuid, pointKey, time) && !fallbackLimitWarned) {
-            fallbackLimitWarned = true;
-            plugin.getLogger().warning("存储写入持续失败，冷却兜底已超过 " + MAX_FALLBACK_ENTRIES
+        } else if (!fallbackPut(uuid, pointKey, time) && fallback.markLimitWarned()) {
+            plugin.getLogger().warning("存储写入持续失败，冷却兜底已超过 " + FallbackCooldownStore.MAX_ENTRIES
                     + " 条；后续记录不再进入内存兜底（读取失败仍会按冷却处理）。");
         }
         return ok;
@@ -1115,120 +640,42 @@ public class SearchManager {
 
     /** 取某个玩家/点位的兜底时间；没有时返回 null。 */
     private Long fallbackGet(UUID uuid, String pointKey) {
-        if (uuid == null || pointKey == null) {
-            return null;
-        }
-        Map<UUID, Long> values = fallbackLastLoot.get(pointKey);
-        return values == null ? null : values.get(uuid);
+        return fallback.get(uuid, pointKey);
     }
 
-    /**
-     * 写入兜底时间；达到上限且该玩家/点位没有旧记录时返回 false。
-     * 分组操作与空分组清理共用同一把锁：清空的并发窗口里若有新写入，
-     * 不会因为删除旧分组而把新值一起丢掉；长期运行时也不会堆积空分组。
-     */
+    /** 写入兜底时间；达到上限且没有旧记录时返回 false。 */
     private boolean fallbackPut(UUID uuid, String pointKey, long time) {
-        if (uuid == null || pointKey == null) {
-            return false;
-        }
-        // 只在数据库写入失败时进入；用分组锁保护“取分组/填分组”与删除分组的竞争。
-        synchronized (fallbackLock) {
-            Map<UUID, Long> values = fallbackLastLoot.get(pointKey);
-            if (values == null) {
-                // 容量已满时直接拒绝，避免为了一个不会写入的记录先建空分组。
-                if (fallbackEntryCount.get() >= MAX_FALLBACK_ENTRIES) {
-                    return false;
-                }
-                values = new ConcurrentHashMap<UUID, Long>();
-                fallbackLastLoot.put(pointKey, values);
-            }
-            Long previous = values.get(uuid);
-            if (previous == null && fallbackEntryCount.get() >= MAX_FALLBACK_ENTRIES) {
-                // 理论上新分组不会走到这里；保留清理是为了防御旧版本遗留或异常分支留下的空分组。
-                if (values.isEmpty()) {
-                    fallbackLastLoot.remove(pointKey, values);
-                }
-                return false;
-            }
-            values.put(uuid, time);
-            if (previous == null) {
-                fallbackEntryCount.incrementAndGet();
-            }
-            return true;
-        }
+        return fallback.put(uuid, pointKey, time);
     }
 
-    /** 清除某个玩家/点位的内存兜底 */
+    /** 清除某个玩家/点位的内存兜底。 */
     private void clearFallback(UUID uuid, String pointKey) {
-        fallbackRemove(uuid, pointKey);
+        fallback.remove(uuid, pointKey);
     }
 
     /** 移除一个玩家/点位的兜底；没有记录时不改变计数。 */
     private void fallbackRemove(UUID uuid, String pointKey) {
-        if (uuid == null || pointKey == null) {
-            return;
-        }
-        // 与 fallbackPut()/fallbackRemovePoint() 共用分组锁：空的兜底分组在锁内移除，
-        // 避免“刚清空又被写入”的旧分组被误删；也让长期运行时的空分组不再累积。
-        synchronized (fallbackLock) {
-            Map<UUID, Long> values = fallbackLastLoot.get(pointKey);
-            if (values == null) {
-                return;
-            }
-            if (values.remove(uuid) != null) {
-                int remaining = fallbackEntryCount.decrementAndGet();
-                if (remaining < 0) {
-                    fallbackEntryCount.set(0);
-                }
-            }
-            if (values.isEmpty()) {
-                fallbackLastLoot.remove(pointKey, values);
-            }
-        }
+        fallback.remove(uuid, pointKey);
     }
 
-    /** 点位被删除时清除它的所有内存兜底；按分组删除，O(1)，不再扫描全表。 */
+    /** 点位被删除时清除它的所有内存兜底。 */
     private void clearFallbackForPoint(String pointKey) {
-        fallbackRemovePoint(pointKey);
+        fallback.removePoint(pointKey);
     }
 
-    /** 批量清除多个点位的兜底，按点位直接删除对应分组。 */
+    /** 批量清除多个点位的兜底。 */
     private void clearFallbackForPoints(Set<String> pointKeys) {
-        if (pointKeys == null || pointKeys.isEmpty() || fallbackLastLoot.isEmpty()) {
-            return;
-        }
-        for (String pointKey : pointKeys) {
-            fallbackRemovePoint(pointKey);
-        }
+        fallback.removePoints(pointKeys);
     }
 
-    /** 删除一个点位的全部分组，并同步调整容量计数。 */
+    /** 删除一个点位的全部分组。 */
     private void fallbackRemovePoint(String pointKey) {
-        if (pointKey == null) {
-            return;
-        }
-        synchronized (fallbackLock) {
-            Map<UUID, Long> values = fallbackLastLoot.remove(pointKey);
-            if (values == null) {
-                return;
-            }
-            int removed = values.size();
-            values.clear();
-            if (removed > 0) {
-                int remaining = fallbackEntryCount.addAndGet(-removed);
-                if (remaining < 0) {
-                    fallbackEntryCount.set(0);
-                }
-            }
-        }
+        fallback.removePoint(pointKey);
     }
 
-    /** 清空全部兜底；重载/关服/全表重置时调用。 */
+    /** 清空全部兜底。 */
     private void fallbackClear() {
-        synchronized (fallbackLock) {
-            fallbackLastLoot.clear();
-            fallbackEntryCount.set(0);
-        }
+        fallback.clear();
     }
 
     /** 冷却时间加法：任何溢出都按“永久”处理，绝不能让 long 回绕成负数绕过冷却。 */
@@ -1382,13 +829,13 @@ public class SearchManager {
             if (spec.isEmpty()) {
                 spec = table.getName();
             }
-            String previous = virtualTables.get(point.key());
+            String previous = points.virtualGet(point.key());
             if (previous != null
                     && SearchPoint.canonicalTable(previous).equalsIgnoreCase(spec)) {
                 // 映射已存在：冷却已经写入 Storage，不需要为了同一张表全量写 points.yml。
                 return;
             }
-            if (previous == null && virtualTables.size() >= MAX_VIRTUAL_TABLES) {
+            if (previous == null && points.virtualSize() >= MAX_VIRTUAL_TABLES) {
                 if (!virtualLimitWarned) {
                     virtualLimitWarned = true;
                     plugin.getLogger().warning("虚拟点映射超过 " + MAX_VIRTUAL_TABLES
@@ -1396,7 +843,7 @@ public class SearchManager {
                 }
                 return;
             }
-            virtualTables.put(point.key(), spec);
+            points.virtualPut(point.key(), spec);
             save();
             return;
         }
@@ -1463,7 +910,7 @@ public class SearchManager {
                 physicalGlobalKeys.add(point.key());
             }
         }
-        for (Map.Entry<String, String> entry : new ArrayList<Map.Entry<String, String>>(virtualTables.entrySet())) {
+        for (Map.Entry<String, String> entry : new ArrayList<Map.Entry<String, String>>(points.virtualEntrySet())) {
             if (!all && !isPrimarySpec(entry.getValue(), tableName)) {
                 continue;
             }
@@ -1509,7 +956,7 @@ public class SearchManager {
                 pointsChanged = true;
             }
         }
-        for (Map.Entry<String, String> entry : virtualTables.entrySet()) {
+        for (Map.Entry<String, String> entry : points.virtualEntrySet()) {
             if (all || isPrimarySpec(entry.getValue(), tableName)) {
                 keys.add(entry.getKey());
                 // 只清冷却，不解除 CE/IA 自动绑定的虚拟键；解绑只在删表或 /xrs unlink 时发生。
@@ -1552,7 +999,7 @@ public class SearchManager {
         boolean virtualChanged = false;
         // ConcurrentHashMap 的 entry.setValue 在不同 JDK 实现上行为不完全一致，
         // 用 replace(key, old, new) 做条件替换，避免改名过程中覆盖并发建立的新映射。
-        for (Map.Entry<String, String> entry : virtualTables.entrySet()) {
+        for (Map.Entry<String, String> entry : points.virtualEntrySet()) {
             String oldSpec = entry.getValue();
             if (!specContainsTable(oldSpec, oldName)) {
                 continue;
@@ -1561,7 +1008,7 @@ public class SearchManager {
             if (newSpec.isEmpty()) {
                 continue;
             }
-            if (virtualTables.replace(entry.getKey(), oldSpec, newSpec)) {
+            if (points.virtualReplace(entry.getKey(), oldSpec, newSpec)) {
                 virtualChanged = true;
             }
         }
@@ -1573,7 +1020,7 @@ public class SearchManager {
 
     /** 当前虚拟点位键数量，供兼容诊断使用 */
     public int virtualKeyCount() {
-        return virtualTables.size();
+        return points.virtualSize();
     }
 
     /** 统计某个表绑定了多少个点（含 CE/IA 虚拟点；多表点位按包含关系计数） */
@@ -1585,7 +1032,7 @@ public class SearchManager {
             }
         }
         if (table != null) {
-            for (String spec : virtualTables.values()) {
+            for (String spec : points.virtualValues()) {
                 if (specContainsTable(spec, table)) {
                     count++;
                 }
@@ -1634,14 +1081,14 @@ public class SearchManager {
         // 留着只会让 virtual-tables 与数据库冷却记录无限膨胀。
         boolean virtualChanged = false;
         Set<String> virtualRemoved = new HashSet<String>();
-        java.util.Iterator<Map.Entry<String, String>> virtualIterator = virtualTables.entrySet().iterator();
+        java.util.Iterator<Map.Entry<String, String>> virtualIterator = points.virtualEntrySet().iterator();
         while (virtualIterator.hasNext()) {
             Map.Entry<String, String> entry = virtualIterator.next();
             if (entry.getValue() != null && allTablesExist(entry.getValue())) {
                 continue;
             }
             // 只有确实删掉了这条旧映射，才能删除它对应的冷却；否则可能误删并发写入的新表冷却。
-            if (virtualTables.remove(entry.getKey(), entry.getValue())) {
+            if (points.virtualRemove(entry.getKey(), entry.getValue())) {
                 virtualRemoved.add(entry.getKey());
                 virtualChanged = true;
                 count++;
@@ -1683,7 +1130,7 @@ public class SearchManager {
                 preserve.add(point.key());
             }
         }
-        for (Map.Entry<String, String> entry : virtualTables.entrySet()) {
+        for (Map.Entry<String, String> entry : points.virtualEntrySet()) {
             long reset = maxResetMillisForSpec(entry.getValue());
             if (reset < 0L || (reset > 0L && reset >= age)) {
                 preserve.add(entry.getKey());
@@ -1946,7 +1393,7 @@ public class SearchManager {
             }
             // 同一玩家的并发入口（右键 + 命令预览 + 自动绑定）只能有一个真正进入创建流程。
             UUID playerId = player.getUniqueId();
-            if (!startingPlayers.add(playerId)) {
+            if (!sessions.markStarting(playerId)) {
                 plugin.getMessages().send(player, "search.already-open");
                 return false;
             }
@@ -1966,7 +1413,7 @@ public class SearchManager {
                 }
                 return false;
             } finally {
-                startingPlayers.remove(playerId);
+                sessions.clearStarting(playerId);
             }
         } finally {
             reloadGate.readLock().unlock();
@@ -1983,24 +1430,7 @@ public class SearchManager {
         if (pointKey == null || playerId == null) {
             return false;
         }
-        synchronized (pointLockMonitor) {
-            if (sessions.containsKey(playerId)) {
-                return false;
-            }
-            UUID owner = pointLocks.putIfAbsent(pointKey, playerId);
-            if (owner != null && !playerId.equals(owner)) {
-                return false;
-            }
-            if (owner != null) {
-                // 同 UUID 的旧锁但没有对应会话：上一次创建流程已异常中断，清掉后重抢。
-                pointLocks.remove(pointKey, playerId);
-                owner = pointLocks.putIfAbsent(pointKey, playerId);
-                if (owner != null && !playerId.equals(owner)) {
-                    return false;
-                }
-            }
-            return true;
-        }
+        return pointLocks.acquire(pointKey, playerId, pointLockMonitor, sessions);
     }
 
     /** 释放点位锁；与 acquirePointLock/removeSession 共用同一把监视器。 */
@@ -2008,9 +1438,7 @@ public class SearchManager {
         if (pointKey == null || playerId == null) {
             return;
         }
-        synchronized (pointLockMonitor) {
-            pointLocks.remove(pointKey, playerId);
-        }
+        pointLocks.release(pointKey, playerId, pointLockMonitor);
     }
 
     private boolean startSearchInternal(Player player, SearchPoint point, boolean ignoreEmptyHand,
@@ -2283,7 +1711,7 @@ public class SearchManager {
             return;
         }
         // 一次事件只取一次配置快照，避免连续读两次 volatile settings。
-        Settings snapshot = settings;
+        SettingsSnapshot snapshot = settings;
         if (!snapshot.cancelOnDamage) {
             return;
         }
@@ -2313,11 +1741,11 @@ public class SearchManager {
             }
             SearchPoint point = current.getPoint();
             if (point != null) {
-                pointLocks.remove(point.key(), playerId);
+                pointLocks.releaseLocked(point.key(), playerId);
             }
             // 点位锁与会话一起在同一把监视器内移除；startSearchInternal 的取锁也走同一把锁，
             // 因此不会再出现“旧会话删掉新会话点位锁”的窗口。
-            sessions.remove(playerId, expected);
+            sessions.removeIfSame(playerId, expected);
         }
     }
 
@@ -2328,15 +1756,17 @@ public class SearchManager {
             // 并等待清理完成，避免关服时留下半结算的会话。
             try {
                 endAllSessions("search.cancelled");
-            } catch (Throwable ignored) {
-                // 关服阶段单个会话/区域异常不能阻断后续存储关闭
+            } catch (Throwable failure) {
+                // 关服阶段单个会话/区域异常不能阻断后续存储关闭，但必须留下原因。
+                plugin.getLogger().warning("关闭 Folia 搜刮会话失败: " + safeMessage(failure));
             }
         } else {
-            for (SearchSession session : new ArrayList<SearchSession>(sessions.values())) {
+            for (SearchSession session : sessions.snapshotList()) {
                 try {
                     session.endQuietly();
-                } catch (Throwable ignored) {
-                    // 忽略
+                } catch (Throwable failure) {
+                    plugin.getLogger().warning("关闭搜刮会话失败（"
+                            + playerName(session) + "）: " + safeMessage(failure));
                 }
             }
         }
@@ -2352,7 +1782,7 @@ public class SearchManager {
      * 调用方应放弃重载，避免旧会话在重载后继续写旧点位冷却。
      */
     public boolean endAllSessions(String messagePath) {
-        List<SearchSession> snapshot = new ArrayList<SearchSession>(sessions.values());
+        List<SearchSession> snapshot = sessions.snapshotList();
         if (snapshot.isEmpty()) {
             return true;
         }
@@ -2366,8 +1796,9 @@ public class SearchManager {
                 if (player == null || !player.isOnline()) {
                     try {
                         session.endQuietly();
-                    } catch (Throwable ignored) {
-                        // 忽略离线会话异常
+                    } catch (Throwable failure) {
+                        plugin.getLogger().warning("结束离线搜刮会话失败（"
+                                + playerName(session) + "）: " + safeMessage(failure));
                     } finally {
                         done.countDown();
                     }
@@ -2379,8 +1810,9 @@ public class SearchManager {
                         // 而当前线程正等待 latch，会自锁到 10 秒超时。直接在本线程结束即可。
                         try {
                             session.cancel(messagePath);
-                        } catch (Throwable ignored) {
-                            // 单个会话异常不能阻断其它玩家结束
+                        } catch (Throwable failure) {
+                            plugin.getLogger().warning("结束搜刮会话失败（"
+                                    + playerName(session) + "）: " + safeMessage(failure));
                         } finally {
                             done.countDown();
                         }
@@ -2391,8 +1823,9 @@ public class SearchManager {
                         public void run() {
                             try {
                                 session.cancel(messagePath);
-                            } catch (Throwable ignored) {
-                                // 忽略单个会话异常
+                            } catch (Throwable failure) {
+                                plugin.getLogger().warning("结束搜刮会话失败（"
+                                        + playerName(session) + "）: " + safeMessage(failure));
                             } finally {
                                 done.countDown();
                             }
@@ -2402,9 +1835,20 @@ public class SearchManager {
                         // 玩家区域已销毁：任务不会执行，不能一直等到超时才发现。
                         done.countDown();
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable failure) {
+                    plugin.getLogger().warning("调度搜刮会话结束任务失败（"
+                            + playerName(session) + "）: " + safeMessage(failure));
                     done.countDown();
                 }
+            }
+            // 全局 tick 线程不能等待玩家区域任务：玩家若位于全局区域，
+            // EntityScheduler 会把任务排到当前线程，latch 永远等不到，最终触发看门狗。
+            // 这里只投递关闭任务并立即返回，由调用方放弃本次重载，玩家界面会在下一 tick 关闭。
+            if (Scheduler.isGlobalTickThread()) {
+                if (!sessions.isEmpty()) {
+                    plugin.getLogger().warning("Folia 全局线程不等待搜刮会话结束，已投递关闭任务并放弃本次重载。");
+                }
+                return sessions.isEmpty();
             }
             try {
                 if (!done.await(10L, TimeUnit.SECONDS)) {
@@ -2422,8 +1866,10 @@ public class SearchManager {
         for (SearchSession session : snapshot) {
             try {
                 session.cancel(messagePath);
-            } catch (Throwable ignored) {
-                // 忽略单个会话异常；最后以 sessions 是否真的清空为准，不能强行清表后带病重载。
+            } catch (Throwable failure) {
+                // 最后以 sessions 是否真的清空为准，不能强行清表后带病重载。
+                plugin.getLogger().warning("结束搜刮会话失败（"
+                        + playerName(session) + "）: " + safeMessage(failure));
             }
         }
         return sessions.isEmpty();
@@ -2459,6 +1905,24 @@ public class SearchManager {
      * 这会让管理员在有人搜刮时误删表，产生“奖励已发但冷却丢失”的窗口。
      * 多表点位按包含关系检查，副表也不能在会话进行中删除。
      */
+    private static String playerName(SearchSession session) {
+        try {
+            return session != null && session.getPlayer() != null
+                    ? session.getPlayer().getName() : "已离线玩家";
+        } catch (Throwable ignored) {
+            return "未知玩家";
+        }
+    }
+
+    private static String safeMessage(Throwable failure) {
+        if (failure == null) {
+            return "未知错误";
+        }
+        String message = failure.getMessage();
+        return message == null || message.trim().isEmpty()
+                ? failure.getClass().getSimpleName() : message;
+    }
+
     public boolean hasActiveSessionForTable(String tableName) {
         if (tableName == null || tableName.trim().isEmpty()) {
             return false;

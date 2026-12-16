@@ -1,6 +1,6 @@
 name: XrSearch
 main: com.xrsearch.XrSearch
-version: 1.5.40
+version: 1.5.42
 api-version: '1.13'
 folia-supported: true
 description: 纯容器搜刮系统，仿三角洲品质节奏，支持 1.8 - 26.4

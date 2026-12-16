@@ -2,7 +2,7 @@ package com.xrsearch.search;
 
 import com.xrsearch.XrSearch;
 import com.xrsearch.compat.Compat;
-import com.xrsearch.config.Settings;
+import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.util.ItemUtil;
 import com.xrsearch.util.MaterialCompat;
 import com.xrsearch.util.ProgressColor;
@@ -38,7 +38,7 @@ public final class SlotProgress {
     private volatile AtomicReferenceArray<ItemStack> cache =
             new AtomicReferenceArray<ItemStack>(MAX_PROGRESS + 1);
     /** 缓存对应的配置快照；重载后 Settings 换成新对象，这里自动失效重建。 */
-    private volatile Settings cachedSettings;
+    private volatile SettingsSnapshot cachedSettings;
     /** 只保护缓存换代；元素本身由 AtomicReferenceArray 提供安全发布。 */
     private final Object cacheLock = new Object();
     private volatile boolean amountWarningLogged = false;
@@ -62,7 +62,7 @@ public final class SlotProgress {
     }
 
     /** 配置对象换代（重载）时清空缓存；同一代配置直接复用已建好的物品。 */
-    private void ensureSettings(Settings settings) {
+    private void ensureSettings(SettingsSnapshot settings) {
         if (cachedSettings == settings) {
             return;
         }
@@ -80,7 +80,7 @@ public final class SlotProgress {
      * <p>
      * 返回克隆：外部调用方可以安全修改返回值，缓存模板不会被污染。
      */
-    public ItemStack create(Player player, Settings settings, int percent) {
+    public ItemStack create(Player player, SettingsSnapshot settings, int percent) {
         ItemStack template = createTemplate(player, settings, percent);
         return template == null ? null : template.clone();
     }
@@ -92,7 +92,7 @@ public final class SlotProgress {
      * 调用方绝不能修改返回值。Bukkit 的 setItem 会把物品复制进容器镜像，
      * 这里省掉每次百分比刷新的一次 clone，同时仍保持公共 {@link #create} 的防污染契约。
      */
-    ItemStack createForDisplay(Player player, Settings settings, int percent) {
+    ItemStack createForDisplay(Player player, SettingsSnapshot settings, int percent) {
         return createTemplate(player, settings, percent);
     }
 
@@ -100,7 +100,7 @@ public final class SlotProgress {
      * 构建并缓存百分比模板。模板一旦发布到缓存就不再原地修改；
      * 调用方必须按 {@link #create} 或 {@link #createForDisplay} 的契约使用。
      */
-    private ItemStack createTemplate(Player player, Settings settings, int percent) {
+    private ItemStack createTemplate(Player player, SettingsSnapshot settings, int percent) {
         if (player == null || settings == null || !settings.slotProgressEnabled) {
             return null;
         }
@@ -203,7 +203,7 @@ public final class SlotProgress {
         return maxStackSizeMethod;
     }
 
-    private static String buildDisplay(Settings settings, int value) {
+    private static String buildDisplay(SettingsSnapshot settings, int value) {
         String display = settings.searchingName == null ? "&f%progress%" : settings.searchingName;
         if (display.contains("%progress%")) {
             return display.replace("%progress%", value + "%");

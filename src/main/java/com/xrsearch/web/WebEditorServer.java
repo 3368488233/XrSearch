@@ -47,6 +47,8 @@ public final class WebEditorServer {
     private volatile String tablesJsonCache;
     private volatile long tablesJsonRevision = -1L;
     private volatile boolean generatedToken = false;
+    /** token 留空时在本次进程内复用；/xrs reload 不应让已打开的网页立刻失效。 */
+    private static volatile String sharedGeneratedToken;
 
     public WebEditorServer(XrSearch plugin) {
         this.plugin = plugin;
@@ -68,13 +70,26 @@ public final class WebEditorServer {
                 ? "" : plugin.getSettings().webEditorToken.trim();
         boolean generated = configuredToken.isEmpty();
         this.generatedToken = generated;
-        this.token = generated ? randomToken() : configuredToken;
+        boolean freshToken = false;
+        if (generated) {
+            synchronized (WebEditorServer.class) {
+                if (sharedGeneratedToken == null) {
+                    sharedGeneratedToken = randomToken();
+                    freshToken = true;
+                }
+                this.token = sharedGeneratedToken;
+            }
+        } else {
+            this.token = configuredToken;
+        }
         if (!loopback && this.token.length() < 16) {
             plugin.getLogger().warning("网页编辑器监听外网时 token 至少需要 16 个字符，已拒绝启动。请设置更长的 web-editor.token。");
             return;
         }
-        if (generated) {
-            plugin.getLogger().warning("web-editor.token 为空，已为本次启动生成临时随机 token（重启后会变化）。");
+        if (generated && freshToken) {
+            plugin.getLogger().warning("web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。");
+        } else if (generated) {
+            plugin.getLogger().info("web-editor.token 为空，沿用本次运行已生成的临时 token。");
         }
         this.htmlPage = readResource("web/editor.html");
         if (this.htmlPage == null) {
@@ -88,10 +103,10 @@ public final class WebEditorServer {
             server.start();
             int port = server.getAddress().getPort();
             this.port = port;
-            // 不要把 token 写进控制台/日志文件；管理员在 config.yml 查看即可。
+            // 常规启动日志不打印 token；自动生成时仅打印一次含 token 的本机访问地址。
             plugin.getLogger().info("网页编辑器已启动: http://" + bind + ":" + port
                     + "/" + (token.isEmpty() ? "" : "（token 已设置，访问时请附加 ?token=...）"));
-            if (generatedToken) {
+            if (generatedToken && freshToken) {
                 plugin.getLogger().warning("本次临时访问地址（含 token，请勿发到公开频道）：" + url());
             }
         } catch (Throwable exception) {
@@ -109,16 +124,16 @@ public final class WebEditorServer {
         if (server != null) {
             try {
                 server.stop(0);
-            } catch (Throwable ignored) {
-                // 忽略
+            } catch (Throwable failure) {
+                plugin.getLogger().warning("停止网页编辑器监听失败: " + failure.getMessage());
             }
             server = null;
         }
         if (executor != null) {
             try {
                 executor.shutdownNow();
-            } catch (Throwable ignored) {
-                // 忽略
+            } catch (Throwable failure) {
+                plugin.getLogger().warning("停止网页编辑器线程池失败: " + failure.getMessage());
             }
             executor = null;
         }

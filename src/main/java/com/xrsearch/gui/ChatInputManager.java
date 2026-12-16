@@ -77,7 +77,7 @@ public class ChatInputManager implements Listener {
      * 经典 AsyncPlayerChatEvent 不一定再触发。这里反射注册现代事件，
      * 保证 GUI 编辑器的聊天输入在 Paper/Folia 新版本也能用。
      */
-    public void registerModernChatEvent() {
+    public boolean registerModernChatEvent() {
         try {
             Class<?> eventClass = Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
             final Method getPlayer = eventClass.getMethod("getPlayer");
@@ -113,9 +113,11 @@ public class ChatInputManager implements Listener {
                 }
             }, plugin);
             modernChatRegistered = true;
+            return true;
         } catch (Throwable ignored) {
             // 旧版本没有 AsyncChatEvent，经典事件已经足够；标志保持 false。
             modernChatRegistered = false;
+            return false;
         }
     }
 

@@ -4,7 +4,7 @@ set -e
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE"
-VERSION="${VERSION:-1.5.40}"
+VERSION="${VERSION:-1.5.42}"
 CP="$BASE/lib/spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar"
 
 if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
