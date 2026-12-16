@@ -34,13 +34,13 @@
     </properties>
 
     <dependencies>
-        <!-- 1.8.8 API：全版本兼容的编译基准。使用仓库内离线 jar，保证无网也能构建。 -->
+        <!-- 1.8.8 API：全版本兼容的编译基准。
+             由 scripts/bootstrap-maven.sh 从 lib/ 安装到本地 Maven 仓库，
+             不使用 system scope，保证 Maven 依赖解析/打包可移植。 -->
         <dependency>
             <groupId>org.spigotmc</groupId>
             <artifactId>spigot-api</artifactId>
-            <version>1.8.8-R0.1-SNAPSHOT</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar</systemPath>
+            <version>1.8.8-R0.1</version>
         </dependency>
 
         <!-- 仅测试作用域；运行时不引入任何新依赖。 -->

@@ -1,0 +1,157 @@
+# XrSearch
+
+XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件：玩家打开绑定的容器后，界面按品质节奏逐格揭示战利品，可配合冷却、权限、花费、全局模式、子奖池与命令/消息奖励使用。
+
+- 编译基准：Spigot API 1.8.8，字节码固定 Java 8（`--release 8`）
+- 运行范围：Bukkit / Spigot / Paper / Folia 1.8 ~ 26.4，高版本 API 全部通过反射与版本探测调用
+- Folia：支持区域线程模型，调度统一经 `Scheduler` 适配
+- 存储：H2（默认）/ MySQL / MariaDB，失败时显式降级 YAML，可用 `/xrs migrate` 合并回数据库
+- 依赖：不引入任何新的运行时依赖；H2 与 MySQL 驱动以独立 jar 内嵌，运行时由隔离 ClassLoader 加载
+
+## 功能概览
+
+- 容器搜刮点绑定：`/xrs link`、`/xrs auto`，支持箱子、陷阱箱、木桶、潜影盒、熔炉、漏斗等容器
+- 搜刮节奏：按品质（COMMON ~ MYTHIC）控制逐件耗时，支持权限加速、逐格百分比与四档底色提示
+- 战利品表：权重抽取、概率、数量区间、子奖池、自动附魔、品质算法、条件检查
+- 奖励类型：物品（原版 / CraftEngine / ItemsAdder）、金钱（Vault）、经验、命令、消息
+- 冷却：个人 / 全局模式、整点取整、按表重置、玩家重置、过期清理
+- 可选挂钩：Vault、PlaceholderAPI、ItemsAdder、CraftEngine、WorldGuard、WorldEdit
+- 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
+- 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
+- 多语言消息：`messages.yml` 支持颜色与占位符
+
+## 兼容矩阵
+
+| 服务端 | 版本 | 说明 |
+| --- | --- | --- |
+| Spigot / Paper | 1.8.8 | 编译基准，传统调度器路径 |
+| Spigot / Paper | 1.12.2 ~ 1.21.x | 启动与核心流程回归通过 |
+| Paper | 26.3 / 26.4 | 26.4 使用 Paper 新版本 API；Folia 26.4 以上游发布为准 |
+| Folia | 26.3 | 区域线程调度、重载与完整搜刮流程实机验证 |
+| Java | 8 / 11 / 17 / 21 | CI 使用 8、17、21 三个 JDK 构建与测试 |
+
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。
+
+## 构建
+
+### 方式一：离线脚本（推荐）
+
+```bash
+./build.sh
+```
+
+- 首次运行时，如果 `lib/` 缺少依赖 jar，会自动下载并校验 SHA-256；校验值写死在 `build.sh` 中
+- 已有且校验通过的 `lib/` 不会联网，因此可以提前拷贝 `lib/` 后完全离线构建
+- 只准备依赖不编译：`./build.sh --libs-only`
+- 产物：`target/XrSearch-<version>.jar`
+- 依赖 jar 不再提交进 Git，`lib/` 已加入 `.gitignore`
+
+### 方式二：Maven
+
+```bash
+./scripts/bootstrap-maven.sh
+mvn clean package
+```
+
+`bootstrap-maven.sh` 会调用 `build.sh --libs-only` 准备依赖，然后用 `install:install-file` 把 Spigot API 与 H2 安装到本地 Maven 仓库；`pom.xml` 不再使用 `system` scope 依赖。
+
+- 运行测试：`mvn test`
+- 生成 jar 同时附带 sources / javadoc（配置见 `pom.xml`）
+
+### CI 与发布
+
+- `.github/workflows/ci.yml`：JDK 8 / 17 / 21 矩阵，依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn test`
+- `.github/workflows/release.yml`：推送 `v*` 标签时构建 jar 并创建 GitHub Release
+
+## 命令与权限
+
+主命令：`/xrs`（别名 `/xrsearch`、`/loot`）。
+
+常用命令：
+
+| 命令 | 说明 | 权限 |
+| --- | --- | --- |
+| `/xrs help [页码]` | 查看帮助 | 无 |
+| `/xrs list` | 列出战利品表 | `xrsearch.command.list` |
+| `/xrs info <表>` | 查看表详情 | `xrsearch.command.info` |
+| `/xrs create <表>` | 创建战利品表 | `xrsearch.command.create` |
+| `/xrs delete <表>` | 删除战利品表 | `xrsearch.command.delete` |
+| `/xrs rename <旧名> <新名>` | 重命名表 | `xrsearch.command.manage` |
+| `/xrs copy <源表> <目标表>` | 复制表 | `xrsearch.command.manage` |
+| `/xrs edit <表>` | 打开游戏内编辑器 | `xrsearch.command.edit` |
+| `/xrs editor` | 查看网页编辑器地址 | `xrsearch.command.edit` |
+| `/xrs link <表> [分级]` | 绑定看向的方块 | `xrsearch.command.link` |
+| `/xrs unlink` | 解除看向方块的绑定 | `xrsearch.command.unlink` |
+| `/xrs auto <表> [半径]` | 扫描附近容器并绑定 | `xrsearch.command.link` |
+| `/xrs add <表> ...` | 添加条目/物品/CE 物品/金钱/经验/命令/消息 | `xrsearch.command.manage` |
+| `/xrs remove <表> <序号>` | 删除条目 | `xrsearch.command.manage` |
+| `/xrs time <表> <时间>` | 设置冷却（`300`/`5m`/`1h`/`-1`） | `xrsearch.command.manage` |
+| `/xrs global\|autoloot\|break\|round <表> [true\|false]` | 切换表行为 | `xrsearch.command.manage` |
+| `/xrs cost <表> <金额>`、`rolls`、`searchtime`、`permission` | 设置表属性 | `xrsearch.command.manage` |
+| `/xrs condition\|command\|message\|collection <表> add\|remove ...` | 管理条件、命令、消息、子奖池 | `xrsearch.command.manage` |
+| `/xrs give <玩家> <表> [次数]` | 直接发奖 | `xrsearch.command.give` |
+| `/xrs aniget <表>`、`/xrs anigive <玩家> <表>` | 动画界面预览/发奖 | `xrsearch.command.give` |
+| `/xrs spill <表> <x> <y> <z> [世界]` | 在指定位置洒出战利品 | `xrsearch.command.spill` |
+| `/xrs reset <表\|all> [玩家]` | 重置冷却 | `xrsearch.command.reset` |
+| `/xrs points [表]` | 查看已绑定搜刮点 | `xrsearch.command.list` |
+| `/xrs compat [report]` | 诊断报告 | `xrsearch.command.info` |
+| `/xrs backup [list\|restore <名称>]` | 备份/恢复配置 | `xrsearch.command.backup` |
+| `/xrs status` | 存储、会话、网页状态 | `xrsearch.command.info` |
+| `/xrs migrate` | 把 `data.yml` 合并到当前数据库 | `xrsearch.command.migrate` |
+| `/xrs clean` | 清理过期数据 | `xrsearch.command.clean` |
+| `/xrs test <表>`、`/xrs touch` | 调试预览 | `xrsearch.command.debug` |
+| `/xrs reload` | 重载配置与战利品表 | `xrsearch.command.reload` |
+| `/xrs version` | 版本与兼容信息 | 无 |
+
+权限节点：
+
+- `xrsearch.*`：全部权限（默认 OP）
+- `xrsearch.admin`：管理总权限（默认 OP）
+- `xrsearch.use`：允许搜刮（默认所有玩家）
+- `xrsearch.bypass`：无视搜刮冷却（默认 OP）
+- `xrsearch.speed.10` / `xrsearch.speed.50`：搜刮速度 +10% / +50%
+- `xrsearch.command.*`：各子命令权限，见 `plugin.yml`
+
+## 配置说明
+
+主配置位于 `plugins/XrSearch/config.yml`，修改后执行 `/xrs reload`。重载采用整体快照替换：新配置完整构建成功后才生效，旧会话继续使用旧快照。
+
+- `general`：调试开关、自动保存间隔
+- `search`：默认搜刮时长、品质倍率、权限加速、格子摆放/揭示顺序、占位物品、格内进度与四档底色、空手/潜行要求、移动/受伤取消、自动拾取、关闭处理、进度条样式、允许绑定的方块
+- `protection`：爆炸、活塞、漏斗、液体、火焰、方块放置保护开关
+- `storage`：存储类型（H2 / MySQL / YAML）、H2 文件路径、MySQL 地址/端口/库名/账号/密码/前缀/连接池大小/SSL
+- `web-editor`：监听地址（默认 `127.0.0.1`）、端口（默认 `8765`）、访问 token、是否允许远程访问、对外展示地址
+- `messages.yml`：所有提示文本与占位符
+- `loot/*.yml`：战利品表；也可以全部通过命令与编辑器管理
+
+存储行为：
+
+- H2 为默认存储，数据文件位于插件目录下
+- MySQL/MariaDB 适合群组服共享冷却
+- 数据库初始化失败时插件不会崩溃，会显式降级到 YAML 并在 `/xrs status` 与日志中给出原因
+- 数据库恢复后执行 `/xrs migrate` 可把 `data.yml` 合并回数据库
+
+## Web 编辑器安全须知
+
+网页编辑器用于在浏览器里可视化编辑战利品表：
+
+- 默认只监听 `127.0.0.1:8765`，`allow-remote: false`，不要直接暴露到公网
+- `token` 留空时会自动生成随机 token；可用 `/xrs editor` 查看带 token 的本机地址
+- 优先使用 `X-Token` 请求头传递 token，避免 token 进入访问日志与浏览器历史；浏览器页面通过地址栏参数打开属于本机便利用法
+- token 校验失败会触发限流与临时锁定，请勿将其当作公网认证使用
+- 如需远程访问：修改 `bind` 并在反向代理（Nginx / Caddy）后启用 HTTPS、来源 IP 白名单与基础认证；只开放必要端口，代理层不要记录带 token 的 URL
+- 网页服务按 Host / Origin 做跨站防护，但不应替代网络层访问控制
+- 不使用时建议直接关闭网页编辑器配置并重启/重载
+
+## 测试
+
+```bash
+./scripts/bootstrap-maven.sh
+mvn test
+```
+
+测试覆盖纯函数（条件检查、品质计算、掉落边界、Web 安全、备份路径、状态容器等）以及存储、并发与状态机逻辑。GUI 渲染与实机行为通过真实服务端冒烟验证。
+
+## 许可证
+
+GPL-3.0，详见 [LICENSE](LICENSE)。
