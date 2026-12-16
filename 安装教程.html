@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>XrSearch 1.5.40 安装教程</title>
+<title>XrSearch 1.5.42 安装教程</title>
 <style>
   :root {
     --bg: #0f1218;
@@ -142,7 +142,7 @@
   <div class="header-inner">
     <div class="brand">
       <div class="brand-mark">XR</div>
-      <div class="brand-text"><strong>XrSearch 安装教程</strong><span>版本 1.5.40 · 全版本容器搜刮</span></div>
+      <div class="brand-text"><strong>XrSearch 安装教程</strong><span>版本 1.5.42 · 全版本容器搜刮</span></div>
     </div>
     <nav>
       <a href="#prepare">准备</a>
@@ -199,17 +199,17 @@
         <ol class="steps">
           <li><strong>停服。</strong>在控制台执行 <code>stop</code>，等待进程完全退出，不要直接杀进程。</li>
           <li><strong>删除旧版。</strong>进入 <code>plugins/</code>，删除旧的 <code>XrSearch-*.jar</code>；不要同时保留两个版本。</li>
-          <li><strong>放入新 jar。</strong>把 <code>XrSearch-1.5.40.jar</code> 放进 <code>plugins/</code>。</li>
-          <li><strong>启动服务端。</strong>观察控制台，出现 <code>Enabling XrSearch v1.5.40</code> 与 <code>XrSearch v1.5.40 启动完成</code> 即加载成功。</li>
+          <li><strong>放入新 jar。</strong>把 <code>XrSearch-1.5.42.jar</code> 放进 <code>plugins/</code>。</li>
+          <li><strong>启动服务端。</strong>观察控制台，出现 <code>Enabling XrSearch v1.5.42</code> 与 <code>XrSearch v1.5.42 启动完成</code> 即加载成功。</li>
           <li><strong>首次生成配置。</strong>插件会创建 <code>plugins/XrSearch/config.yml</code>、<code>messages.yml</code>、<code>loot/</code> 与 H2 数据库。</li>
         </ol>
-        <pre><code>[XrSearch] Enabling XrSearch v1.5.40
+        <pre><code>[XrSearch] Enabling XrSearch v1.5.42
 [XrSearch] 已加载 3 张战利品表。
 [XrSearch] H2 存储已就绪：plugins/XrSearch/xrsearch.mv.db
 [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/
-[XrSearch] XrSearch v1.5.40 启动完成</code></pre>
+[XrSearch] XrSearch v1.5.42 启动完成</code></pre>
         <div class="note">如果日志出现“网页编辑器启动失败”，游戏内搜刮仍可正常使用。通常是 8765 端口被占用，改 <code>web-editor.port</code> 后重启即可。</div>
-        <div class="ok"><strong>1.5.40 变更：</strong>JDBC 驱动隔离、调度热路径去锁、启动回滚、Web 自动随机 token、存储降级显式化；视觉上空槽保持空气，实际物品格白色玻璃板，当前格绿色→浅蓝→黄色→橙色。旧配置、旧战利品表、旧数据库可直接沿用。</div>
+        <div class="ok"><strong>1.5.42 变更：</strong>网页 token 在 /xrs reload 后沿用；Folia 调度器失败会明确回滚；JDBC 驱动改为子优先隔离加载；H2 关服显式 SHUTDOWN 释放文件锁；关键关闭路径补日志。视觉与玩法不变：空槽空气，实际物品格白色玻璃板，当前格绿色→浅蓝→黄色→橙色。旧配置、旧战利品表、旧数据库可直接沿用。</div>
       </section>
 
       <section id="bind">
@@ -228,7 +228,7 @@
 
       <section id="config">
         <h2>4. 四档玻璃板配置</h2>
-        <p>1.5.40 默认是平面玻璃板。没有物品的格子保持空气；只有实际会出物品的格子铺白色静态板；当前搜索格按进度换绿色、浅蓝、黄色、橙色四档。</p>
+        <p>1.5.42 默认是平面玻璃板。没有物品的格子保持空气；只有实际会出物品的格子铺白色静态板；当前搜索格按进度换绿色、浅蓝、黄色、橙色四档。</p>
         <pre><code>config-version: 3
 
 search:
@@ -266,7 +266,7 @@ search:
       <section id="verify">
         <h2>6. 验收清单</h2>
         <ol class="steps">
-          <li><strong>版本。</strong><code>/xrs version</code> 显示 1.5.40 与正确的服务端版本。</li>
+          <li><strong>版本。</strong><code>/xrs version</code> 显示 1.5.42 与正确的服务端版本。</li>
           <li><strong>状态。</strong><code>/xrs status</code> 查看版本、存储类型/降级原因、表/点位/会话数、网页状态与地址。</li>
           <li><strong>兼容诊断。</strong><code>/xrs compat</code> 检查表数量、空表、失效子奖池、绑定点位、存储与网页编辑器。</li>
           <li><strong>27 格。</strong>打开 <code>done5</code> 或自己的表：空槽是空气，有物品的格子才有白色玻璃板，当前格显示 1–99。</li>
@@ -294,17 +294,17 @@ search:
 
       <section id="upgrade">
         <h2>8. 升级与回滚</h2>
-        <p>升级：停服，删除旧 jar，放入 1.5.40，启动，执行 <code>/xrs status</code> 与 <code>/xrs compat</code>。旧 <code>config.yml</code>、<code>loot/</code> 与数据库可直接沿用；缺少 <code>config-version</code> 时按 v1 兼容读取，不回写文件。</p>
+        <p>升级：停服，删除旧 jar，放入 1.5.42，启动，执行 <code>/xrs status</code> 与 <code>/xrs compat</code>。旧 <code>config.yml</code>、<code>loot/</code> 与数据库可直接沿用；缺少 <code>config-version</code> 时按 v1 兼容读取，不回写文件。</p>
         <p>数据库异常时插件会降级到 YAML 并继续启动，日志会明确提示“数据库与 YAML 可能分离”。修好数据库、重启后执行 <code>/xrs migrate</code> 把 <code>data.yml</code> 合并回 SQL；降级状态下该命令会被拒绝。</p>
-        <p>回滚：停服，换回上一版 jar，启动即可。1.5.40 新增的配置键都有默认值，回滚不会损坏表或数据库。</p>
-        <div class="ok"><strong>交付校验：</strong>jar 5,205,084 字节，SHA256 <code>b6915413d4cdfaa0a2fa4511a3451924b0d9af2544c539ba959f2dd1be7220c2</code>。安装前可核对哈希，避免下载不完整。</div>
+        <p>回滚：停服，换回上一版 jar，启动即可。1.5.42 新增的配置键都有默认值，回滚不会损坏表或数据库。</p>
+        <div class="ok"><strong>交付校验：</strong>jar 5,222,815 字节，SHA256 <code>db3b1b6afbd431ddb81d941615e077a632f86f40bc5bc70410b6c191740d2a24</code>。安装前可核对哈希，避免下载不完整。</div>
       </section>
     </article>
   </div>
 </main>
 
 <footer>
-  XrSearch 1.5.40 · 本教程为离线单文件页面，不依赖外部字体、脚本或图片。所有测试均在我方云主机本地测试服完成，不代表玩家正式服负载。
+  XrSearch 1.5.42 · 本教程为离线单文件页面，不依赖外部字体、脚本或图片。所有测试均在我方云主机本地测试服完成，不代表玩家正式服负载。
 </footer>
 </body>
 </html>

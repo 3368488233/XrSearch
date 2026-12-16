@@ -1,5 +1,55 @@
 # 更新日志
 
+## 1.5.42
+
+### 网页与运行期
+
+- `web-editor.token` 留空时生成的随机 token 改为进程内复用；`/xrs reload` 重建网页服务后沿用同一 token，首次生成才打印含 token 的本机地址。
+- Folia 调度器初始化失败改为显式抛错并由 `onEnable` 回滚，不再退回 `BukkitScheduler`；EntityScheduler 缺失时拒绝启动，区域/异步调度缺失记录原因，异步写入退回当前线程同步执行。
+
+### 驱动与存储
+
+- `JdbcDriverLoader` 改为子优先 `URLClassLoader`，驱动类与资源优先从内嵌 `lib/*.jar` 读取，避免与服务端或其他插件的同包驱动冲突。
+- H2 关服时显式执行 `SHUTDOWN`，释放 `DB_CLOSE_DELAY=-1` 保留的数据库文件锁；MySQL 索引创建失败仅在非重复索引错误时告警。
+
+### 重载安全
+
+- Folia 下 `/xrs reload` 遇到未结束的搜刮会话时，只投递关闭任务并立即放弃本次重载；全局 tick 线程不再用 `CountDownLatch` 等待玩家区域任务，避免玩家位于全局区域时自锁并触发看门狗。
+- `closeEditorViews()` 删除 Folia 的 3 秒 latch 等待，只投递关闭任务；旧编辑器点击由 `lootManager.isCurrent(table)` 拒绝，不会写回旧配置。空载重载由 3050 ms 降至 74 ms（内部计时）。
+
+### 质量与清理
+
+- 自动保存、Folia 会话结束、离线会话关闭、网页服务停止等关键异常补可操作日志，不再静默。
+- 删除 `SessionRegistry`、`PointRepository` 中确认无调用的容器方法；保留测试实际使用的语义。
+- JUnit 25 项全部通过；Folia 26.3 开始→23% 进度→揭示→取走→自动关闭全流程录像；Paper 1.8.8、1.16.5、1.21.11、26.4 启动；26.4 + MariaDB 10.11.5 MySQL 建表与连接；Web 无 token/Host 伪造/跨站 Origin 均 403，读取/保存回读一致，50 并发 GET 全部 200。
+- jar 5,222,815 字节，SHA256 `db3b1b6afbd431ddb81d941615e077a632f86f40bc5bc70410b6c191740d2a24`。
+
+## 1.5.41
+
+### 可维护性
+
+- 新增不可变配置快照 `SettingsSnapshot`：字段全部 final、集合只读包装、reload 原子替换；旧会话持有旧快照，不会读到半新半旧配置。
+- `SearchManager` 拆分为 `SearchPersistence`、`SessionRegistry`、`PointLockRegistry`、`PointRepository`、`FallbackCooldownStore`，原 public 方法保留为门面，行为与签名不变。
+
+### 性能
+
+- Folia 调度改为启动时缓存归一化 `MethodHandle`，`run`/`runLater`/`runTimer`/`runFor`/`runLaterFor`/`runTimerFor`/`runAt`/`runAsync` 全部 `invokeExact`；热路径不再 `Method.invoke`。
+- `isOwnedByCurrentRegion` 使用精确签名 `(Entity)boolean` 的 MethodHandle，解析只做一次双重检查，不再每次进锁。
+- `SearchManager` 的会话、点位锁、兜底冷却、点位索引分离，减少单对象锁竞争与职责耦合。
+
+### 可靠性
+
+- 关服等待 points.yml 异步写入最多 5 秒，超时明确告警，避免最后一批点位丢失。
+- 新增 `StorageHealth` 状态机：降级原因、状态文本、恢复清理集中管理；新增降级→恢复单元测试。
+- 现代 Paper/Folia 注册 `AsyncChatEvent` 后不再注册经典聊天事件，避免一次输入两次回调。
+
+### 验证
+
+- JUnit 25 项全部通过（新增状态容器 4 项、存储健康 2 项、命令 Tab 2 项）。
+- Folia 26.3 实机完成开始→进度→揭示→完成；Paper 1.16.5、1.21.11、26.4、1.8.8 启动与核心命令通过。
+- jar 5,217,484 字节，SHA256 `6d477b4b7a6f5115c7070e9d08a33e1faef2b4a144b10acf557b975fda8a72cb`。
+
+
 ## 1.5.40
 
 ### 可移植性与并发
