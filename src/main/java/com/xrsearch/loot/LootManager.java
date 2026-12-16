@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.logging.Logger;
 
 /**
  * 战利品表管理器。
@@ -26,7 +27,10 @@ import java.util.Map;
  */
 public class LootManager {
 
-    private final JavaPlugin plugin;
+    private final File dataFolder;
+    private final Logger logger;
+    private final String version;
+    private final ResourceSaver resourceSaver;
     private final File folder;
     /**
      * 读多写少：用 volatile 快照 + ConcurrentHashMap。
@@ -50,9 +54,37 @@ public class LootManager {
      */
     private boolean legacyDefaultsCleaned = false;
 
+    /** 释放内置示例表的最小抽象，测试环境不需要运行中的 JavaPlugin。 */
+    interface ResourceSaver {
+        void save(String resource);
+    }
+
     public LootManager(JavaPlugin plugin) {
-        this.plugin = plugin;
-        this.folder = new File(plugin.getDataFolder(), "loot");
+        this(plugin.getDataFolder(), plugin.getLogger(), plugin.getDescription().getVersion(),
+                new ResourceSaver() {
+                    @Override
+                    public void save(String resource) {
+                        plugin.saveResource(resource, false);
+                    }
+                });
+    }
+
+    /** 测试/内嵌构造：只依赖数据目录、日志与版本号。 */
+    LootManager(File dataFolder, Logger logger, String version) {
+        this(dataFolder, logger, version, new ResourceSaver() {
+            @Override
+            public void save(String resource) {
+                // 测试环境没有插件资源；示例表由测试自己准备
+            }
+        });
+    }
+
+    LootManager(File dataFolder, Logger logger, String version, ResourceSaver saver) {
+        this.dataFolder = dataFolder;
+        this.logger = logger;
+        this.version = version;
+        this.resourceSaver = saver;
+        this.folder = new File(dataFolder, "loot");
     }
 
     /** 加载全部战利品表，首次启动时释放自带示例 */
@@ -60,7 +92,7 @@ public class LootManager {
         Map<String, LootTable> loaded = new LinkedHashMap<String, LootTable>();
         if (!folder.exists() && !folder.mkdirs()) {
             // 磁盘暂时不可写时保留旧表，不能让正在运行的服瞬间变成空表。
-            plugin.getLogger().warning("无法创建 loot 目录：" + folder.getAbsolutePath());
+            logger.warning("无法创建 loot 目录：" + folder.getAbsolutePath());
             return;
         }
         // 旧默认表清理是升级动作，不需要每次 /xrs reload 都扫描整个目录。
@@ -72,7 +104,7 @@ public class LootManager {
         ensureDefaultsOnce();
         File[] files = folder.listFiles();
         if (files == null) {
-            plugin.getLogger().warning("无法读取 loot 目录，保留当前战利品表。");
+            logger.warning("无法读取 loot 目录，保留当前战利品表。");
             return;
         }
         int ymlCount = 0;
@@ -83,7 +115,7 @@ public class LootManager {
             ymlCount++;
             String rawName = file.getName().substring(0, file.getName().length() - 4);
             if (rawName.length() > 64 || !rawName.equals(LootTable.safeName(rawName))) {
-                plugin.getLogger().warning("跳过文件名不合规的战利品表（请改用小写字母/数字/下划线/短横线）: "
+                logger.warning("跳过文件名不合规的战利品表（请改用小写字母/数字/下划线/短横线）: "
                         + file.getName());
                 continue;
             }
@@ -92,7 +124,7 @@ public class LootManager {
                 LootTable previous = getTable(rawName);
                 if (previous != null) {
                     loaded.put(previous.getName().toLowerCase(Locale.ROOT), previous);
-                    plugin.getLogger().warning("战利品表文件为空，保留内存旧表: " + file.getName());
+                    logger.warning("战利品表文件为空，保留内存旧表: " + file.getName());
                     continue;
                 }
             }
@@ -107,20 +139,20 @@ public class LootManager {
                 if (previous != null) {
                     loaded.put(previous.getName().toLowerCase(Locale.ROOT), previous);
                 }
-                plugin.getLogger().warning("加载战利品表失败: " + file.getName() + " - " + exception.getMessage());
+                logger.warning("加载战利品表失败: " + file.getName() + " - " + exception.getMessage());
             }
         }
         if (loaded.isEmpty() && !tables.isEmpty() && ymlCount > 0) {
             // 目录里确实有 yml，但全部读取失败（权限/磁盘错误/YAML 损坏）时保留旧表。
             // 如果目录里一个 yml 都没有，说明管理员主动删光了表，应接受空表而不是复活旧数据。
-            plugin.getLogger().warning("本次没有成功加载任何战利品表，保留当前内存表。");
+            logger.warning("本次没有成功加载任何战利品表，保留当前内存表。");
             return;
         }
         // 先替换表快照，再递增 revision。网页缓存读取的是“revision + tables”两个
         // volatile 字段；反过来写会让网页把旧表列表缓存到新 revision 下，短暂显示旧数据。
         tables = new ConcurrentHashMap<String, LootTable>(loaded);
         revision.incrementAndGet();
-        plugin.getLogger().info("已加载 " + loaded.size() + " 张战利品表。");
+        logger.info("已加载 " + loaded.size() + " 张战利品表。");
     }
 
     /** 1.4.0 及更早版本自动释放过的怪物默认表，仅用于升级清理。 */
@@ -165,8 +197,8 @@ public class LootManager {
 
     /** 升级到新版本时补齐新增的示例表；用户主动删除后不会在每次重载时反复生成 */
     private void ensureDefaultsOnce() {
-        File marker = new File(plugin.getDataFolder(), ".defaults-version");
-        String current = plugin.getDescription().getVersion();
+        File marker = new File(dataFolder, ".defaults-version");
+        String current = version;
         if (marker.isFile()) {
             try {
                 String installed = new String(
@@ -191,9 +223,9 @@ public class LootManager {
     }
 
     private void writeDefaultsMarker() {
-        File marker = new File(plugin.getDataFolder(), ".defaults-version");
+        File marker = new File(dataFolder, ".defaults-version");
         try {
-            FileUtil.saveText(plugin.getDescription().getVersion(), marker);
+            FileUtil.saveText(version, marker);
         } catch (Throwable ignored) {
             // 标记失败不影响表加载，下次会再补齐缺失文件
         }
@@ -208,12 +240,12 @@ public class LootManager {
         };
         for (String resource : defaults) {
             try {
-                File target = new File(plugin.getDataFolder(), resource);
+                File target = new File(dataFolder, resource);
                 if (!target.exists()) {
-                    plugin.saveResource(resource, false);
+                    resourceSaver.save(resource);
                 }
             } catch (Throwable exception) {
-                plugin.getLogger().warning("释放默认战利品表失败: " + resource + " - " + exception.getMessage());
+                logger.warning("释放默认战利品表失败: " + resource + " - " + exception.getMessage());
             }
         }
     }
@@ -248,17 +280,17 @@ public class LootManager {
             }
             String expected = LEGACY_DEFAULT_SHA256.get(name);
             if (expected == null || !expected.equalsIgnoreCase(sha256(file))) {
-                plugin.getLogger().info("保留与旧默认表同名的自定义文件: " + file.getName());
+                logger.info("保留与旧默认表同名的自定义文件: " + file.getName());
                 continue;
             }
             try {
                 if (file.delete()) {
-                    plugin.getLogger().info("已删除旧版本遗留的默认表: " + file.getName());
+                    logger.info("已删除旧版本遗留的默认表: " + file.getName());
                 } else {
-                    plugin.getLogger().warning("无法删除旧版本遗留的默认表: " + file.getName());
+                    logger.warning("无法删除旧版本遗留的默认表: " + file.getName());
                 }
             } catch (Throwable exception) {
-                plugin.getLogger().warning("删除旧默认表失败: " + file.getName() + " - " + exception.getMessage());
+                logger.warning("删除旧默认表失败: " + file.getName() + " - " + exception.getMessage());
             }
         }
     }
@@ -358,7 +390,7 @@ public class LootManager {
             return true;
         } catch (Throwable exception) {
             tables.remove(safe.toLowerCase(Locale.ROOT));
-            plugin.getLogger().warning("复制战利品表失败: " + sourceName + " -> " + targetName
+            logger.warning("复制战利品表失败: " + sourceName + " -> " + targetName
                     + " - " + exception.getMessage());
             return false;
         }
@@ -421,7 +453,7 @@ public class LootManager {
             } else if (fileMoved) {
                 rollbackRenameFile(newFile, oldFile);
             }
-            plugin.getLogger().warning("重命名战利品表失败: " + oldName + " -> " + newName
+            logger.warning("重命名战利品表失败: " + oldName + " -> " + newName
                     + " - " + exception.getMessage());
             return false;
         }
@@ -446,7 +478,7 @@ public class LootManager {
                 Files.move(newFile.toPath(), oldFile.toPath());
             }
         } catch (Throwable rollbackFailed) {
-            plugin.getLogger().warning("重命名回滚文件失败: " + newFile.getName() + " -> "
+            logger.warning("重命名回滚文件失败: " + newFile.getName() + " -> "
                     + oldFile.getName() + " - " + rollbackFailed.getMessage());
         }
     }
@@ -459,7 +491,7 @@ public class LootManager {
                 if (save(table)) {
                     changed++;
                 } else {
-                    plugin.getLogger().warning("子奖池引用改名后保存失败: " + table.getName()
+                    logger.warning("子奖池引用改名后保存失败: " + table.getName()
                             + "，重启后该表可能仍引用旧表名");
                 }
             }
@@ -476,7 +508,7 @@ public class LootManager {
         File file = fileOf(table.getName());
         if (file.exists() && !file.delete()) {
             // 删除失败时保留内存表，避免界面显示已删除但重启后又出现。
-            plugin.getLogger().warning("无法删除文件：" + file.getAbsolutePath());
+            logger.warning("无法删除文件：" + file.getAbsolutePath());
             return false;
         }
         String deletedName = table.getName();
@@ -485,7 +517,7 @@ public class LootManager {
         for (LootTable other : new ArrayList<LootTable>(tables.values())) {
             if (other.removeCollection(deletedName)) {
                 if (!save(other)) {
-                    plugin.getLogger().warning("删除表后清理子奖池引用失败: " + other.getName()
+                    logger.warning("删除表后清理子奖池引用失败: " + other.getName()
                             + "，重启后可能重新出现旧引用");
                 }
             }
@@ -528,13 +560,13 @@ public class LootManager {
             return false;
         }
         if (!expectedName.equals(expected.getName())) {
-            plugin.getLogger().warning("拒绝保存已改名的战利品表原文: " + expectedName
+            logger.warning("拒绝保存已改名的战利品表原文: " + expectedName
                     + " -> " + expected.getName());
             return false;
         }
         String key = expected.getName().toLowerCase(Locale.ROOT);
         if (tables.get(key) != expected) {
-            plugin.getLogger().warning("拒绝保存已失效的战利品表原文: " + expected.getName());
+            logger.warning("拒绝保存已失效的战利品表原文: " + expected.getName());
             return false;
         }
         try {
@@ -542,7 +574,7 @@ public class LootManager {
             revision.incrementAndGet();
             return true;
         } catch (Throwable exception) {
-            plugin.getLogger().warning("保存战利品表原文失败: " + expected.getName()
+            logger.warning("保存战利品表原文失败: " + expected.getName()
                     + " - " + exception.getMessage());
             return false;
         }
@@ -557,13 +589,13 @@ public class LootManager {
         if (tables.get(key) != table) {
             // 编辑器打开期间 /xrs reload 或网页保存会替换表对象；
             // 旧对象继续写盘会把刚加载的新配置覆盖掉。
-            plugin.getLogger().warning("拒绝保存已失效的战利品表对象: " + table.getName());
+            logger.warning("拒绝保存已失效的战利品表对象: " + table.getName());
             return false;
         }
         File file = fileOf(table.getName());
         try {
             if (!folder.exists() && !folder.mkdirs()) {
-                plugin.getLogger().warning("无法创建 loot 目录");
+                logger.warning("无法创建 loot 目录");
                 return false;
             }
             // LootTable.save -> FileUtil.saveYaml 已经是“同目录临时文件 + 原子替换”，
@@ -572,7 +604,7 @@ public class LootManager {
             revision.incrementAndGet();
             return true;
         } catch (Throwable exception) {
-            plugin.getLogger().warning("保存战利品表失败: " + table.getName() + " - " + exception.getMessage());
+            logger.warning("保存战利品表失败: " + table.getName() + " - " + exception.getMessage());
             return false;
         }
     }

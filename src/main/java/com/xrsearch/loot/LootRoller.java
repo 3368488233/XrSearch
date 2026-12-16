@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.Map;
+import java.util.Random;
 
 /**
  * 战利品抽取引擎。
@@ -43,17 +44,21 @@ public final class LootRoller {
      * @param manager 战利品表管理器，用于解析子奖池
      */
     public RollResult roll(LootTable table, Player player, LootManager manager) {
-        return roll(table, player, manager, 0, new int[]{MAX_ROLL_STEPS});
+        return roll(table, player, manager, ThreadLocalRandom.current());
     }
 
-    private RollResult roll(LootTable table, Player player, LootManager manager, int depth, int[] budget) {
+    /** 测试专用：固定随机种子验证概率分布；线上入口仍使用 ThreadLocalRandom。 */
+    RollResult roll(LootTable table, Player player, LootManager manager, Random random) {
+        return roll(table, player, manager, 0, new int[]{MAX_ROLL_STEPS}, random);
+    }
+
+    private RollResult roll(LootTable table, Player player, LootManager manager, int depth, int[] budget, Random random) {
         RollResult result = new RollResult();
         if (table == null || !table.isEnabled() || depth > 5 || budget[0] <= 0) {
             return result;
         }
 
-        int count = Math.min(RollResult.MAX_ITEMS, randomInt(table.getMinRolls(), table.getMaxRolls()));
-        ThreadLocalRandom random = ThreadLocalRandom.current();
+        int count = Math.min(RollResult.MAX_ITEMS, randomInt(table.getMinRolls(), table.getMaxRolls(), random));
         for (int i = 0; i < count; i++) {
             // 递归子奖池共享同一份预算：无论配置多少层嵌套，单次抽取最多执行 2000 步。
             if (budget[0]-- <= 0 || result.itemCount() >= RollResult.MAX_ITEMS) {
@@ -74,7 +79,7 @@ public final class LootRoller {
                 // 子奖池也必须重新校验自己的权限/条件：否则把 VIP 表挂到普通表下，
                 // 普通玩家就能绕过顶层检查拿到受限内容。
                 if (collection != null && collection.isEnabled() && collection.isAvailableTo(player)) {
-                    result.merge(roll(collection, player, manager, depth + 1, budget));
+                    result.merge(roll(collection, player, manager, depth + 1, budget, random));
                     continue;
                 }
             }
@@ -84,7 +89,7 @@ public final class LootRoller {
             }
             // 只构建还能放下的物品，避免 64 个不可堆叠物品白白克隆、加 Lore 后被丢弃。
             int room = RollResult.MAX_ITEMS - result.itemCount();
-            for (ItemStack built : buildItems(entry, player, table, room)) {
+            for (ItemStack built : buildItems(entry, player, table, room, random)) {
                 result.addItem(built, entry.resolveRarity(built));
             }
             if (entry.getMoney() > 0) {
@@ -125,7 +130,8 @@ public final class LootRoller {
         return pickEntry(table, player, ThreadLocalRandom.current());
     }
 
-    private LootEntry pickEntry(LootTable table, Player player, ThreadLocalRandom random) {
+    /** 测试专用：使用指定随机源按权重抽样。 */
+    LootEntry pickEntry(LootTable table, Player player, Random random) {
         if (table == null) {
             return null;
         }
@@ -165,14 +171,14 @@ public final class LootRoller {
      * 数量超过堆叠上限时会自动拆成多份。
      */
     public List<ItemStack> buildItems(LootEntry entry, Player player, LootTable table) {
-        return buildItems(entry, player, table, RollResult.MAX_ITEMS);
+        return buildItems(entry, player, table, RollResult.MAX_ITEMS, ThreadLocalRandom.current());
     }
 
     /**
      * 根据一条战利品生成实际物品，最多生成 limit 件。
      * 数量超过堆叠上限时会自动拆成多份。
      */
-    private List<ItemStack> buildItems(LootEntry entry, Player player, LootTable table, int limit) {
+    private List<ItemStack> buildItems(LootEntry entry, Player player, LootTable table, int limit, Random random) {
         List<ItemStack> result = new ArrayList<ItemStack>();
         if (entry == null || limit <= 0) {
             return result;
@@ -191,7 +197,7 @@ public final class LootRoller {
         if (base == null) {
             return result;
         }
-        int amount = randomInt(entry.getMinAmount(), entry.getMaxAmount());
+        int amount = randomInt(entry.getMinAmount(), entry.getMaxAmount(), random);
         int maxStack = 64;
         try {
             // CE 自定义物品可能有自己的堆叠上限，优先使用 ItemStack 的值；
@@ -399,10 +405,10 @@ public final class LootRoller {
     }
 
     /** 闭区间随机整数 */
-    private int randomInt(int min, int max) {
+    private int randomInt(int min, int max, Random random) {
         if (max <= min) {
             return min;
         }
-        return min + ThreadLocalRandom.current().nextInt(max - min + 1);
+        return min + random.nextInt(max - min + 1);
     }
 }

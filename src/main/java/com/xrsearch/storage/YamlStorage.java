@@ -7,6 +7,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.util.logging.Logger;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -29,7 +30,8 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class YamlStorage implements Storage {
 
-    private final JavaPlugin plugin;
+    private final File dataFolder;
+    private final Logger logger;
     private final Map<UUID, Map<String, Long>> data = new ConcurrentHashMap<UUID, Map<String, Long>>();
     /** 只保护“取分组/建分组”这一小段；锁专用对象，不去锁并发容器本身。 */
     private final Object groupLock = new Object();
@@ -50,12 +52,18 @@ public final class YamlStorage implements Storage {
     private final Object fileWriteLock = new Object();
 
     public YamlStorage(JavaPlugin plugin) {
-        this.plugin = plugin;
+        this(plugin.getDataFolder(), plugin.getLogger());
+    }
+
+    /** 测试/内嵌构造：只依赖数据目录与日志，不依赖运行中的 JavaPlugin。 */
+    YamlStorage(File dataFolder, Logger logger) {
+        this.dataFolder = dataFolder;
+        this.logger = logger;
     }
 
     @Override
     public void init() {
-        file = new File(plugin.getDataFolder(), "data.yml");
+        file = new File(dataFolder, "data.yml");
         closed = false;
         loadFailed = false;
         if (!file.exists()) {
@@ -72,17 +80,17 @@ public final class YamlStorage implements Storage {
             // 说明是运行中文件被截断，仍按失败关闭并保留旧数据。
             if (file.length() == 0L && !hasRecords(data)) {
                 loadFailed = false;
-                plugin.getLogger().info("data.yml 为空，按全新空冷却库处理。");
+                logger.info("data.yml 为空，按全新空冷却库处理。");
                 return;
             }
             // 非空文件但没有 players 节点：宁可保留旧数据，也不能因格式损坏清空冷却。
             // 对内存里也没有记录的未知键按存储错误失败关闭，避免损坏文件被当成“全服无冷却”。
             loadFailed = true;
             if (hasRecords(data)) {
-                plugin.getLogger().warning("data.yml 缺少 players 节点或格式错误，保留当前内存冷却数据，未知冷却按失败关闭。");
+                logger.warning("data.yml 缺少 players 节点或格式错误，保留当前内存冷却数据，未知冷却按失败关闭。");
             } else {
                 data.clear();
-                plugin.getLogger().warning("data.yml 格式错误，未知冷却按失败关闭；请恢复备份或删除该文件后重启。");
+                logger.warning("data.yml 格式错误，未知冷却按失败关闭；请恢复备份或删除该文件后重启。");
             }
             return;
         }
@@ -107,7 +115,7 @@ public final class YamlStorage implements Storage {
             // 必须保留旧数据并失败关闭，不能让一次损坏把全服冷却清空。
             if (hasRecords(data)) {
                 loadFailed = true;
-                plugin.getLogger().warning("data.yml 的 players 节点为空，保留当前内存冷却数据，未知冷却按失败关闭。");
+                logger.warning("data.yml 的 players 节点为空，保留当前内存冷却数据，未知冷却按失败关闭。");
                 return;
             }
             loadFailed = false;
@@ -116,12 +124,12 @@ public final class YamlStorage implements Storage {
         }
         if (!players.getKeys(false).isEmpty() && parsed.isEmpty()) {
             loadFailed = true;
-            plugin.getLogger().warning("data.yml 的玩家记录全部无法解析，保留当前内存冷却数据，未知冷却按失败关闭。");
+            logger.warning("data.yml 的玩家记录全部无法解析，保留当前内存冷却数据，未知冷却按失败关闭。");
             return;
         }
         if (incomplete) {
             loadFailed = true;
-            plugin.getLogger().warning("data.yml 含损坏的玩家记录，已忽略损坏项；未知冷却按失败关闭。");
+            logger.warning("data.yml 含损坏的玩家记录，已忽略损坏项；未知冷却按失败关闭。");
         }
         data.clear();
         data.putAll(parsed);
@@ -411,7 +419,7 @@ public final class YamlStorage implements Storage {
                 }
                 needAnotherWrite = dirty;
             } catch (Throwable exception) {
-                plugin.getLogger().warning("保存 data.yml 失败: " + exception.getMessage());
+                logger.warning("保存 data.yml 失败: " + exception.getMessage());
                 dirty = true;
                 failed = true;
             }

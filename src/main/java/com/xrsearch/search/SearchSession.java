@@ -367,73 +367,15 @@ public class SearchSession {
         if (count <= 0) {
             return;
         }
-        // 直接在原始数组上抽格、排序，避免每次开箱创建 ArrayList<Integer>
-        // 和大量 Integer 装箱；45 格虽小，但开箱是玩家高频操作。
-        if ("SEQUENTIAL".equalsIgnoreCase(settings.slotPlacement)) {
-            for (int i = 0; i < count; i++) {
-                lootSlots[i] = slotForIndex(i);
-            }
-        } else {
-            for (int i = 0; i < lootSlotCount; i++) {
-                lootSlots[i] = i;
-            }
-            // current() 本身很轻，但一次开箱最多要抽 45 次；只取一次线程局部引用，
-            // 避免在循环里反复走 ThreadLocal 查找。
-            java.util.concurrent.ThreadLocalRandom random =
-                    java.util.concurrent.ThreadLocalRandom.current();
-            for (int i = 0; i < count; i++) {
-                int swap = i + random.nextInt(lootSlotCount - i);
-                int value = lootSlots[i];
-                lootSlots[i] = lootSlots[swap];
-                lootSlots[swap] = value;
-            }
-        }
-        if ("RANDOM".equalsIgnoreCase(settings.revealOrder)) {
-            // 只打乱前 count 个已抽中的格位，Fisher-Yates 不需要额外集合。
-            java.util.concurrent.ThreadLocalRandom random =
-                    java.util.concurrent.ThreadLocalRandom.current();
-            for (int i = count - 1; i > 0; i--) {
-                int swap = random.nextInt(i + 1);
-                int value = lootSlots[i];
-                lootSlots[i] = lootSlots[swap];
-                lootSlots[swap] = value;
-            }
-        } else if ("TOP_TO_BOTTOM".equalsIgnoreCase(settings.revealOrder)) {
-            // 最多 45 个，插入排序的常数和缓存局部性都优于装箱排序。
-            for (int i = 1; i < count; i++) {
-                int value = lootSlots[i];
-                int rank = revealRank(value);
-                int j = i - 1;
-                while (j >= 0 && revealRank(lootSlots[j]) > rank) {
-                    lootSlots[j + 1] = lootSlots[j];
-                    j--;
-                }
-                lootSlots[j + 1] = value;
-            }
-        } else {
-            Arrays.sort(lootSlots, 0, count);
-        }
+        // 摆放与揭示顺序交给纯 Java 的 SessionLayout：方便固定种子单测，也避免
+        // SearchSession 继续膨胀。ThreadLocalRandom 是 Random 子类，随机流语义不变。
+        SessionLayout.arrange(lootSlotCount, count, slotRows,
+                settings.slotPlacement, settings.revealOrder, lootSlots,
+                java.util.concurrent.ThreadLocalRandom.current());
         lootSlotCountUsed = count;
         for (int i = 0; i < count; i++) {
             lootSlotFlags[lootSlots[i]] = true;
         }
-    }
-
-    /** 逐列揭示时的格位序号：0,9,18,...,1,10,19,... */
-    private int revealRank(int slot) {
-        return (slot % 9) * slotRows + (slot / 9);
-    }
-
-    /**
-     * 顺序摆放时的第 index 个战利品格位。
-     * TOP_TO_BOTTOM 是“逐列”：0,9,18,27,36,1,10...；其它值按行优先。
-     */
-    private int slotForIndex(int index) {
-        if ("TOP_TO_BOTTOM".equalsIgnoreCase(settings.revealOrder)) {
-            // 逐列：0,9,18,1,10,19...；先算余数再乘列宽，括号写清楚避免读错优先级。
-            return ((index % slotRows) * 9) + (index / slotRows);
-        }
-        return index;
     }
 
     /**
@@ -523,13 +465,8 @@ public class SearchSession {
     private int currentItemProgressPercent() {
         // 调用方 refreshSlotProgress() 已经先判断 slotProgressEnabled；
         // 这里不再重复读字段，保持热路径只做一次开关判断。
-        if (totalItems <= 0 || revealed >= totalItems
-                || revealDelayCount == 0 || currentItemDurationMillis <= 0L) {
-            return 0;
-        }
-        long elapsedInItem = Math.max(0L, elapsedMillis - currentItemStartMillis);
-        long percent = elapsedInItem * 100L / currentItemDurationMillis;
-        return (int) Math.max(1L, Math.min(99L, percent));
+        return SessionProgress.currentItemProgressPercent(totalItems, revealed, revealDelayCount,
+                currentItemDurationMillis, elapsedMillis, currentItemStartMillis);
     }
 
     /**
@@ -537,17 +474,8 @@ public class SearchSession {
      * 未完成时最高显示 99%；完成由 finishSearch() 的 closeDisplaySafely(true) 刷到 100%。
      */
     private int overallProgressPercent() {
-        if (totalItems <= 0) {
-            return 100;
-        }
-        if (totalDurationMillis <= 0L) {
-            return (int) Math.min(100L, Math.max(0L, (long) revealed * 100L / totalItems));
-        }
-        // 纯整数运算：耗时与总时长的比值最大只有几十万倍，乘 100 不会溢出 long；
-        // 省掉每 4 tick 一次的双精度除法、类型转换和 Math.min(double)。
-        long percent = elapsedMillis * 100L / totalDurationMillis;
-        long capped = revealed >= totalItems ? 100L : 99L;
-        return (int) Math.max(0L, Math.min(capped, percent));
+        return SessionProgress.overallProgressPercent(totalItems, revealed,
+                totalDurationMillis, elapsedMillis);
     }
 
     /**
@@ -625,15 +553,8 @@ public class SearchSession {
      * duration 由配置限制在 24 小时内，乘 100 不会溢出 long。
      */
     private void armNextSlotProgress(int percent) {
-        if (percent <= 0 || percent >= 99 || currentItemDurationMillis <= 0L) {
-            nextSlotProgressAtMillis = Long.MAX_VALUE;
-            return;
-        }
-        long nextPercent = percent + 1L;
-        long offset = (nextPercent * currentItemDurationMillis + 99L) / 100L;
-        long target = currentItemStartMillis + offset;
-        // 极端时钟/配置异常时宁可下一 tick 重新计算，也不要永久跳过刷新。
-        nextSlotProgressAtMillis = target > currentItemStartMillis ? target : 0L;
+        nextSlotProgressAtMillis = SessionProgress.nextSlotProgressAt(
+                percent, currentItemStartMillis, currentItemDurationMillis);
     }
 
     // ============================================================

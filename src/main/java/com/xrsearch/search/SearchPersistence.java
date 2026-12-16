@@ -1,6 +1,5 @@
 package com.xrsearch.search;
 
-import com.xrsearch.XrSearch;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.util.FileUtil;
 import org.bukkit.configuration.ConfigurationSection;
@@ -15,6 +14,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Logger;
 
 /**
  * points.yml 持久化。
@@ -27,7 +27,7 @@ final class SearchPersistence {
 
     private static final int MAX_VIRTUAL_TABLES = 20000;
 
-    private final XrSearch plugin;
+    private final Logger logger;
     private final File file;
     private final PointRepository points;
     private final FallbackCooldownStore fallback;
@@ -42,8 +42,8 @@ final class SearchPersistence {
     /** 已交给异步线程、但尚未写完的快照数；重载前必须等它们落盘或同步重写。 */
     private final AtomicInteger pendingWrites = new AtomicInteger();
 
-    SearchPersistence(XrSearch plugin, File file, PointRepository points, FallbackCooldownStore fallback) {
-        this.plugin = plugin;
+    SearchPersistence(Logger logger, File file, PointRepository points, FallbackCooldownStore fallback) {
+        this.logger = logger;
         this.file = file;
         this.points = points;
         this.fallback = fallback;
@@ -78,29 +78,29 @@ final class SearchPersistence {
         Map<String, String> parsedVirtual = new LinkedHashMap<String, String>();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
         if (file.length() == 0L) {
-            plugin.getLogger().warning("points.yml 为空文件，保留当前内存点位。");
+            logger.warning("points.yml 为空文件，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
         if (file.length() > 0L && configuration.getKeys(false).isEmpty()) {
-            plugin.getLogger().warning("points.yml 为空或格式错误，保留当前内存点位。");
+            logger.warning("points.yml 为空或格式错误，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
         if (configuration.contains("points") && !configuration.isList("points")) {
-            plugin.getLogger().warning("points.yml 的 points 节点不是列表，保留当前内存点位。");
+            logger.warning("points.yml 的 points 节点不是列表，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
         if (file.length() > 0L && !configuration.contains("points")) {
-            plugin.getLogger().warning("points.yml 缺少 points 节点，保留当前内存点位。");
+            logger.warning("points.yml 缺少 points 节点，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
         // 只取一次列表再自行筛选 Map，避免 getMapList + getList 对 10000 个点位做两遍解析。
         List<?> rawList = configuration.getList("points");
         if (rawList == null) {
-            plugin.getLogger().warning("points.yml 的 points 节点无法解析，保留当前内存点位。");
+            logger.warning("points.yml 的 points 节点无法解析，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
@@ -111,7 +111,7 @@ final class SearchPersistence {
             }
         }
         if (!rawList.isEmpty() && list.isEmpty()) {
-            plugin.getLogger().warning("points.yml 的 points 元素不是键值对，保留当前内存点位。");
+            logger.warning("points.yml 的 points 元素不是键值对，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
@@ -151,17 +151,17 @@ final class SearchPersistence {
                 }
                 parsedPoints.put(point.key(), point);
             } catch (Throwable exception) {
-                plugin.getLogger().warning("读取搜刮点失败: " + exception.getMessage());
+                logger.warning("读取搜刮点失败: " + exception.getMessage());
             }
         }
         if (!list.isEmpty() && parsedPoints.isEmpty()) {
-            plugin.getLogger().warning("points.yml 中的点位全部无法解析，保留当前内存点位。");
+            logger.warning("points.yml 中的点位全部无法解析，保留当前内存点位。");
             restoreDirtyAfterInvalidLoad(dirtyBefore);
             return;
         }
         ConfigurationSection virtualSection = configuration.getConfigurationSection("virtual-tables");
         if (configuration.contains("virtual-tables") && virtualSection == null) {
-            plugin.getLogger().warning("points.yml 的 virtual-tables 不是配置节，保留旧虚拟点映射。");
+            logger.warning("points.yml 的 virtual-tables 不是配置节，保留旧虚拟点映射。");
             parsedVirtual.putAll(points.virtualSnapshot());
         } else if (virtualSection == null) {
             parsedVirtual.putAll(points.virtualSnapshot());
@@ -176,7 +176,7 @@ final class SearchPersistence {
         fallback.retainOnly(parsedPoints.keySet(), parsedVirtual.keySet());
         virtualLimitWarned = false;
         fallback.resetLimitWarning();
-        plugin.getLogger().info("已加载 " + points.size() + " 个搜刮点。");
+        logger.info("已加载 " + points.size() + " 个搜刮点。");
     }
 
     private void restoreDirtyAfterInvalidLoad(boolean dirtyBefore) {
@@ -217,7 +217,7 @@ final class SearchPersistence {
                     target.put(fullKey, canonical);
                 } else if (!virtualLimitWarned) {
                     virtualLimitWarned = true;
-                    plugin.getLogger().warning("虚拟点映射超过 " + MAX_VIRTUAL_TABLES
+                    logger.warning("虚拟点映射超过 " + MAX_VIRTUAL_TABLES
                             + " 条，后续新 CE/IA 方块将不再写入 points.yml（冷却仍生效）。");
                 }
             }
@@ -402,7 +402,7 @@ final class SearchPersistence {
             } catch (Throwable exception) {
                 saveDirty = true;
                 failed = true;
-                plugin.getLogger().warning("保存 points.yml 失败: " + exception.getMessage());
+                logger.warning("保存 points.yml 失败: " + exception.getMessage());
             }
         }
         if (failed) {

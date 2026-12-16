@@ -104,7 +104,7 @@ public class SearchManager {
         this.storage = storage;
         this.settings = plugin.getSettings();
         this.file = new File(plugin.getDataFolder(), "points.yml");
-        this.persistence = new SearchPersistence(plugin, file, points, fallback);
+        this.persistence = new SearchPersistence(plugin.getLogger(), file, points, fallback);
     }
 
     /** /xrs reload 切换到新的配置快照；旧会话仍持有它们自己的 Settings */

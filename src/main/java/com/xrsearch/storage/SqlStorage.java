@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
 
 /**
  * SQL 存储（H2 / MySQL / MariaDB 共用一套实现）。
@@ -42,9 +43,19 @@ public final class SqlStorage implements Storage {
     }
 
     private final JavaPlugin plugin;
-    private final SettingsSnapshot settings;
+    private final File dataFolder;
+    private final Logger logger;
     private final Dialect dialect;
     private final String table;
+    private final String h2File;
+    private final String mysqlHost;
+    private final int mysqlPort;
+    private final String mysqlDatabase;
+    private final String mysqlUsername;
+    private final String mysqlPassword;
+    private final boolean mysqlSsl;
+    /** 测试专用连接地址；非空时跳过内嵌驱动隔离加载，走测试类路径的 JDBC 驱动。 */
+    private final String overrideUrl;
     private String url;
     private String username;
     private String password;
@@ -64,18 +75,51 @@ public final class SqlStorage implements Storage {
     private Driver driver;
 
     public SqlStorage(JavaPlugin plugin, SettingsSnapshot settings, String type) {
+        this(plugin, plugin.getDataFolder(), plugin.getLogger(), type,
+                settings.mysqlPrefix, settings.mysqlPoolSize, settings.h2File,
+                settings.mysqlHost, settings.mysqlPort, settings.mysqlDatabase,
+                settings.mysqlUsername, settings.mysqlPassword, settings.mysqlSsl,
+                null, null, null);
+    }
+
+    /** 测试用：直接连接指定 JDBC URL（例如 H2 内存库），驱动来自测试类路径。 */
+    static SqlStorage forTesting(Logger logger, File dataFolder, String url,
+                                 String user, String password, String prefix, int poolSize) {
+        return new SqlStorage(null, dataFolder, logger, "H2", prefix, poolSize, null,
+                null, 0, null, user, password, false, url, user, password);
+    }
+
+    private SqlStorage(JavaPlugin plugin, File dataFolder, Logger logger, String type,
+                       String prefixRaw, int configuredPoolSize, String h2File,
+                       String mysqlHost, int mysqlPort, String mysqlDatabase,
+                       String mysqlUsername, String mysqlPassword, boolean mysqlSsl,
+                       String overrideUrl, String overrideUser, String overridePassword) {
         this.plugin = plugin;
-        this.settings = settings;
+        this.dataFolder = dataFolder;
+        this.logger = logger;
         this.dialect = "H2".equalsIgnoreCase(type) ? Dialect.H2 : Dialect.MYSQL;
-        String prefix = settings.mysqlPrefix == null ? "xrsearch_" : settings.mysqlPrefix.trim();
+        String prefix = prefixRaw == null ? "xrsearch_" : prefixRaw.trim();
         // 表名会直接拼进 DDL/DML，必须限制为安全标识符；配置写错时回退默认值。
         if (!prefix.matches("[A-Za-z_][A-Za-z0-9_]{0,31}")) {
-            plugin.getLogger().warning("mysql-prefix 不合法，已回退为 xrsearch_：" + settings.mysqlPrefix);
+            logger.warning("mysql-prefix 不合法，已回退为 xrsearch_：" + prefixRaw);
             prefix = "xrsearch_";
         }
         this.table = prefix + "loot";
-        this.poolSize = Math.min(16, Math.max(1, settings.mysqlPoolSize));
+        this.h2File = h2File;
+        this.mysqlHost = mysqlHost;
+        this.mysqlPort = mysqlPort;
+        this.mysqlDatabase = mysqlDatabase;
+        this.mysqlUsername = mysqlUsername;
+        this.mysqlPassword = mysqlPassword;
+        this.mysqlSsl = mysqlSsl;
+        this.overrideUrl = overrideUrl;
+        this.poolSize = Math.min(16, Math.max(1, configuredPoolSize));
         this.permits = new Semaphore(poolSize, true);
+        if (overrideUrl != null) {
+            this.url = overrideUrl;
+            this.username = overrideUser;
+            this.password = overridePassword;
+        }
     }
 
     public boolean isAvailable() {
@@ -92,11 +136,13 @@ public final class SqlStorage implements Storage {
         failureReason = null;
         boolean h2 = dialect == Dialect.H2;
         File databaseFile = null;
-        if (h2) {
-            databaseFile = resolveH2File(settings.h2File);
+        if (overrideUrl != null) {
+            // 测试入口已经设置了 url/username/password，不解析磁盘路径。
+        } else if (h2) {
+            databaseFile = resolveH2File(h2File);
             File parent = databaseFile.getParentFile();
             if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                plugin.getLogger().warning("无法创建 H2 数据目录：" + parent.getAbsolutePath());
+                logger.warning("无法创建 H2 数据目录：" + parent.getAbsolutePath());
             }
             // TRACE_LEVEL_FILE=0：H2 默认在异常时生成 xrsearch.trace.db，
             // 会一直留在插件目录里且不易察觉；sqlite/mv 文件已够用，异常本身仍会以
@@ -107,23 +153,24 @@ public final class SqlStorage implements Storage {
             username = "sa";
             password = "";
         } else {
-            url = "jdbc:mysql://" + settings.mysqlHost + ":" + settings.mysqlPort + "/" + settings.mysqlDatabase
-                    + "?useSSL=" + settings.mysqlSsl
+            url = "jdbc:mysql://" + mysqlHost + ":" + mysqlPort + "/" + mysqlDatabase
+                    + "?useSSL=" + mysqlSsl
                     + "&useUnicode=true&characterEncoding=utf8&autoReconnect=true&serverTimezone=Asia/Shanghai"
                     + "&allowPublicKeyRetrieval=true&connectTimeout=5000&socketTimeout=30000&tcpKeepAlive=true";
-            username = settings.mysqlUsername;
-            password = settings.mysqlPassword;
+            username = mysqlUsername;
+            password = mysqlPassword;
         }
 
         if (!loadDriver()) {
             if (failureReason == null) {
                 failureReason = "未找到 " + (h2 ? "H2" : "MySQL") + " 驱动";
             }
-            plugin.getLogger().warning(failureReason + "，将退回 YAML 存储。");
+            logger.warning(failureReason + "，将退回 YAML 存储。");
             return;
         }
 
-        boolean fresh = h2 && !new File(databaseFile.getAbsolutePath() + ".mv.db").exists()
+        boolean fresh = h2 && overrideUrl == null && databaseFile != null
+                && !new File(databaseFile.getAbsolutePath() + ".mv.db").exists()
                 && !new File(databaseFile.getAbsolutePath() + ".h2.db").exists();
 
         Connection connection = null;
@@ -132,17 +179,18 @@ public final class SqlStorage implements Storage {
             createTable(connection);
             available = true;
             if (h2) {
-                plugin.getLogger().info("H2 存储已就绪：" + databaseFile.getAbsolutePath() + ".mv.db");
+                logger.info("H2 存储已就绪：" + (databaseFile != null
+                        ? databaseFile.getAbsolutePath() + ".mv.db" : url));
             } else {
-                plugin.getLogger().info("MySQL 存储已连接：" + settings.mysqlHost + ":" + settings.mysqlPort
-                        + "/" + settings.mysqlDatabase);
+                logger.info("MySQL 存储已连接：" + mysqlHost + ":" + mysqlPort
+                        + "/" + mysqlDatabase);
             }
             if (fresh) {
-                migrateFromYaml(connection, new File(plugin.getDataFolder(), "data.yml"), false);
+                migrateFromYaml(connection, new File(dataFolder, "data.yml"), false);
             }
         } catch (Throwable exception) {
             failureReason = safeMessage(exception);
-            plugin.getLogger().warning((h2 ? "H2" : "MySQL") + " 初始化失败（" + failureReason
+            logger.warning((h2 ? "H2" : "MySQL") + " 初始化失败（" + failureReason
                     + "），将退回 YAML 存储。");
             available = false;
         } finally {
@@ -154,12 +202,22 @@ public final class SqlStorage implements Storage {
         String text = configured == null || configured.trim().isEmpty() ? "xrsearch" : configured.trim();
         File file = new File(text);
         if (!file.isAbsolute()) {
-            file = new File(plugin.getDataFolder(), text);
+            file = new File(dataFolder, text);
         }
         return file;
     }
 
     private boolean loadDriver() {
+        if (overrideUrl != null) {
+            // 测试环境：驱动由 Maven test 作用域提供并已注册到 DriverManager。
+            try {
+                driver = java.sql.DriverManager.getDriver(overrideUrl);
+                return driver != null;
+            } catch (Throwable failure) {
+                failureReason = "测试 JDBC 驱动不可用：" + safeMessage(failure);
+                return false;
+            }
+        }
         String resource;
         String fileName;
         String className;
@@ -176,12 +234,12 @@ public final class SqlStorage implements Storage {
         try {
             driver = candidate.load();
             driverLoader = candidate;
-            plugin.getLogger().info("已加载隔离 JDBC 驱动：" + className + "（" + fileName + "）");
+            logger.info("已加载隔离 JDBC 驱动：" + className + "（" + fileName + "）");
             return true;
         } catch (Throwable failure) {
             candidate.close();
             failureReason = "驱动加载失败：" + safeMessage(failure);
-            plugin.getLogger().warning("加载 " + (dialect == Dialect.H2 ? "H2" : "MySQL")
+            logger.warning("加载 " + (dialect == Dialect.H2 ? "H2" : "MySQL")
                     + " 驱动失败：" + safeMessage(failure));
             return false;
         }
@@ -204,7 +262,7 @@ public final class SqlStorage implements Storage {
                     // MySQL 重复索引常见 SQLState 42S21/42000；其它错误必须可追踪。
                     String state = indexFailure.getSQLState();
                     if (!"42S21".equals(state) && !"42000".equals(state)) {
-                        plugin.getLogger().warning("创建冷却表索引失败（不影响读写）: "
+                        logger.warning("创建冷却表索引失败（不影响读写）: "
                                 + safeMessage(indexFailure));
                     }
                 }
@@ -283,7 +341,7 @@ public final class SqlStorage implements Storage {
                 }
             }
             statement.executeBatch();
-            plugin.getLogger().info("已从 data.yml " + (merge ? "合并" : "迁移") + " " + count + " 条冷却记录到 "
+            logger.info("已从 data.yml " + (merge ? "合并" : "迁移") + " " + count + " 条冷却记录到 "
                     + (dialect == Dialect.H2 ? "H2" : "MySQL") + "。");
             return count;
         } finally {
@@ -698,7 +756,7 @@ public final class SqlStorage implements Storage {
             return;
         }
         lastStorageWarningAt = now;
-        plugin.getLogger().warning(action + ": " + exception.getMessage());
+        logger.warning(action + ": " + exception.getMessage());
     }
 
     /** 查询失败后连接可能已半损坏，绝不能放回池里污染下一次请求。 */
@@ -756,7 +814,7 @@ public final class SqlStorage implements Storage {
                 statement.execute("SHUTDOWN");
             }
         } catch (Throwable failure) {
-            plugin.getLogger().warning("关闭 H2 数据库失败（文件锁可能保留到进程退出）: "
+            logger.warning("关闭 H2 数据库失败（文件锁可能保留到进程退出）: "
                     + safeMessage(failure));
         } finally {
             closeQuietly(statement);
