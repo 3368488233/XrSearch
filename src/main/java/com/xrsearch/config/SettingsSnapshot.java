@@ -76,6 +76,7 @@ public final class SettingsSnapshot {
     public final String mysqlPassword;
     public final String mysqlPrefix;
     public final boolean mysqlSsl;
+    public final String mysqlServerTimezone;
     public final int mysqlPoolSize;
 
     public final boolean economyEnabled;
@@ -154,6 +155,8 @@ public final class SettingsSnapshot {
         this.mysqlPassword = source.mysqlPassword;
         this.mysqlPrefix = source.mysqlPrefix;
         this.mysqlSsl = source.mysqlSsl;
+        this.mysqlServerTimezone = source.mysqlServerTimezone == null || source.mysqlServerTimezone.trim().isEmpty()
+                ? "Asia/Shanghai" : source.mysqlServerTimezone;
         this.mysqlPoolSize = source.mysqlPoolSize;
 
         this.economyEnabled = source.economyEnabled;

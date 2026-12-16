@@ -27,6 +27,9 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import com.xrsearch.gui.EditorGUI;
+import com.xrsearch.web.WebEditorServer;
+import com.xrsearch.hook.CraftEngineHook;
 
 /**
  * 主命令处理器。
@@ -181,7 +184,7 @@ class TableCommandModule extends CommandModuleSupport {
         runOnPlayerThread(editorPlayer, new Runnable() {
             @Override
             public void run() {
-                com.xrsearch.gui.EditorGUI.openMain(editorPlayer, editorTable, 0);
+                EditorGUI.openMain(editorPlayer, editorTable, 0);
             }
         });
         return;
@@ -190,7 +193,7 @@ class TableCommandModule extends CommandModuleSupport {
 
     public void editor(CommandSender sender, String[] args, String sub) {
         Messages messages = plugin.getMessages();
-        com.xrsearch.web.WebEditorServer editor = plugin.getWebEditor();
+        WebEditorServer editor = plugin.getWebEditor();
         String url = editor == null ? null : editor.url();
         if (url == null) {
             messages.send(sender, "command.editor-disabled");
@@ -449,7 +452,7 @@ class TableCommandModule extends CommandModuleSupport {
                 return;
             }
             LootEntry entry = new LootEntry(hand.clone());
-            String ceItem = com.xrsearch.hook.CraftEngineHook.getCustomItemId(hand);
+            String ceItem = CraftEngineHook.getCustomItemId(hand);
             if (ceItem != null) {
                 // CE 自定义物品的完整数据在 NBT 里，配置只存 ID，重载后仍能正确还原
                 entry.setCraftEngineItem(ceItem);
@@ -475,7 +478,7 @@ class TableCommandModule extends CommandModuleSupport {
                 return;
             }
             String id = args[3].trim();
-            ItemStack preview = com.xrsearch.hook.CraftEngineHook.createItem(id, 1, player);
+            ItemStack preview = CraftEngineHook.createItem(id, 1, player);
             if (preview == null) {
                 messages.send(sender, "command.entry-invalid-item", "input", id);
                 return;

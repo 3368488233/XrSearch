@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 文件写入工具。
@@ -30,7 +31,7 @@ public final class FileUtil {
         }
         File temp = createTempFile(target, parent);
         try {
-            Files.write(temp.toPath(), text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Files.write(temp.toPath(), text.getBytes(StandardCharsets.UTF_8));
             move(temp, target);
         } finally {
             if (temp.exists() && !temp.delete()) {

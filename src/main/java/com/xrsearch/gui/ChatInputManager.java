@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import org.bukkit.plugin.EventExecutor;
 
 /**
  * 聊天输入管理器。
@@ -89,7 +90,7 @@ public class ChatInputManager implements Listener {
             final Object serializer = serializerClass.getMethod("plainText").invoke(null);
             final Method serialize = serializerClass.getMethod("serialize", componentClass);
             Bukkit.getPluginManager().registerEvent(eventClass.asSubclass(Event.class), new Listener() {
-            }, EventPriority.LOWEST, new org.bukkit.plugin.EventExecutor() {
+            }, EventPriority.LOWEST, new EventExecutor() {
                 @Override
                 public void execute(Listener listener, Event event) {
                     try {

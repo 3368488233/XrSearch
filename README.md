@@ -119,7 +119,7 @@ mvn clean package
 - `general`：调试开关、自动保存间隔
 - `search`：默认搜刮时长、品质倍率、权限加速、格子摆放/揭示顺序、占位物品、格内进度与四档底色、空手/潜行要求、移动/受伤取消、自动拾取、关闭处理、进度条样式、允许绑定的方块
 - `protection`：爆炸、活塞、漏斗、液体、火焰、方块放置保护开关
-- `storage`：存储类型（H2 / MySQL / YAML）、H2 文件路径、MySQL 地址/端口/库名/账号/密码/前缀/连接池大小/SSL
+- `storage`：存储类型（H2 / MySQL / YAML）、H2 文件路径、MySQL 地址/端口/库名/账号/密码/前缀/连接池大小/SSL/时区（`server-timezone`，默认 `Asia/Shanghai`）
 - `web-editor`：监听地址（默认 `127.0.0.1`）、端口（默认 `8765`）、访问 token、是否允许远程访问、对外展示地址
 - `messages.yml`：所有提示文本与占位符
 - `loot/*.yml`：战利品表；也可以全部通过命令与编辑器管理
@@ -130,6 +130,8 @@ mvn clean package
 - MySQL/MariaDB 适合群组服共享冷却
 - 数据库初始化失败时插件不会崩溃，会显式降级到 YAML 并在 `/xrs status` 与日志中给出原因
 - 数据库恢复后执行 `/xrs migrate` 可把 `data.yml` 合并回数据库
+- MySQL 连接取用前会校验有效性，失效后自动丢弃并重连，不再依赖已废弃的 `autoReconnect`
+- 关服等待落盘超过 5 秒时，未写完的点位会应急写入插件目录的 `points-recovery.yml`；下次启动会在日志提示，确认内容后手动替换或合并 `points.yml` 并执行 `/xrs reload`
 
 ## Web 编辑器安全须知
 

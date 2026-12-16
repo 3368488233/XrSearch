@@ -37,6 +37,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
+import com.xrsearch.api.event.XrSearchEvent;
+import com.xrsearch.util.Text;
+import com.xrsearch.api.event.XrLootEvent;
 
 /**
  * 搜刮点管理器。
@@ -269,8 +272,8 @@ public class SearchManager extends SearchManagerPointLayer {
             return false;
         }
         // 对外 API 事件：允许其它插件取消本次搜刮
-        com.xrsearch.api.event.XrSearchEvent searchEvent =
-                new com.xrsearch.api.event.XrSearchEvent(player, point, table);
+        XrSearchEvent searchEvent =
+                new XrSearchEvent(player, point, table);
         try {
             Bukkit.getPluginManager().callEvent(searchEvent);
         } catch (Throwable exception) {
@@ -316,7 +319,7 @@ public class SearchManager extends SearchManagerPointLayer {
             releasePointLock(point.key(), playerId);
             String path = table.isGlobal() ? "search.cooldown-global" : "search.cooldown";
             plugin.getMessages().send(player, path,
-                    "time", com.xrsearch.util.Text.formatTime(lockedCooldown));
+                    "time", Text.formatTime(lockedCooldown));
             Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
             return false;
         }
@@ -343,8 +346,8 @@ public class SearchManager extends SearchManagerPointLayer {
         }
 
         // 对外 API 事件：允许其它插件修改或取消战利品
-        com.xrsearch.api.event.XrLootEvent lootEvent =
-                new com.xrsearch.api.event.XrLootEvent(player, table, result);
+        XrLootEvent lootEvent =
+                new XrLootEvent(player, table, result);
         try {
             Bukkit.getPluginManager().callEvent(lootEvent);
         } catch (Throwable exception) {
@@ -666,4 +669,12 @@ public class SearchManager extends SearchManagerPointLayer {
                 ? failure.getClass().getSimpleName() : message;
     }
 
+
+    /**
+     * 关服等待异步写盘超时后，把待写点位数据同步导出到 points-recovery.yml，供下次启动恢复。
+     * 返回应急文件；失败返回 null。
+     */
+    public File dumpEmergencyPoints() {
+        return persistence.dumpEmergency();
+    }
 }

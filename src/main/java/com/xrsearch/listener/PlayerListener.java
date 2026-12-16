@@ -15,6 +15,11 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import com.xrsearch.hook.CraftEngineHook;
+import com.xrsearch.hook.ItemsAdderHook;
+import com.xrsearch.hook.WorldGuardHook;
+import org.bukkit.event.Event;
+import com.xrsearch.compat.Scheduler;
 
 /**
  * 玩家事件监听。
@@ -72,7 +77,7 @@ public class PlayerListener implements Listener {
         // CraftEngine 优先：CE 方块底层可能是原版蘑菇块/音符盒，
         // 避免被 ItemsAdder 的兼容判断误认成 IA 方块。
         if (point == null) {
-            String autoTable = com.xrsearch.hook.CraftEngineHook.tableFor(block);
+            String autoTable = CraftEngineHook.tableFor(block);
             if (autoTable != null && autoTableExists(autoTable)) {
                 point = SearchPoint.virtual("ce:" + block.getWorld().getName() + ":"
                                 + block.getX() + ":" + block.getY() + ":" + block.getZ(),
@@ -80,7 +85,7 @@ public class PlayerListener implements Listener {
             }
         }
         if (point == null) {
-            String autoTable = com.xrsearch.hook.ItemsAdderHook.tableFor(block);
+            String autoTable = ItemsAdderHook.tableFor(block);
             if (autoTable != null && autoTableExists(autoTable)) {
                 point = SearchPoint.virtual("ia:" + block.getWorld().getName() + ":"
                                 + block.getX() + ":" + block.getY() + ":" + block.getZ(),
@@ -90,18 +95,18 @@ public class PlayerListener implements Listener {
         if (point == null) {
             return;
         }
-        if (!com.xrsearch.hook.WorldGuardHook.canBuild(event.getPlayer(), block)) {
+        if (!WorldGuardHook.canBuild(event.getPlayer(), block)) {
             // 即使领地拒绝，也必须拦下原版开箱；否则玩家能绕过搜刮直接打开箱子。
             event.setCancelled(true);
-            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(Event.Result.DENY);
             plugin.getMessages().send(event.getPlayer(), "search.failed");
             return;
         }
         // 阻止原版箱子打开 / 方块放置
         event.setCancelled(true);
-        event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
-        event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+        event.setUseInteractedBlock(Event.Result.DENY);
+        event.setUseItemInHand(Event.Result.DENY);
 
         Player player = event.getPlayer();
         SearchSession existing = searchManager.getSession(player);
@@ -113,7 +118,7 @@ public class PlayerListener implements Listener {
         // 1.8 在事件处理过程中直接 openInventory 会被原版开箱逻辑覆盖
         final Player targetPlayer = player;
         final SearchPoint targetPoint = point;
-        com.xrsearch.compat.Scheduler.runFor(targetPlayer, new Runnable() {
+        Scheduler.runFor(targetPlayer, new Runnable() {
             @Override
             public void run() {
                 if (targetPlayer.isOnline()) {
@@ -148,8 +153,8 @@ public class PlayerListener implements Listener {
         if (settings.isAllowedBlock(block.getType())) {
             return true;
         }
-        return com.xrsearch.hook.CraftEngineHook.isCustomBlock(block)
-                || com.xrsearch.hook.ItemsAdderHook.isCustomBlock(block);
+        return CraftEngineHook.isCustomBlock(block)
+                || ItemsAdderHook.isCustomBlock(block);
     }
 
     /**

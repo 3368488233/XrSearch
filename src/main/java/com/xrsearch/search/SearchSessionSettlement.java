@@ -31,6 +31,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.xrsearch.hook.CraftEngineHook;
+import com.xrsearch.hook.ItemsAdderHook;
+import org.bukkit.inventory.InventoryHolder;
 
 /**
  * 一次搜刮会话。
@@ -403,13 +406,13 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             }
             Block virtualBlock = virtualLocation.getBlock();
             if (key.startsWith("ce:")) {
-                if (!com.xrsearch.hook.CraftEngineHook.removeCustomBlock(virtualBlock)
-                        && com.xrsearch.hook.CraftEngineHook.isCustomBlock(virtualBlock)) {
+                if (!CraftEngineHook.removeCustomBlock(virtualBlock)
+                        && CraftEngineHook.isCustomBlock(virtualBlock)) {
                     // 只有确认还是 CE 自定义方块时才兜底置空气，
                     // 防止玩家在搜刮期间把方块换成普通方块后被误删。
                     virtualBlock.setType(Material.AIR);
                 }
-            } else if (com.xrsearch.hook.ItemsAdderHook.isCustomBlock(virtualBlock)) {
+            } else if (ItemsAdderHook.isCustomBlock(virtualBlock)) {
                 // ItemsAdder 没有稳定的反射移除 API；确认仍是 IA 方块后再置空气
                 virtualBlock.setType(Material.AIR);
             }
@@ -425,7 +428,7 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 if (plugin.getSearchManager().getPoint(block) != point) {
                     return;
                 }
-                if (!com.xrsearch.hook.CraftEngineHook.removeCustomBlock(block)) {
+                if (!CraftEngineHook.removeCustomBlock(block)) {
                     block.setType(Material.AIR);
                 }
                 // 完成流程中本会话仍占着点位锁；普通 unlinkPoint 会拒绝“正在搜刮”，
@@ -555,7 +558,7 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             return false;
         }
         try {
-            org.bukkit.inventory.InventoryHolder topHolder =
+            InventoryHolder topHolder =
                     player.getOpenInventory().getTopInventory().getHolder();
             return topHolder instanceof SearchHolder
                     && ((SearchHolder) topHolder).getSession() == this;

@@ -3,6 +3,8 @@ package com.xrsearch.search;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 /**
  * 搜刮点。
@@ -43,7 +45,8 @@ public class SearchPoint {
         this.y = y;
         this.z = z;
         this.pointKey = keyOf(world, x, y, z);
-        setTable(table);
+        // 构造器直接初始化绑定，不调用可覆盖实例方法，避免 JDK 21 this-escape 警告。
+        this.binding = TableBinding.of(table);
     }
 
     /**
@@ -84,7 +87,7 @@ public class SearchPoint {
         }
         try {
             java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] hash = digest.digest(key.getBytes(StandardCharsets.UTF_8));
             StringBuilder suffix = new StringBuilder(16);
             for (int i = 0; i < 8; i++) {
                 suffix.append(String.format("%02x", hash[i] & 0xFF));
@@ -162,7 +165,8 @@ public class SearchPoint {
         return snapshot.names.isEmpty() ? snapshot.table : snapshot.names.get(0);
     }
 
-    public void setTable(String table) {
+    /** 运行期改绑；声明 final 防止子类覆盖在构造期间被提前调用。 */
+    public final void setTable(String table) {
         binding = TableBinding.of(table);
     }
 
@@ -241,7 +245,7 @@ public class SearchPoint {
             for (String part : table.split(",")) {
                 String name = part.trim();
                 if (name.isEmpty() || name.length() > 64
-                        || !seen.add(name.toLowerCase(java.util.Locale.ROOT))) {
+                        || !seen.add(name.toLowerCase(Locale.ROOT))) {
                     continue;
                 }
                 if (names.size() >= MAX_TABLES) {

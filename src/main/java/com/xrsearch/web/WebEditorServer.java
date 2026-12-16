@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.StringReader;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.Charset;
@@ -24,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Locale;
 
 /**
  * 内置网页编辑器。
@@ -49,6 +51,8 @@ public final class WebEditorServer {
     private volatile boolean generatedToken = false;
     /** token 留空时在本次进程内复用；/xrs reload 不应让已打开的网页立刻失效。 */
     private static volatile String sharedGeneratedToken;
+    /** token 校验失败限流与临时锁定，按客户端地址隔离。 */
+    private final TokenAuthThrottle authThrottle = new TokenAuthThrottle();
 
     public WebEditorServer(XrSearch plugin) {
         this.plugin = plugin;
@@ -177,16 +181,32 @@ public final class WebEditorServer {
         if (token == null || token.isEmpty()) {
             return true;
         }
-        String supplied = query(exchange, "token");
-        if (supplied == null) {
-            supplied = exchange.getRequestHeaders().getFirst("X-Token");
-        }
+        // 优先读 X-Token 头：URL query 会进入访问日志/浏览器历史/代理日志；query 仅保留兼容旧链接。
+        String supplied = suppliedToken(exchange.getRequestHeaders().getFirst("X-Token"),
+                query(exchange, "token"));
         if (supplied == null || supplied.length() > 256) {
             return false;
         }
         // 常量时间比较，避免通过响应时间逐字符猜测 token。
         return java.security.MessageDigest.isEqual(
                 token.getBytes(UTF8), supplied.getBytes(UTF8));
+    }
+
+    /** 纯函数：X-Token 头优先，缺失时才回退 URL query。 */
+    static String suppliedToken(String header, String queryToken) {
+        if (header != null && !header.trim().isEmpty()) {
+            return header.trim();
+        }
+        return queryToken;
+    }
+
+    private static String clientKey(HttpExchange exchange) {
+        try {
+            InetAddress address = exchange.getRemoteAddress().getAddress();
+            return address == null ? "unknown" : address.getHostAddress();
+        } catch (Throwable ignored) {
+            return "unknown";
+        }
     }
 
     /**
@@ -203,7 +223,7 @@ public final class WebEditorServer {
         if (host == null || host.trim().isEmpty()) {
             return false;
         }
-        String value = host.trim().toLowerCase(java.util.Locale.ROOT);
+        String value = host.trim().toLowerCase(Locale.ROOT);
         if (value.startsWith("[")) {
             int end = value.indexOf(']');
             value = end > 0 ? value.substring(0, end + 1) : value;
@@ -251,11 +271,23 @@ public final class WebEditorServer {
         @Override
         public void handle(HttpExchange exchange) {
             try {
+                String client = clientKey(exchange);
+                long now = System.currentTimeMillis();
+                long retryAfter = authThrottle.retryAfterMillis(client, now);
+                if (retryAfter > 0L) {
+                    long seconds = Math.max(1L, (retryAfter + 999L) / 1000L);
+                    exchange.getResponseHeaders().set("Retry-After", String.valueOf(seconds));
+                    send(exchange, 429, "text/plain; charset=UTF-8",
+                            "token 校验失败次数过多，请稍后再试");
+                    return;
+                }
                 if (!authorized(exchange)) {
+                    authThrottle.recordFailure(client, now);
                     send(exchange, 403, "text/plain; charset=UTF-8",
                             "需要 token。访问地址示例：/?token=你的token");
                     return;
                 }
+                authThrottle.recordSuccess(client);
                 // 防止 DNS Rebinding / 跨站表单：浏览器请求的 Host 与 Origin 必须和实际访问地址一致。
                 // 本机无 token 模式下只接受 loopback Host，避免恶意网页借浏览器改写本机战利品表。
                 if (!hostAllowed(exchange) || !originAllowed(exchange)) {

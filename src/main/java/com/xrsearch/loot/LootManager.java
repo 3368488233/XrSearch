@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.logging.Logger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.nio.file.Files;
 
 /**
  * 战利品表管理器。
@@ -45,8 +47,8 @@ public class LootManager {
      * 但读方（网页线程）不持锁，原子自增可以把“读-改-写”三步合成一步，
      * 以后即使新增了不加锁的写入路径也不会丢版本号。
      */
-    private final java.util.concurrent.atomic.AtomicLong revision =
-            new java.util.concurrent.atomic.AtomicLong(0L);
+    private final AtomicLong revision =
+            new AtomicLong(0L);
     /**
      * 旧默认表清理只需要在每个插件实例生命周期内做一次。
      * /xrs reload 和网页保存都会反复调用 loadAll；没有新文件被释放时重复扫描
@@ -202,7 +204,7 @@ public class LootManager {
         if (marker.isFile()) {
             try {
                 String installed = new String(
-                        java.nio.file.Files.readAllBytes(marker.toPath()),
+                        Files.readAllBytes(marker.toPath()),
                         StandardCharsets.UTF_8).trim();
                 if (current.equals(installed)) {
                     return;

@@ -27,6 +27,15 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import com.xrsearch.search.SearchPoint;
+import org.bukkit.block.Block;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.block.Action;
+import com.xrsearch.compat.Compat;
+import org.bukkit.block.BlockFace;
+import com.xrsearch.loot.LootGranter;
+import com.xrsearch.hook.ItemsAdderHook;
+import com.xrsearch.hook.CraftEngineHook;
 
 /**
  * 主命令处理器。
@@ -61,7 +70,7 @@ class PlayerCommandModule extends CommandModuleSupport {
             @Override
             public void run() {
                 // 调试点用一次性虚拟点：不写冷却、不删脚下的方块，也不会在没有 points.yml 记录时污染真实点位。
-                com.xrsearch.search.SearchPoint testPoint = com.xrsearch.search.SearchPoint.virtual(
+                SearchPoint testPoint = SearchPoint.virtual(
                         "debug:" + player.getUniqueId() + ":" + java.util.UUID.randomUUID(),
                         player.getLocation(), testTable.getName(), true);
                 plugin.getSearchManager().startSearch(player, testPoint, true);
@@ -86,9 +95,9 @@ class PlayerCommandModule extends CommandModuleSupport {
                 if (!player.isOnline()) {
                     return;
                 }
-                com.xrsearch.search.SearchPoint nearest = null;
+                SearchPoint nearest = null;
                 double best = Double.MAX_VALUE;
-                for (com.xrsearch.search.SearchPoint point : plugin.getSearchManager().getPoints()) {
+                for (SearchPoint point : plugin.getSearchManager().getPoints()) {
                     org.bukkit.Location location = point.toLocation();
                     if (location == null || location.getWorld() == null
                             || !location.getWorld().equals(player.getWorld())) {
@@ -104,12 +113,12 @@ class PlayerCommandModule extends CommandModuleSupport {
                     messages.send(player, "search.failed");
                     return;
                 }
-                org.bukkit.block.Block block = nearest.toLocation().getBlock();
-                org.bukkit.event.player.PlayerInteractEvent event =
-                        new org.bukkit.event.player.PlayerInteractEvent(player,
-                                org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK,
-                                com.xrsearch.compat.Compat.getItemInMainHand(player), block,
-                                org.bukkit.block.BlockFace.UP);
+                Block block = nearest.toLocation().getBlock();
+                PlayerInteractEvent event =
+                        new PlayerInteractEvent(player,
+                                Action.RIGHT_CLICK_BLOCK,
+                                Compat.getItemInMainHand(player), block,
+                                BlockFace.UP);
                 org.bukkit.Bukkit.getPluginManager().callEvent(event);
             }
         });
@@ -151,7 +160,7 @@ class PlayerCommandModule extends CommandModuleSupport {
             public void run() {
                 RollResult result = plugin.getLootManager().getRoller().roll(
                         spillTable, player, plugin.getLootManager());
-                com.xrsearch.loot.LootGranter.drop(plugin, player, result, spillLocation);
+                LootGranter.drop(plugin, player, result, spillLocation);
                 sendToSender(sender, "command.spilled", "table", spillTable.getName(),
                         "world", spillWorld.getName(), "x", String.valueOf(spillX),
                         "y", String.valueOf(spillY), "z", String.valueOf(spillZ));
@@ -200,8 +209,8 @@ class PlayerCommandModule extends CommandModuleSupport {
                     return;
                 }
                 if (!plugin.getSettings().isAllowedBlock(block.getType())
-                        && !com.xrsearch.hook.ItemsAdderHook.isCustomBlock(block)
-                        && !com.xrsearch.hook.CraftEngineHook.isCustomBlock(block)) {
+                        && !ItemsAdderHook.isCustomBlock(block)
+                        && !CraftEngineHook.isCustomBlock(block)) {
                     messages.send(player, "command.link-not-allowed", "block", block.getType().name());
                     return;
                 }
@@ -433,7 +442,7 @@ class PlayerCommandModule extends CommandModuleSupport {
                     RollResult result = plugin.getLootManager().getRoller().roll(
                             giveTable, giveTarget, plugin.getLootManager());
                     // 统一走发放器：物品/钱/经验/命令都有 null 与异常保护，避免调试命令在主线程中断。
-                    com.xrsearch.loot.LootGranter.give(plugin, giveTarget, result);
+                    LootGranter.give(plugin, giveTarget, result);
                 }
                 plugin.getMessages().send(giveTarget, "search.finish", "amount", String.valueOf(times));
                 sendToSender(sender, "command.given",

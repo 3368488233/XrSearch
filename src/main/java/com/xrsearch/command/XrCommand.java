@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import com.xrsearch.util.BackupUtil;
 
 /**
  * 主命令处理器。
@@ -34,7 +35,7 @@ import java.util.Locale;
  * 所有子命令都在这里分发，同时负责 Tab 补全。
  * 主命令：/xrs；兼容别名：/xrsearch
  */
-public class XrCommand implements CommandExecutor, TabCompleter {
+public final class XrCommand implements CommandExecutor, TabCompleter {
 
     private final XrSearch plugin;
     /** 子命令注册表：键为小写子命令名/别名，值携带权限与处理函数。 */
@@ -321,7 +322,7 @@ public class XrCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 3) {
             if (sub.equals("backup") && args[1].equalsIgnoreCase("restore")) {
-                for (String name : com.xrsearch.util.BackupUtil.list(plugin)) {
+                for (String name : BackupUtil.list(plugin)) {
                     if (name.toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))) {
                         result.add(name);
                     }

@@ -237,4 +237,25 @@ class SqlStorageTest {
         assertEquals(12345L, second.getLastLoot(id, "w:0:0:0"));
         second.close();
     }
+
+    @Test
+    void mysqlUrlUsesConfiguredTimezoneAndNoAutoReconnect() {
+        String url = SqlStorage.buildMysqlUrl("db.example", 3307, "mc", true, "Asia/Shanghai");
+        assertTrue(url.startsWith("jdbc:mysql://db.example:3307/mc?"));
+        assertTrue(url.contains("useSSL=true"));
+        assertTrue(url.contains("serverTimezone=Asia/Shanghai"));
+        assertFalse(url.contains("autoReconnect"), "autoReconnect 已移除，由取连接前校验与失效重连替代");
+        String custom = SqlStorage.buildMysqlUrl("127.0.0.1", 3306, "game", false, "UTC");
+        assertTrue(custom.contains("serverTimezone=UTC"));
+        assertFalse(custom.contains("serverTimezone=Asia/Shanghai"));
+        // 默认 config.yml 值保持 Asia/Shanghai 兼容存量用户
+        try (java.io.InputStream in = SqlStorageTest.class.getResourceAsStream("/config.yml")) {
+            assertNotNull(in);
+            YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
+                    new java.io.InputStreamReader(in, StandardCharsets.UTF_8));
+            assertEquals("Asia/Shanghai", defaults.getString("storage.mysql.server-timezone"));
+        } catch (java.io.IOException failure) {
+            throw new AssertionError(failure);
+        }
+    }
 }

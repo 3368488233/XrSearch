@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 轻量配置备份。
@@ -49,7 +50,7 @@ public final class BackupUtil {
                 throw new IOException("无法创建备份 loot 目录");
             }
             for (File file : files) {
-                if (file.isFile() && file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".yml")) {
+                if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".yml")) {
                     copyIfExists(file, new File(lootTarget, file.getName()));
                 }
             }
@@ -95,7 +96,7 @@ public final class BackupUtil {
             File[] files = lootSource.listFiles();
             if (files != null) {
                 for (File file : files) {
-                    if (file.isFile() && file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".yml")) {
+                    if (file.isFile() && file.getName().toLowerCase(Locale.ROOT).endsWith(".yml")) {
                         restoreFile(file, new File(lootTarget, file.getName()));
                     }
                 }

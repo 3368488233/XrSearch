@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 
 import java.util.List;
 import java.util.Locale;
+import com.xrsearch.hook.PlaceholderHook;
 
 /**
  * 条件判定器。
@@ -237,7 +238,7 @@ public final class ConditionChecker {
         try {
             // PlaceholderAPI 未安装时 apply() 会原样返回表达式，不能拿未解析的
             // "%变量%" 去做字符串大小比较，否则条件可能意外放行。
-            if (!com.xrsearch.hook.PlaceholderHook.isEnabled()) {
+            if (!PlaceholderHook.isEnabled()) {
                 return null;
             }
             String resolved = PlaceholderResolver.resolve(player, expression);
@@ -303,7 +304,7 @@ public final class ConditionChecker {
         static String resolve(Player player, String text) {
             // 复用 PlaceholderHook 的实时状态，PAPI 后加载/reload 也能生效，
             // 不会因为本类先初始化而永久缓存 null 反射方法。
-            return com.xrsearch.hook.PlaceholderHook.apply(player, text);
+            return PlaceholderHook.apply(player, text);
         }
     }
 

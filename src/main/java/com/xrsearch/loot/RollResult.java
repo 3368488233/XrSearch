@@ -3,6 +3,8 @@ package com.xrsearch.loot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.Material;
 
 /**
  * 一次抽取的结果。
@@ -28,7 +30,7 @@ public class RollResult {
     /** 单次搜刮金额上限（1000 万亿），同时避免多个 Double.MAX_VALUE 相加溢出 */
     public static final double MAX_MONEY = 1000000000000000.0D;
 
-    private final List<org.bukkit.inventory.ItemStack> items = new ArrayList<org.bukkit.inventory.ItemStack>();
+    private final List<ItemStack> items = new ArrayList<ItemStack>();
     /** 与 items 一一对应的稀有度（品质），用于品质驱动刷新速度 */
     private final List<String> itemQualities = new ArrayList<String>();
     private final List<String> commands = new ArrayList<String>();
@@ -36,7 +38,7 @@ public class RollResult {
     private double money = 0.0D;
     private int exp = 0;
 
-    public List<org.bukkit.inventory.ItemStack> getItems() {
+    public List<ItemStack> getItems() {
         return items;
     }
 
@@ -45,7 +47,7 @@ public class RollResult {
     }
 
     /** 添加一件战利品，并记录它的品质（稀有度） */
-    public void addItem(org.bukkit.inventory.ItemStack item, String quality) {
+    public void addItem(ItemStack item, String quality) {
         if (item == null || items.size() >= MAX_ITEMS) {
             return;
         }
@@ -142,11 +144,11 @@ public class RollResult {
         // 外部插件可以直接操作 getItems()，这里必须清掉 null / 空气 / 数量非法
         // 的物品；否则会话会把它当成“待揭示”，但玩家永远收不走，导致界面卡死。
         for (int i = items.size() - 1; i >= 0; i--) {
-            org.bukkit.inventory.ItemStack item = items.get(i);
+            ItemStack item = items.get(i);
             boolean invalid = item == null;
             if (!invalid) {
                 try {
-                    invalid = item.getType() == org.bukkit.Material.AIR || item.getAmount() <= 0;
+                    invalid = item.getType() == Material.AIR || item.getAmount() <= 0;
                     if (!invalid) {
                         int maxStack = 64;
                         try {

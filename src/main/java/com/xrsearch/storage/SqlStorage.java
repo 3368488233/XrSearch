@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -54,6 +53,7 @@ public final class SqlStorage implements Storage {
     private final String mysqlUsername;
     private final String mysqlPassword;
     private final boolean mysqlSsl;
+    private final String mysqlServerTimezone;
     /** 测试专用连接地址；非空时跳过内嵌驱动隔离加载，走测试类路径的 JDBC 驱动。 */
     private final String overrideUrl;
     private String url;
@@ -65,8 +65,6 @@ public final class SqlStorage implements Storage {
     private volatile String failureReason;
     /** H2/MySQL 共用连接池；H2 复用连接可显著降低单文件库的冷却查询开销 */
     private final Deque<Connection> pool = new ArrayDeque<Connection>();
-    /** 记录连接最后一次归还时间；MySQL 只在空闲较久时做 isValid，避免每次冷却查询都发一次 ping。 */
-    private final Map<Connection, Long> pooledAt = new IdentityHashMap<Connection, Long>();
     /** 同时借出的连接上限，避免千人服瞬时把 MySQL max_connections 打满 */
     private final Semaphore permits;
     private int poolSize = 4;
@@ -79,20 +77,21 @@ public final class SqlStorage implements Storage {
                 settings.mysqlPrefix, settings.mysqlPoolSize, settings.h2File,
                 settings.mysqlHost, settings.mysqlPort, settings.mysqlDatabase,
                 settings.mysqlUsername, settings.mysqlPassword, settings.mysqlSsl,
-                null, null, null);
+                settings.mysqlServerTimezone, null, null, null);
     }
 
     /** 测试用：直接连接指定 JDBC URL（例如 H2 内存库），驱动来自测试类路径。 */
     static SqlStorage forTesting(Logger logger, File dataFolder, String url,
                                  String user, String password, String prefix, int poolSize) {
         return new SqlStorage(null, dataFolder, logger, "H2", prefix, poolSize, null,
-                null, 0, null, user, password, false, url, user, password);
+                null, 0, null, user, password, false, "Asia/Shanghai", url, user, password);
     }
 
     private SqlStorage(JavaPlugin plugin, File dataFolder, Logger logger, String type,
                        String prefixRaw, int configuredPoolSize, String h2File,
                        String mysqlHost, int mysqlPort, String mysqlDatabase,
                        String mysqlUsername, String mysqlPassword, boolean mysqlSsl,
+                       String mysqlServerTimezone,
                        String overrideUrl, String overrideUser, String overridePassword) {
         this.plugin = plugin;
         this.dataFolder = dataFolder;
@@ -112,6 +111,8 @@ public final class SqlStorage implements Storage {
         this.mysqlUsername = mysqlUsername;
         this.mysqlPassword = mysqlPassword;
         this.mysqlSsl = mysqlSsl;
+        String timezone = mysqlServerTimezone == null ? "" : mysqlServerTimezone.trim();
+        this.mysqlServerTimezone = timezone.matches("[A-Za-z0-9_+\\-/]{1,64}") ? timezone : "Asia/Shanghai";
         this.overrideUrl = overrideUrl;
         this.poolSize = Math.min(16, Math.max(1, configuredPoolSize));
         this.permits = new Semaphore(poolSize, true);
@@ -153,10 +154,9 @@ public final class SqlStorage implements Storage {
             username = "sa";
             password = "";
         } else {
-            url = "jdbc:mysql://" + mysqlHost + ":" + mysqlPort + "/" + mysqlDatabase
-                    + "?useSSL=" + mysqlSsl
-                    + "&useUnicode=true&characterEncoding=utf8&autoReconnect=true&serverTimezone=Asia/Shanghai"
-                    + "&allowPublicKeyRetrieval=true&connectTimeout=5000&socketTimeout=30000&tcpKeepAlive=true";
+            // autoReconnect 已被 MySQL 驱动标记为不安全并会掩盖事务状态；改由连接池
+            // 取连接前 isValid 校验 + 失效丢弃重连来保证可用性。
+            url = buildMysqlUrl(mysqlHost, mysqlPort, mysqlDatabase, mysqlSsl, mysqlServerTimezone);
             username = mysqlUsername;
             password = mysqlPassword;
         }
@@ -196,6 +196,14 @@ public final class SqlStorage implements Storage {
         } finally {
             closeQuietly(connection);
         }
+    }
+
+    /** 拼装 MySQL JDBC URL；抽成纯函数便于测试时区配置且不会包含 autoReconnect。 */
+    static String buildMysqlUrl(String host, int port, String database, boolean ssl, String timezone) {
+        return "jdbc:mysql://" + host + ":" + port + "/" + database
+                + "?useSSL=" + ssl
+                + "&useUnicode=true&characterEncoding=utf8&serverTimezone=" + timezone
+                + "&allowPublicKeyRetrieval=true&connectTimeout=5000&socketTimeout=30000&tcpKeepAlive=true";
     }
 
     private File resolveH2File(String configured) {
@@ -372,16 +380,15 @@ public final class SqlStorage implements Storage {
             synchronized (pool) {
                 while (!pool.isEmpty()) {
                     Connection pooled = pool.removeFirst();
-                    Long returnedAt = pooledAt.remove(pooled);
                     try {
                         if (pooled.isClosed()) {
                             closePhysical(pooled);
                             continue;
                         }
-                        boolean idle = returnedAt == null
-                                || System.currentTimeMillis() - returnedAt.longValue() > 30000L;
-                        // MySQL 空闲超过 30 秒才 ping；高频冷却查询直接复用，避免每条查询多一次网络往返。
-                        if (dialect == Dialect.H2 || !idle || pooled.isValid(1)) {
+                        // 关闭 autoReconnect 后必须在取连接前校验：MySQL 每次都做轻量 ping，
+                        // 失效则关闭丢弃并继续取下一条，池空时在下方新建连接完成重连。
+                        // H2 是进程内连接，只需上面的 isClosed 判断，避免无谓开销。
+                        if (dialect == Dialect.H2 || pooled.isValid(1)) {
                             success = true;
                             return pooled;
                         }
@@ -436,7 +443,6 @@ public final class SqlStorage implements Storage {
                 closePhysical(connection);
             }
             pool.clear();
-            pooledAt.clear();
         }
         driver = null;
         JdbcDriverLoader loader = driverLoader;
@@ -765,7 +771,6 @@ public final class SqlStorage implements Storage {
             return;
         }
         synchronized (pool) {
-            pooledAt.remove(connection);
         }
         closePhysical(connection);
         permits.release();
@@ -781,11 +786,9 @@ public final class SqlStorage implements Storage {
         synchronized (pool) {
             if (!closed && available && pool.size() < poolSize) {
                 pool.addLast(connection);
-                pooledAt.put(connection, System.currentTimeMillis());
                 pooled = true;
             } else {
-                pooledAt.remove(connection);
-            }
+                }
         }
         if (!pooled) {
             closePhysical(connection);

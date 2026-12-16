@@ -12,6 +12,9 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
+import java.util.function.Consumer;
+import org.bukkit.plugin.Plugin;
+import java.util.logging.Level;
 
 /**
  * 调度器兼容层。
@@ -118,7 +121,7 @@ public final class Scheduler {
                         long.class, long.class);
             } catch (Throwable failure) {
                 // 玩家任务必须回到实体所属区域线程；拿不到 EntityScheduler 时不能伪装成功。
-                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                plugin.getLogger().log(Level.SEVERE,
                         "Folia EntityScheduler 不可用，玩家搜刮任务无法安全调度。", failure);
                 throw new IllegalStateException("Folia EntityScheduler 不可用", failure);
             }
@@ -158,7 +161,7 @@ public final class Scheduler {
             // Folia 已确认却拿不到调度器时绝不能退回 BukkitScheduler：
             // Folia 没有该调度器，退回只会在第一次任务时抛 UnsupportedOperationException，
             // 甚至把方块/玩家操作留在错误线程。这里明确失败，由 onEnable 回滚并提示管理员。
-            plugin.getLogger().log(java.util.logging.Level.SEVERE,
+            plugin.getLogger().log(Level.SEVERE,
                     "Folia 调度器初始化失败，插件无法安全运行；请确认服务端版本与插件兼容。", failure);
             throw new IllegalStateException("Folia 调度器初始化失败", failure);
         }

@@ -33,6 +33,8 @@ final class SearchPersistence {
     private final FallbackCooldownStore fallback;
 
     private volatile boolean virtualLimitWarned = false;
+    /** 启动后只提示一次应急文件，避免 /xrs reload 反复刷屏。 */
+    private boolean recoveryNotified = false;
     private long saveVersion = 0L;
     private volatile long writtenVersion = 0L;
     /** 点位文件写入锁：磁盘 IO 不能占用管理器对象锁。 */
@@ -57,6 +59,7 @@ final class SearchPersistence {
     }
 
     private void loadLocked() {
+        notifyRecoveryIfPresent();
         // 记住重载前的脏状态：如果文件损坏而保留旧内存点位，旧的未落盘改动不能丢。
         final boolean dirtyBefore = saveDirty;
         saveDirty = false;
@@ -177,6 +180,63 @@ final class SearchPersistence {
         virtualLimitWarned = false;
         fallback.resetLimitWarning();
         logger.info("已加载 " + points.size() + " 个搜刮点。");
+    }
+
+    /** 上次关服超时可能留下 points-recovery.yml；只提示并说明恢复方法，绝不自动覆盖 points.yml。 */
+    private void notifyRecoveryIfPresent() {
+        if (recoveryNotified) {
+            return;
+        }
+        recoveryNotified = true;
+        File recovery = recoveryFile();
+        if (recovery != null && recovery.isFile() && recovery.length() > 0L) {
+            logger.warning("发现上次关服超时遗留的应急点位文件 " + recovery.getAbsolutePath()
+                    + "。points.yml 未被覆盖；请检查该文件内容，确认后用其替换 points.yml（或手动合并）并删除应急文件，再执行 /xrs reload 完成恢复。");
+        }
+    }
+
+    private File recoveryFile() {
+        File parent = file.getParentFile();
+        return parent == null ? new File("points-recovery.yml")
+                : new File(parent, "points-recovery.yml");
+    }
+
+    private YamlConfiguration buildYaml(List<PointSnapshot> list,
+                                        Map<String, String> virtualSnapshot) {
+        List<Map<String, Object>> serialized = new ArrayList<Map<String, Object>>(list.size());
+        for (PointSnapshot point : list) {
+            Map<String, Object> map = new LinkedHashMap<String, Object>();
+            map.put("world", point.world);
+            map.put("x", point.x);
+            map.put("y", point.y);
+            map.put("z", point.z);
+            map.put("table", point.table);
+            map.put("tier", point.tier);
+            map.put("enabled", point.enabled);
+            map.put("global-reset", point.globalResetAt);
+            serialized.add(map);
+        }
+        YamlConfiguration configuration = new YamlConfiguration();
+        configuration.set("points", serialized);
+        configuration.set("virtual-tables", virtualSnapshot);
+        return configuration;
+    }
+
+    /**
+     * 关服等待异步写盘超时后的应急落盘：把当前内存点位与虚拟映射同步写到
+     * points-recovery.yml，下次启动时提示服主恢复，避免待写数据随进程退出丢失。
+     *
+     * @return 写出的应急文件；失败返回 null
+     */
+    synchronized File dumpEmergency() {
+        try {
+            File recovery = recoveryFile();
+            FileUtil.saveYaml(buildYaml(snapshotPoints(), points.virtualSnapshot()), recovery);
+            return recovery;
+        } catch (Throwable exception) {
+            logger.warning("写出应急点位文件失败: " + exception.getMessage());
+            return null;
+        }
     }
 
     private void restoreDirtyAfterInvalidLoad(boolean dirtyBefore) {
@@ -380,23 +440,7 @@ final class SearchPersistence {
                 return;
             }
             try {
-                List<Map<String, Object>> serialized = new ArrayList<Map<String, Object>>(list.size());
-                for (PointSnapshot point : list) {
-                    Map<String, Object> map = new LinkedHashMap<String, Object>();
-                    map.put("world", point.world);
-                    map.put("x", point.x);
-                    map.put("y", point.y);
-                    map.put("z", point.z);
-                    map.put("table", point.table);
-                    map.put("tier", point.tier);
-                    map.put("enabled", point.enabled);
-                    map.put("global-reset", point.globalResetAt);
-                    serialized.add(map);
-                }
-                YamlConfiguration configuration = new YamlConfiguration();
-                configuration.set("points", serialized);
-                configuration.set("virtual-tables", virtualSnapshot);
-                FileUtil.saveYaml(configuration, target);
+                FileUtil.saveYaml(buildYaml(list, virtualSnapshot), target);
                 writtenVersion = writeVersion;
                 needAnotherWrite = saveDirty;
             } catch (Throwable exception) {

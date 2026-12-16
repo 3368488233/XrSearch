@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import com.xrsearch.search.SearchHolder;
+import com.xrsearch.hook.CraftEngineHook;
 
 /**
  * 编辑器点击处理。
@@ -36,7 +38,7 @@ public class GuiListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
-        if (holder instanceof com.xrsearch.search.SearchHolder) {
+        if (holder instanceof SearchHolder) {
             // 搜刮界面交给 SearchManager 处理
             return;
         }
@@ -134,7 +136,7 @@ public class GuiListener implements Listener {
                 return;
             }
             LootEntry entry = new LootEntry(hand.clone());
-            String ceItem = com.xrsearch.hook.CraftEngineHook.getCustomItemId(hand);
+            String ceItem = CraftEngineHook.getCustomItemId(hand);
             if (ceItem != null) {
                 entry.setCraftEngineItem(ceItem);
             }

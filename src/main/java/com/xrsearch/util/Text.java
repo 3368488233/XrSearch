@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.Locale;
 
 /**
  * 文本工具类。
@@ -481,7 +482,7 @@ public final class Text {
         if (raw == null) {
             return "";
         }
-        String name = raw.toUpperCase(java.util.Locale.ROOT);
+        String name = raw.toUpperCase(Locale.ROOT);
         String exact = MATERIAL_NAMES.get(name);
         if (exact != null) {
             return exact;
@@ -500,7 +501,7 @@ public final class Text {
                 String base = name.substring(0, name.length() - suffixes[i].length());
                 String baseZh = MATERIAL_NAMES.get(base);
                 if (baseZh == null) {
-                    baseZh = capitalize(base.toLowerCase(java.util.Locale.ROOT));
+                    baseZh = capitalize(base.toLowerCase(Locale.ROOT));
                 }
                 return baseZh + zh[i];
             }

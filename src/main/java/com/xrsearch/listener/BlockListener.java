@@ -23,6 +23,10 @@ import org.bukkit.inventory.InventoryHolder;
 
 import java.util.Iterator;
 import java.util.List;
+import com.xrsearch.compat.Scheduler;
+import com.xrsearch.hook.CraftEngineHook;
+import com.xrsearch.hook.ItemsAdderHook;
+import org.bukkit.block.DoubleChest;
 
 /**
  * 搜刮点保护监听。
@@ -63,7 +67,7 @@ public class BlockListener implements Listener {
                     plugin.getMessages().send(autoPlayer, "command.unlink-busy");
                     return;
                 }
-                com.xrsearch.compat.Scheduler.runLaterAt(broken.getLocation(), 1L, new Runnable() {
+                Scheduler.runLaterAt(broken.getLocation(), 1L, new Runnable() {
                     @Override
                     public void run() {
                         if (broken.getType() == Material.AIR) {
@@ -93,7 +97,7 @@ public class BlockListener implements Listener {
             final Block broken = event.getBlock();
             final Player breaker = player;
             final SearchPoint boundPoint = point;
-            com.xrsearch.compat.Scheduler.runLaterAt(broken.getLocation(), 1L, new Runnable() {
+            Scheduler.runLaterAt(broken.getLocation(), 1L, new Runnable() {
                 @Override
                 public void run() {
                     if (broken.getType() == Material.AIR
@@ -127,8 +131,8 @@ public class BlockListener implements Listener {
         if (settings.craftEngineAutoLink.isEmpty() && settings.itemsAdderAutoLink.isEmpty()) {
             return false;
         }
-        return com.xrsearch.hook.CraftEngineHook.tableFor(block) != null
-                || com.xrsearch.hook.ItemsAdderHook.tableFor(block) != null;
+        return CraftEngineHook.tableFor(block) != null
+                || ItemsAdderHook.tableFor(block) != null;
     }
 
     private boolean isProtectedBlock(Block block) {
@@ -253,8 +257,8 @@ public class BlockListener implements Listener {
             return block != null && isProtectedBlock(block);
         }
         // 双箱子在 Bukkit 里的持有者是 DoubleChest，不是 BlockState。
-        if (holder instanceof org.bukkit.block.DoubleChest) {
-            org.bukkit.block.DoubleChest doubleChest = (org.bukkit.block.DoubleChest) holder;
+        if (holder instanceof DoubleChest) {
+            DoubleChest doubleChest = (DoubleChest) holder;
             return isProtectedInventory(doubleChest.getLeftSide())
                     || isProtectedInventory(doubleChest.getRightSide());
         }

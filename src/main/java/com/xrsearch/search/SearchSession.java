@@ -31,6 +31,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.xrsearch.util.ItemUtil;
+import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.inventory.Inventory;
 
 /**
  * 一次搜刮会话。
@@ -85,7 +88,7 @@ public class SearchSession extends SearchSessionSettlement {
             // 事件监听器可能保留 RollResult 并在异步线程继续改物品；会话使用独立副本。
             // 复制失败时宁可跳过这一件，也不能把外部可变引用直接放进会话，
             // 否则监听器事后改数量/清空物品会让界面与计数永久不一致。
-            ItemStack copy = com.xrsearch.util.ItemUtil.copy(item);
+            ItemStack copy = ItemUtil.copy(item);
             if (copy == null) {
                 continue;
             }
@@ -236,7 +239,7 @@ public class SearchSession extends SearchSessionSettlement {
         // SearchSession 继续膨胀。ThreadLocalRandom 是 Random 子类，随机流语义不变。
         SessionLayout.arrange(lootSlotCount, count, slotRows,
                 settings.slotPlacement, settings.revealOrder, lootSlots,
-                java.util.concurrent.ThreadLocalRandom.current());
+                ThreadLocalRandom.current());
         lootSlotCountUsed = count;
         for (int i = 0; i < count; i++) {
             lootSlotFlags[lootSlots[i]] = true;
@@ -510,7 +513,7 @@ public class SearchSession extends SearchSessionSettlement {
             String top = "null";
             boolean same = false;
             try {
-                org.bukkit.inventory.Inventory open = player.getOpenInventory().getTopInventory();
+                Inventory open = player.getOpenInventory().getTopInventory();
                 top = String.valueOf(open);
                 same = open == inventory;
             } catch (Throwable ignored) {

@@ -20,6 +20,16 @@ import com.xrsearch.storage.Storage;
 import com.xrsearch.storage.YamlStorage;
 import com.xrsearch.web.WebEditorServer;
 import org.bukkit.plugin.java.JavaPlugin;
+import com.xrsearch.search.SlotProgress;
+import com.xrsearch.storage.StorageHealth;
+import java.util.logging.Level;
+import com.xrsearch.hook.WorldGuardHook;
+import com.xrsearch.hook.CraftEngineHook;
+import org.bukkit.command.PluginCommand;
+import java.util.Locale;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.InventoryHolder;
+import com.xrsearch.gui.EditorHolder;
 
 /**
  * XrSearch 主类。
@@ -52,10 +62,10 @@ public final class XrSearch extends JavaPlugin {
     private volatile ChatInputManager chatInput;
     private volatile Scheduler.TaskHandle saveTask;
     private volatile WebEditorServer webEditor;
-    private volatile com.xrsearch.search.SlotProgress slotProgress;
+    private volatile SlotProgress slotProgress;
     /** 数据库不可用时记录可读原因；null 表示当前存储没有降级。 */
-    private final com.xrsearch.storage.StorageHealth storageHealth =
-            new com.xrsearch.storage.StorageHealth();
+    private final StorageHealth storageHealth =
+            new StorageHealth();
 
     public static XrSearch getInstance() {
         return instance;
@@ -69,7 +79,7 @@ public final class XrSearch extends JavaPlugin {
         try {
             enableComponents(startTime);
         } catch (Throwable failure) {
-            getLogger().log(java.util.logging.Level.SEVERE,
+            getLogger().log(Level.SEVERE,
                     "XrSearch 启动失败，正在回滚已启动组件；请根据下方原因修复后重启。", failure);
             rollbackEnable();
             if (failure instanceof RuntimeException) {
@@ -94,7 +104,7 @@ public final class XrSearch extends JavaPlugin {
         settings = SettingsSnapshot.load(this);
         messages = new Messages(this);
         messages.load();
-        slotProgress = new com.xrsearch.search.SlotProgress(this);
+        slotProgress = new SlotProgress(this);
 
         // 3. 战利品表
         lootManager = new LootManager(this);
@@ -110,9 +120,9 @@ public final class XrSearch extends JavaPlugin {
         // 6. 软依赖
         VaultHook.init();
         PlaceholderHook.init();
-        com.xrsearch.hook.WorldGuardHook.init(this);
+        WorldGuardHook.init(this);
         ItemsAdderHook.init(this);
-        com.xrsearch.hook.CraftEngineHook.init(this);
+        CraftEngineHook.init(this);
         webEditor = new WebEditorServer(this);
         webEditor.start();
 
@@ -123,7 +133,7 @@ public final class XrSearch extends JavaPlugin {
         boolean modernChat = chatInput.registerModernChatEvent();
         XrCommand command = new XrCommand(this);
         // 主命令是 xrs；旧版曾用 xrsearch，保留兜底避免核心差异。
-        org.bukkit.command.PluginCommand pluginCommand = getCommand("xrs");
+        PluginCommand pluginCommand = getCommand("xrs");
         if (pluginCommand == null) {
             pluginCommand = getCommand("xrsearch");
         }
@@ -233,7 +243,15 @@ public final class XrSearch extends JavaPlugin {
                 searchManager.flushIfDirty();
                 // 等异步快照真正落盘再关存储；否则最后一批点位可能随进程退出丢失。
                 if (!searchManager.awaitPendingWrites(5000L)) {
-                    getLogger().warning("关服等待 points.yml 异步写入超时（5 秒）。");
+                    java.io.File recovery = searchManager.dumpEmergencyPoints();
+                    if (recovery != null) {
+                        getLogger().warning("关服等待 points.yml 异步写入超时（5 秒），"
+                                + "已将待写点位数据应急保存到 " + recovery.getAbsolutePath()
+                                + "；下次启动会提示恢复，请勿直接删除该文件。");
+                    } else {
+                        getLogger().warning("关服等待 points.yml 异步写入超时（5 秒），且应急保存也失败；"
+                                + "请检查插件目录权限与磁盘空间。");
+                    }
                 }
             } catch (Throwable exception) {
                 getLogger().warning("关服保存 points.yml 失败: " + exception.getMessage());
@@ -257,7 +275,7 @@ public final class XrSearch extends JavaPlugin {
     /** 根据配置创建存储后端 */
     private Storage createStorage() {
         storageHealth.markHealthy();
-        String type = settings.storageType == null ? "H2" : settings.storageType.toUpperCase(java.util.Locale.ROOT);
+        String type = settings.storageType == null ? "H2" : settings.storageType.toUpperCase(Locale.ROOT);
         if ("H2".equals(type) || "MYSQL".equals(type)) {
             SqlStorage sqlStorage = new SqlStorage(this, settings, type);
             try {
@@ -376,10 +394,10 @@ public final class XrSearch extends JavaPlugin {
             VaultHook.init();
             PlaceholderHook.init();
             ItemsAdderHook.init(this);
-            com.xrsearch.hook.CraftEngineHook.init(this);
+            CraftEngineHook.init(this);
             // 挂钩开关也支持 /xrs reload；事件监听器内部有单次注册保护，
             // 不会因为反复重载而重复发奖。
-            com.xrsearch.hook.WorldGuardHook.init(this);
+            WorldGuardHook.init(this);
             // 网页编辑器可能在上一次启动时是关闭的（webEditor == null），
             // reload 打开开关后也必须能补启动；反向关闭同理。
             if (webEditor != null) {
@@ -411,7 +429,7 @@ public final class XrSearch extends JavaPlugin {
     }
 
     /** 格内百分比物品构造器；底色与显示名每次由 SearchSession 按当前配置传入，支持热重载。 */
-    public com.xrsearch.search.SlotProgress getSlotProgress() {
+    public SlotProgress getSlotProgress() {
         return slotProgress;
     }
 
@@ -446,10 +464,10 @@ public final class XrSearch extends JavaPlugin {
             chatInput.cancelAll();
         }
         try {
-            java.util.Collection<? extends org.bukkit.entity.Player> onlinePlayers =
+            java.util.Collection<? extends Player> onlinePlayers =
                     getServer().getOnlinePlayers();
             if (!Compat.isFolia()) {
-                for (org.bukkit.entity.Player online : onlinePlayers) {
+                for (Player online : onlinePlayers) {
                     closeEditorIfOpen(online);
                 }
                 return;
@@ -457,7 +475,7 @@ public final class XrSearch extends JavaPlugin {
             // Folia 不允许从全局线程读取/关闭玩家背包。这里只投递关闭任务，不等待：
             // 全局 tick 线程等待玩家区域任务可能自锁并触发看门狗；而且 GuiListener
             // 在点击时会用 lootManager.isCurrent(table) 拒绝旧表，关闭晚一 tick 不会写回旧配置。
-            for (final org.bukkit.entity.Player online : onlinePlayers) {
+            for (final Player online : onlinePlayers) {
                 if (Scheduler.isOwnedByCurrentRegion(online)) {
                     closeEditorIfOpen(online);
                     continue;
@@ -475,14 +493,14 @@ public final class XrSearch extends JavaPlugin {
         }
     }
 
-    private void closeEditorIfOpen(org.bukkit.entity.Player online) {
+    private void closeEditorIfOpen(Player online) {
         if (online == null || !online.isOnline()) {
             return;
         }
         try {
-            org.bukkit.inventory.InventoryHolder holder =
+            InventoryHolder holder =
                     online.getOpenInventory().getTopInventory().getHolder();
-            if (holder instanceof com.xrsearch.gui.EditorHolder) {
+            if (holder instanceof EditorHolder) {
                 online.closeInventory();
             }
         } catch (Throwable failure) {

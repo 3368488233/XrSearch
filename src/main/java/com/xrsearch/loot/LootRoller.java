@@ -16,6 +16,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.Map;
 import java.util.Random;
+import com.xrsearch.hook.CraftEngineHook;
+import com.xrsearch.util.ItemUtil;
 
 /**
  * 战利品抽取引擎。
@@ -188,7 +190,7 @@ public final class LootRoller {
             // CraftEngine 自定义物品带完整 NBT，不能靠 material 重建；
             // 每次抽取时调用 CE API 构建，保证物品行为、模型、客户端数据完整。
             // ce-item 优先于普通 item，避免旧配置同时存在两段时发出错误的原版物品。
-            base = com.xrsearch.hook.CraftEngineHook.createItem(entry.getCraftEngineItem(), 1, player);
+            base = CraftEngineHook.createItem(entry.getCraftEngineItem(), 1, player);
         }
         if (base == null) {
             // CE 未安装/物品 ID 失效时退回普通 item，避免整条战利品静默消失。
@@ -218,7 +220,7 @@ public final class LootRoller {
                 item = base.clone();
             } catch (Throwable cloneFailure) {
                 // CE/第三方 NBT 物品可能不允许直接 clone；退回安全复制，仍保留物品。
-                item = com.xrsearch.util.ItemUtil.copy(base);
+                item = ItemUtil.copy(base);
             }
             if (item == null) {
                 // 复制失败时不能先扣 remaining：否则这一份战利品会被静默吞掉。

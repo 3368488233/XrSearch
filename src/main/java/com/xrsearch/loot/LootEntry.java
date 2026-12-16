@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import com.xrsearch.hook.CraftEngineHook;
 
 /**
  * 单条战利品。
@@ -64,7 +66,7 @@ public class LootEntry {
     private volatile String displayName = "";
     /** 自定义描述；复制写列表，编辑器与搜索线程不会互相抛 ConcurrentModificationException */
     private volatile List<String> lore =
-            new java.util.concurrent.CopyOnWriteArrayList<String>();
+            new CopyOnWriteArrayList<String>();
 
     public LootEntry() {
     }
@@ -116,7 +118,7 @@ public class LootEntry {
         }
         entry.autoEnchant = bool(map.get("auto-enchant"), false);
         entry.displayName = limit(string(map.get("display-name"), ""), 128);
-        entry.lore = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        entry.lore = new CopyOnWriteArrayList<String>();
         Object loreObject = map.get("lore");
         if (loreObject instanceof List) {
             for (Object line : (List<Object>) loreObject) {
@@ -238,7 +240,7 @@ public class LootEntry {
         copy.autoTier = autoTier;
         copy.autoEnchant = autoEnchant;
         copy.displayName = displayName;
-        copy.lore = new java.util.concurrent.CopyOnWriteArrayList<String>(
+        copy.lore = new CopyOnWriteArrayList<String>(
                 lore == null ? java.util.Collections.<String>emptyList() : lore);
         return copy;
     }
@@ -271,7 +273,7 @@ public class LootEntry {
     /** 用于编辑器显示：CE 条目在重载后没有缓存 ItemStack，按 ID 现场构建一个 */
     public ItemStack getDisplayItem() {
         if (craftEngineItem != null && !craftEngineItem.isEmpty()) {
-            ItemStack built = com.xrsearch.hook.CraftEngineHook.createItem(craftEngineItem, 1);
+            ItemStack built = CraftEngineHook.createItem(craftEngineItem, 1);
             if (built != null) {
                 return built;
             }
@@ -398,7 +400,7 @@ public class LootEntry {
                 }
             }
         }
-        this.lore = new java.util.concurrent.CopyOnWriteArrayList<String>(cleaned);
+        this.lore = new CopyOnWriteArrayList<String>(cleaned);
     }
 
     /** 稀有度定义 */

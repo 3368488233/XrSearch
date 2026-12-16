@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.zip.ZipFile;
+import java.nio.file.AtomicMoveNotSupportedException;
 
 /**
  * JDBC 驱动隔离加载器。
@@ -138,7 +139,7 @@ final class JdbcDriverLoader {
         try {
             Files.move(temp.toPath(), target.toPath(),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+        } catch (AtomicMoveNotSupportedException ignored) {
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } finally {
             if (temp.exists() && !temp.delete()) {

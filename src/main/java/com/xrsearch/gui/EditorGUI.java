@@ -13,6 +13,8 @@ import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.xrsearch.compat.Compat;
+import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * 可视化编辑器。
@@ -58,7 +60,7 @@ public final class EditorGUI {
         }
 
         // 添加按钮
-        ItemStack inHand = com.xrsearch.compat.Compat.getItemInMainHand(player);
+        ItemStack inHand = Compat.getItemInMainHand(player);
         if (!ItemUtil.isAir(inHand)) {
             inventory.setItem(45, ItemUtil.guiItem(MaterialCompat.firstOf("EMERALD", "EMERALD"),
                     "&a&l添加手持物品",
@@ -111,7 +113,7 @@ public final class EditorGUI {
             icon = ItemUtil.guiItem(MaterialCompat.firstOf("PAPER", "PAPER"),
                     "&f" + entry.describe());
         }
-        org.bukkit.inventory.meta.ItemMeta meta = icon.getItemMeta();
+        ItemMeta meta = icon.getItemMeta();
         if (meta == null) {
             meta = Bukkit.getItemFactory().getItemMeta(icon.getType());
         }
@@ -268,7 +270,7 @@ public final class EditorGUI {
         } else {
             display = ItemUtil.guiItem(MaterialCompat.firstOf("PAPER", "PAPER"), "&f" + entry.describe());
         }
-        org.bukkit.inventory.meta.ItemMeta displayMeta = display.getItemMeta();
+        ItemMeta displayMeta = display.getItemMeta();
         if (displayMeta != null) {
             List<String> lore = new ArrayList<String>();
             lore.add(Text.color("&8" + entry.describe()));

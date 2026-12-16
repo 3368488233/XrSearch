@@ -27,6 +27,13 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import com.xrsearch.hook.CraftEngineHook;
+import com.xrsearch.hook.ItemsAdderHook;
+import com.xrsearch.util.BackupUtil;
+import com.xrsearch.hook.VaultHook;
+import com.xrsearch.hook.PlaceholderHook;
+import com.xrsearch.hook.WorldGuardHook;
+import com.xrsearch.web.WebEditorServer;
 
 /**
  * 主命令处理器。
@@ -45,8 +52,8 @@ class AdminCommandModule extends CommandModuleSupport {
                 "version", plugin.getDescription().getVersion(),
                 "server", Bukkit.getBukkitVersion(),
                 "compat", Compat.compatName()
-                        + " | CE " + (com.xrsearch.hook.CraftEngineHook.isEnabled() ? "已挂钩" : "未启用")
-                        + " | IA " + (com.xrsearch.hook.ItemsAdderHook.isEnabled() ? "已挂钩" : "未启用"));
+                        + " | CE " + (CraftEngineHook.isEnabled() ? "已挂钩" : "未启用")
+                        + " | IA " + (ItemsAdderHook.isEnabled() ? "已挂钩" : "未启用"));
         return;
     }
 
@@ -130,7 +137,7 @@ class AdminCommandModule extends CommandModuleSupport {
         Messages messages = plugin.getMessages();
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "create";
         if (action.equals("list")) {
-            List<String> backups = com.xrsearch.util.BackupUtil.list(plugin);
+            List<String> backups = BackupUtil.list(plugin);
             messages.sendRaw(sender, "command.backup-list-header", "count", String.valueOf(backups.size()));
             if (backups.isEmpty()) {
                 messages.sendRaw(sender, "command.backup-empty");
@@ -146,7 +153,7 @@ class AdminCommandModule extends CommandModuleSupport {
                 messages.send(sender, "general.unknown-command");
                 return;
             }
-            if (!com.xrsearch.util.BackupUtil.isSafeName(args[2])) {
+            if (!BackupUtil.isSafeName(args[2])) {
                 messages.send(sender, "command.backup-invalid", "name", args[2]);
                 return;
             }
@@ -155,7 +162,7 @@ class AdminCommandModule extends CommandModuleSupport {
             Runnable restoreTask = new Runnable() {
                 @Override
                 public void run() {
-                    if (!com.xrsearch.util.BackupUtil.restore(plugin, backupName)) {
+                    if (!BackupUtil.restore(plugin, backupName)) {
                         sendToSender(backupSender, "command.backup-not-found", "name", backupName);
                         return;
                     }
@@ -181,7 +188,7 @@ class AdminCommandModule extends CommandModuleSupport {
             return;
         }
         try {
-            String name = com.xrsearch.util.BackupUtil.create(plugin);
+            String name = BackupUtil.create(plugin);
             messages.send(sender, "command.backup-created", "name", name);
         } catch (Throwable exception) {
             messages.send(sender, "command.backup-failed", "error", exception.getMessage());
@@ -224,11 +231,11 @@ class AdminCommandModule extends CommandModuleSupport {
         sendInfoLine(sender, "网页编辑器",
                 plugin.getWebEditor() == null || !plugin.getWebEditor().isRunning() ? "未启动" : "已启动");
         sendInfoLine(sender, "挂钩",
-                "Vault=" + onOff(com.xrsearch.hook.VaultHook.isEnabled())
-                        + " PAPI=" + onOff(com.xrsearch.hook.PlaceholderHook.isEnabled())
-                        + " WG=" + onOff(com.xrsearch.hook.WorldGuardHook.isEnabled())
-                        + " CE=" + onOff(com.xrsearch.hook.CraftEngineHook.isEnabled())
-                        + " IA=" + onOff(com.xrsearch.hook.ItemsAdderHook.isEnabled()));
+                "Vault=" + onOff(VaultHook.isEnabled())
+                        + " PAPI=" + onOff(PlaceholderHook.isEnabled())
+                        + " WG=" + onOff(WorldGuardHook.isEnabled())
+                        + " CE=" + onOff(CraftEngineHook.isEnabled())
+                        + " IA=" + onOff(ItemsAdderHook.isEnabled()));
     }
 
     /** /xrs status：把最容易误判的存储降级、会话数和网页监听状态直接打出来。 */
@@ -243,7 +250,7 @@ class AdminCommandModule extends CommandModuleSupport {
         sender.sendMessage(Text.color("&7战利品表: &f" + plugin.getLootManager().getTables().size()
                 + " &8| &7搜刮点: &f" + plugin.getSearchManager().size()
                 + " &8| &7会话: &f" + plugin.getSearchManager().activeSessions()));
-        com.xrsearch.web.WebEditorServer web = plugin.getWebEditor();
+        WebEditorServer web = plugin.getWebEditor();
         sender.sendMessage(Text.color("&7网页编辑器: &f"
                 + (web != null && web.isRunning() ? "运行中" : "未运行")
                 + " &8| &7地址: &f" + (web != null && web.isRunning() ? web.url() : "无")));

@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * 搜刮点管理器。
@@ -91,8 +92,8 @@ abstract class SearchManagerDataLayer {
      * 真正的配置替换发生在 reloading=true 且没有读者的阶段，因此不会被旧会话
      * 持有的旧表对象干扰；写锁不会跨越 endAllSessions 的跨线程等待。
      */
-    protected java.util.concurrent.locks.ReentrantReadWriteLock reloadGate =
-            new java.util.concurrent.locks.ReentrantReadWriteLock();
+    protected ReentrantReadWriteLock reloadGate =
+            new ReentrantReadWriteLock();
 
     /** 双箱子水平相邻方向；常量数组避免每次右键都新建临时二维数组。 */
     protected static final int[][] CHEST_NEIGHBOR_OFFSETS = {

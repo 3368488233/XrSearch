@@ -201,6 +201,8 @@ storage:
     password: ''
     table-prefix: xrsearch_
     use-ssl: false
+    # MySQL 会话时区（JDBC serverTimezone）；默认 Asia/Shanghai 与 1.5.x 存量数据兼容
+    server-timezone: Asia/Shanghai
     # 连接池大小
     pool-size: 4
 

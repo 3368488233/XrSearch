@@ -14,6 +14,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import com.xrsearch.util.ItemUtil;
+import org.bukkit.entity.Player;
 
 /**
  * 战利品表。
@@ -81,15 +84,15 @@ public class LootTable {
     /** 额外经验奖励 */
     private volatile int exp = 0;
     /** 战利品条目；读多写少，复制写列表避免 Folia 搜索线程与编辑器并发修改出错 */
-    private final List<LootEntry> entries = new java.util.concurrent.CopyOnWriteArrayList<LootEntry>();
+    private final List<LootEntry> entries = new CopyOnWriteArrayList<LootEntry>();
     /** 子奖池（引用其他战利品表名） */
-    private final List<String> collections = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    private final List<String> collections = new CopyOnWriteArrayList<String>();
     /** 开箱时执行的控制台命令 */
-    private final List<String> commands = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    private final List<String> commands = new CopyOnWriteArrayList<String>();
     /** 发放战利品时发给玩家的消息（支持颜色与 %player%） */
-    private final List<String> messages = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    private final List<String> messages = new CopyOnWriteArrayList<String>();
     /** 开启条件 */
-    private final List<String> conditions = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    private final List<String> conditions = new CopyOnWriteArrayList<String>();
     /** 本表专用的品质速度覆盖：稀有度 -> 倍数；同步 Map 保留配置顺序 */
     private final Map<String, Double> qualitySpeeds =
             java.util.Collections.synchronizedMap(new LinkedHashMap<String, Double>());
@@ -345,7 +348,7 @@ public class LootTable {
             // CE 条目也保存普通物品，作为 CE 未安装/构建失败时的外观回退。
             if (entry.getItem() != null) {
                 Map<String, Object> itemMap = new LinkedHashMap<String, Object>();
-                for (Map.Entry<String, Object> itemEntry : com.xrsearch.util.ItemUtil.serialize(entry.getItem()).entrySet()) {
+                for (Map.Entry<String, Object> itemEntry : ItemUtil.serialize(entry.getItem()).entrySet()) {
                     itemMap.put(itemEntry.getKey(), itemEntry.getValue());
                 }
                 map.put("item", itemMap);
@@ -443,7 +446,7 @@ public class LootTable {
      * 避免某条自动发放路径只检查物品权限而漏掉表级权限/条件。
      * 玩家为 null（例如环境击杀）时只允许“没有配置任何条件”的表，条件无法判断时必须失败关闭。
      */
-    public boolean isAvailableTo(org.bukkit.entity.Player player) {
+    public boolean isAvailableTo(Player player) {
         String required = permission;
         if (required != null && !required.trim().isEmpty()) {
             if (player == null || !player.hasPermission(required)) {

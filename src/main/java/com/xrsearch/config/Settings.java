@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.bukkit.entity.Player;
 
 /**
  * 配置读取类。
@@ -104,6 +105,8 @@ public final class Settings {
     public String mysqlPassword = "";
     public String mysqlPrefix = "xrsearch_";
     public boolean mysqlSsl = false;
+    /** MySQL 连接时区（JDBC serverTimezone），默认 Asia/Shanghai 兼容存量数据。 */
+    public String mysqlServerTimezone = "Asia/Shanghai";
     public int mysqlPoolSize = 4;
 
     // 经济
@@ -650,6 +653,11 @@ public final class Settings {
             mysqlPrefix = "xrsearch_";
         }
         mysqlSsl = config.getBoolean("storage.mysql.use-ssl", false);
+        mysqlServerTimezone = limit(text(config, "storage.mysql.server-timezone", "Asia/Shanghai"), 64).trim();
+        if (!mysqlServerTimezone.matches("[A-Za-z0-9_+\\-/]{1,64}")) {
+            plugin.getLogger().warning("storage.mysql.server-timezone 不合法，已回退为 Asia/Shanghai");
+            mysqlServerTimezone = "Asia/Shanghai";
+        }
         mysqlPoolSize = Math.max(1, Math.min(16, config.getInt("storage.mysql.pool-size", 4)));
 
         economyEnabled = config.getBoolean("economy.enabled", true);
@@ -701,7 +709,7 @@ public final class Settings {
     }
 
     /** 玩家当前权限对应的搜刮速度倍数（取最高值） */
-    public double speedMultiplier(org.bukkit.entity.Player player) {
+    public double speedMultiplier(Player player) {
         double multiplier = 1.0D;
         if (player == null || speedPermissions.isEmpty()) {
             return multiplier;
