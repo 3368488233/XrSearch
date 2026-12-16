@@ -203,12 +203,12 @@ class SearchPersistenceTest {
     void loadTooDeepAndLongVirtualKeys(@TempDir Path dir) throws Exception {
         Fixture f = new Fixture(dir);
         StringBuilder yaml = new StringBuilder("points: []\nvirtual-tables:\n");
-        yaml.append("  '").append("k".repeat(260)).append("': civilian\n");
+        yaml.append("  '").append(rep(260, "k")).append("': civilian\n");
         // 18 层嵌套，超过 depth 16 的分支应被忽略
         for (int i = 0; i < 18; i++) {
-            yaml.append("  ".repeat(i + 1)).append("n").append(i).append(":\n");
+            yaml.append(rep(i + 1, "  ")).append("n").append(i).append(":\n");
         }
-        yaml.append("  ".repeat(19)).append("leaf: civilian\n");
+        yaml.append(rep(19, "  ")).append("leaf: civilian\n");
         Files.write(f.file.toPath(), yaml.toString().getBytes(StandardCharsets.UTF_8));
         f.persistence.load();
         assertEquals(0, f.points.virtualSize());
@@ -321,5 +321,13 @@ class SearchPersistenceTest {
         f.persistence.load(); // 文件不存在，清空
         assertTrue(pending.cancelled);
         assertEquals(0, f.points.size());
+    }
+
+    private static String rep(int count, String unit) {
+        StringBuilder builder = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            builder.append(unit);
+        }
+        return builder.toString();
     }
 }

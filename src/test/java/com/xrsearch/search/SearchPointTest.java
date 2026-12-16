@@ -27,7 +27,15 @@ class SearchPointTest {
         assertEquals("", point.getTable());
         assertTrue(point.getTableNames().isEmpty());
         assertTrue(point.getPrimaryTable().isEmpty());
-        point.setTable("a".repeat(SearchPoint.MAX_TABLE_SPEC_LENGTH + 1));
+        point.setTable(rep(SearchPoint.MAX_TABLE_SPEC_LENGTH + 1, "a"));
         assertEquals("", point.getTable());
+    }
+
+    private static String rep(int count, String unit) {
+        StringBuilder builder = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            builder.append(unit);
+        }
+        return builder.toString();
     }
 }

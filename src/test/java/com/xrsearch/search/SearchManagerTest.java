@@ -597,7 +597,7 @@ class SearchManagerTest {
         assertTrue(manager.resolveTables(" ").isEmpty());
         assertTrue(manager.resolveTables("civilian,missing").isEmpty());
         assertEquals(1, manager.resolveTables("civilian,civilian").size());
-        assertTrue(manager.resolveTables("x".repeat(2000)).isEmpty());
+        assertTrue(manager.resolveTables(rep(2000, "x")).isEmpty());
     }
 
     @Test
@@ -639,5 +639,13 @@ class SearchManagerTest {
         refSetVirtual(manager, "ce:once2", "once,mining");
         assertEquals(1, manager.renameTable("once", "once2"));
         assertEquals("once2,mining", getVirtual(manager, "ce:once2"));
+    }
+
+    private static String rep(int count, String unit) {
+        StringBuilder builder = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            builder.append(unit);
+        }
+        return builder.toString();
     }
 }

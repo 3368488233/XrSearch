@@ -367,23 +367,23 @@ class LootTableTest {
         }
         assertEquals(64, table.getCollections().size());
         assertFalse(table.addCollection("overflow"));
-        assertFalse(table.addCollection("x".repeat(65)));
+        assertFalse(table.addCollection(rep(65, "x")));
 
         for (int i = 0; i < RollResult.MAX_COMMANDS + 5; i++) {
             table.addCommandValue("say " + i);
         }
         assertEquals(RollResult.MAX_COMMANDS, table.getCommands().size());
-        assertFalse(table.addCommandValue("x".repeat(8193)));
+        assertFalse(table.addCommandValue(rep(8193, "x")));
         for (int i = 0; i < RollResult.MAX_MESSAGES + 5; i++) {
             table.addMessage("msg " + i);
         }
         assertEquals(RollResult.MAX_MESSAGES, table.getMessages().size());
-        assertFalse(table.addMessage("x".repeat(4097)));
+        assertFalse(table.addMessage(rep(4097, "x")));
         for (int i = 0; i < 135; i++) {
             table.addCondition("p" + i);
         }
         assertEquals(128, table.getConditions().size());
-        assertFalse(table.addCondition("x".repeat(513)));
+        assertFalse(table.addCondition(rep(513, "x")));
 
         // 条目增删边界
         LootEntry e = new LootEntry(new ItemStack(Material.STONE, 1));
@@ -419,18 +419,18 @@ class LootTableTest {
         assertEquals(86400000L, table.getSearchMillis());
         table.setPermission(null);
         assertEquals("", table.getPermission());
-        table.setPermission("x".repeat(200));
+        table.setPermission(rep(200, "x"));
         assertEquals(128, table.getPermission().length());
         table.setDisplayName(null);
         assertEquals("", table.getDisplayName());
-        table.setDisplayName("x".repeat(300));
+        table.setDisplayName(rep(300, "x"));
         assertEquals(256, table.getDisplayName().length());
 
         // safeName
         assertEquals("loot", LootTable.safeName(null));
         assertEquals("loot", LootTable.safeName("!!!"));
         assertEquals("abc_def-123", LootTable.safeName("ABC Def-123!@#"));
-        assertEquals(64, LootTable.safeName("x".repeat(100)).length());
+        assertEquals(64, LootTable.safeName(rep(100, "x")).length());
     }
 
     @Test
@@ -465,5 +465,13 @@ class LootTableTest {
         assertEquals(settings.defaultSearchMillis, table.effectiveSearchMillis(settings));
         table.setSearchMillis(0L);
         assertEquals(0L, table.effectiveSearchMillis(settings));
+    }
+
+    private static String rep(int count, String unit) {
+        StringBuilder builder = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            builder.append(unit);
+        }
+        return builder.toString();
     }
 }

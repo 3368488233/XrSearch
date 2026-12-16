@@ -42,7 +42,7 @@ class LootModelsTest {
         result.addItem(new ItemStack(Material.STONE, 0), null);
         result.addItem(new ItemStack(Material.AIR, 1), null);
         result.addItem(new ItemStack(Material.STONE, 100), "  epic  ");
-        result.addItem(new ItemStack(Material.DIAMOND, 2), "x".repeat(100));
+        result.addItem(new ItemStack(Material.DIAMOND, 2), rep(100, "x"));
         assertEquals(4, result.itemCount());
         // 外部插件直接往列表塞非法数据
         result.getItems().add(null);
@@ -54,7 +54,7 @@ class LootModelsTest {
         }
         result.getCommands().add(null);
         result.getCommands().add("  ");
-        result.getCommands().add("x".repeat(9000));
+        result.getCommands().add(rep(9000, "x"));
         result.getCommands().add("say ok");
         while (result.getCommands().size() > RollResult.MAX_COMMANDS + 3) {
             result.getCommands().remove(0);
@@ -62,7 +62,7 @@ class LootModelsTest {
         result.getCommands().add("say tail");
         result.getMessages().add(null);
         result.getMessages().add("  ");
-        result.getMessages().add("y".repeat(5000));
+        result.getMessages().add(rep(5000, "y"));
         result.getMessages().add("hello");
         while (result.getMessages().size() > RollResult.MAX_MESSAGES + 3) {
             result.getMessages().remove(0);
@@ -95,13 +95,13 @@ class LootModelsTest {
         direct.addCommand("  ");
         direct.addCommand("  say hi  ");
         assertEquals("say hi", direct.getCommands().get(0));
-        direct.addCommand("x".repeat(9000));
+        direct.addCommand(rep(9000, "x"));
         assertEquals(8192, direct.getCommands().get(1).length());
         direct.addMessage(null);
         direct.addMessage("  ");
         direct.addMessage(" 欢迎 ");
         assertEquals("欢迎", direct.getMessages().get(0));
-        direct.addMessage("y".repeat(5000));
+        direct.addMessage(rep(5000, "y"));
         assertEquals(4096, direct.getMessages().get(1).length());
     }
 
@@ -215,7 +215,7 @@ class LootModelsTest {
         assertEquals("LEGENDARY", entry.getRarity());
         entry.setDisplayName(null);
         assertEquals("", entry.getDisplayName());
-        entry.setDisplayName("x".repeat(200));
+        entry.setDisplayName(rep(200, "x"));
         assertEquals(128, entry.getDisplayName().length());
         entry.setAutoTier(true);
         assertTrue(entry.isAutoTier());
@@ -345,5 +345,13 @@ class LootModelsTest {
         assertEquals(0, TierCalculator.materialScore(null));
         // 缓存命中分支
         assertEquals(4, TierCalculator.materialScore(Material.DIAMOND_SWORD));
+    }
+
+    private static String rep(int count, String unit) {
+        StringBuilder builder = new StringBuilder(unit.length() * count);
+        for (int i = 0; i < count; i++) {
+            builder.append(unit);
+        }
+        return builder.toString();
     }
 }
