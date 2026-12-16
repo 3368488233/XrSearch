@@ -145,9 +145,18 @@ public final class TestFixtures {
     }
 
     public static Object getField(Class<?> owner, Object target, String name) throws Exception {
-        Field field = owner.getDeclaredField(name);
-        field.setAccessible(true);
-        return field.get(target);
+        // 大类拆分后字段可能声明在父类（如 SearchManagerDataLayer），沿继承链查找。
+        Class<?> type = owner;
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.get(target);
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            }
+        }
+        throw new NoSuchFieldException(name);
     }
 
     @SuppressWarnings("unchecked")

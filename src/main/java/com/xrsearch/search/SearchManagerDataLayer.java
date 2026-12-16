@@ -1,0 +1,745 @@
+package com.xrsearch.search;
+
+import com.xrsearch.XrSearch;
+import com.xrsearch.compat.Compat;
+import com.xrsearch.compat.Scheduler;
+import com.xrsearch.config.SettingsSnapshot;
+import com.xrsearch.hook.VaultHook;
+import com.xrsearch.loot.ConditionChecker;
+import com.xrsearch.loot.LootTable;
+import com.xrsearch.loot.RollResult;
+import com.xrsearch.storage.Storage;
+import com.xrsearch.util.FileUtil;
+import com.xrsearch.util.ItemUtil;
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.Location;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Level;
+
+/**
+ * 搜刮点管理器。
+ * <p>
+ * 负责搜刮点的增删改查、持久化，以及冷却时间的计算。
+ * 冷却分两种：
+ * <ul>
+ *   <li>全局模式（global: true）：整个服务器共享，记录在搜刮点上</li>
+ *   <li>个人模式（global: false）：每位玩家独立，记录在 Storage 中</li>
+ * </ul>
+ */
+abstract class SearchManagerDataLayer {
+
+    protected XrSearch plugin;
+    protected Storage storage;
+    /** /xrs reload 会整体替换 Settings 快照；volatile 保证区域线程看到新引用 */
+    protected volatile SettingsSnapshot settings;
+    protected File file;
+    // 状态容器独立成类：点位/虚拟表、兜底冷却、会话表、点位锁各自有清晰边界，
+    // SearchManager 只保留门面与业务编排。容器本身仍是并发的（Folia 区域线程）。
+    protected PointRepository points = new PointRepository();
+    protected FallbackCooldownStore fallback = new FallbackCooldownStore();
+    protected SessionRegistry sessions = new SessionRegistry();
+    protected PointLockRegistry pointLocks = new PointLockRegistry();
+    protected SearchPersistence persistence;
+    /**
+     * 点位锁与“会话入表/离表”必须作为一个整体更新。
+     * 旧实现先 remove(session) 再 remove(pointLock)，两者之间的窗口里同一玩家重新开箱，
+     * 旧会话的收尾可能把新会话刚拿到的锁删掉；Folia 多区域线程下这会变成偶发双开会话。
+     */
+    protected Object pointLockMonitor = new Object();
+    /** 全局冷却（含虚拟点）使用的固定 UUID */
+    public static final UUID GLOBAL_UUID = new UUID(0L, 0L);
+    /**
+     * CE/IA 自动绑定会为每个方块生成虚拟键；没有上限时长期运行会把
+     * points.yml 写爆、内存也被历史方块占满。达到上限后只停止新增映射，
+     * 实际冷却仍按存储键生效（不会放行重复搜刮），只是 /xrs reset 无法枚举这些孤儿键。
+     */
+    protected static final int MAX_VIRTUAL_TABLES = 20000;
+    /** 单次 /xrs auto 的硬上限：避免超平坦/容器密集地图一次写入数万点位并卡住区域线程。 */
+    protected static final int MAX_AUTO_LINK_POINTS = 4096;
+    /**
+     * 单次自动绑定的方块检查上限。半径 32 时理论范围约 27.4 万格，
+     * 空地图全扫一遍会长时间占用区域线程；达到上限就停止，提示管理员缩小半径。
+     */
+    protected static final int MAX_AUTO_LINK_SCAN = 65536;
+    protected volatile boolean virtualLimitWarned = false;
+    /** /xrs reload 期间拒绝新会话，避免区域线程读到替换中的点位/表对象 */
+    protected volatile boolean reloading = false;
+    /**
+     * 重载闸门：startSearch 持读锁，beginReload 短暂拿写锁排空读者。
+     * 真正的配置替换发生在 reloading=true 且没有读者的阶段，因此不会被旧会话
+     * 持有的旧表对象干扰；写锁不会跨越 endAllSessions 的跨线程等待。
+     */
+    protected java.util.concurrent.locks.ReentrantReadWriteLock reloadGate =
+            new java.util.concurrent.locks.ReentrantReadWriteLock();
+
+    /** 双箱子水平相邻方向；常量数组避免每次右键都新建临时二维数组。 */
+    protected static final int[][] CHEST_NEIGHBOR_OFFSETS = {
+            {1, 0}, {-1, 0}, {0, 1}, {0, -1}
+    };
+
+
+    /** /xrs reload 切换到新的配置快照；旧会话仍持有它们自己的 Settings */
+    public void setSettings(SettingsSnapshot settings) {
+        if (settings != null) {
+            this.settings = settings;
+        }
+    }
+
+    /**
+     * 标记正在重载；期间新的搜刮请求直接返回，避免读到半新半旧的配置。
+     * <p>
+     * 这里采用“两阶段”而不是一直持有写锁：先置 reloading，再短暂拿写锁把
+     * 已经在临界区里的 startSearch 排空，随后立即释放。若一直持写锁去等待
+     * Folia 区域线程取消会话，而该区域线程正好阻塞在 readLock 上，就会互相等待。
+     * 释放写锁后 reloading 仍为 true，新请求会在拿读锁前就被拒绝，不会读配置。
+     */
+    public void beginReload() {
+        reloading = true;
+        reloadGate.writeLock().lock();
+        reloadGate.writeLock().unlock();
+    }
+
+    public void endReload() {
+        reloading = false;
+    }
+
+    /** 加载 points.yml；真正的文件解析与快照替换由 SearchPersistence 负责。 */
+    public void load() {
+        persistence.load();
+    }
+
+    /** 标记 points.yml 需要保存；持久化层负责合并同一秒内的多次写入。 */
+    public void save() {
+        persistence.save();
+    }
+
+    /** 重载前落盘尚未保存的改动。 */
+    public void flushIfDirty() {
+        persistence.flushIfDirty();
+    }
+
+    /** 管理命令/关服用：立即同步写盘。 */
+    public void saveNow() {
+        persistence.saveNow();
+    }
+
+    /** 关服时等待异步写盘完成；超时返回 false，由调用方记录。 */
+    public boolean awaitPendingWrites(long timeoutMillis) {
+        return persistence.awaitPending(timeoutMillis);
+    }
+
+    /**
+     * 批量删除点位冷却。管理命令/解绑不应因为存储短暂故障而直接抛异常：
+     * 点位映射仍按内存结果继续处理，旧冷却最多让该点暂时不可搜，
+     * 管理员可用 /xrs reset 再清一次，不能把已经完成的绑定/解绑卡死。
+     */
+    protected int removeCooldownsQuietly(Collection<String> keys, String action) {
+        if (keys == null || keys.isEmpty()) {
+            return 0;
+        }
+        try {
+            return storage.removePoints(keys);
+        } catch (Throwable exception) {
+            plugin.getLogger().warning(action + "失败（已继续处理点位）: " + exception.getMessage());
+            return 0;
+        }
+    }
+
+    /** 批量删除某个玩家的冷却；异常处理语义与 {@link #removeCooldownsQuietly(Collection, String)} 一致。 */
+    protected int removePlayerCooldownsQuietly(UUID uuid, Collection<String> keys, String action) {
+        if (uuid == null || keys == null || keys.isEmpty()) {
+            return 0;
+        }
+        try {
+            return storage.remove(uuid, keys);
+        } catch (Throwable exception) {
+            plugin.getLogger().warning(action + "失败（已继续处理点位）: " + exception.getMessage());
+            return 0;
+        }
+    }
+
+    /** 写冷却；失败时保留内存兜底，供 remaining() 失败关闭 */
+    protected boolean storeLastLoot(UUID uuid, String pointKey, long time) {
+        boolean ok;
+        try {
+            ok = storage.setLastLoot(uuid, pointKey, time);
+        } catch (Throwable exception) {
+            // Storage 是插件可替换边界；自定义实现抛异常时不能把整个开箱/收尾流程带崩，
+            // 按写入失败处理并保留内存兜底，后续读取仍能失败关闭。
+            ok = false;
+            if (settings.debug) {
+                settings.debug("冷却写入异常: 玩家=" + uuid + " key=" + pointKey
+                        + " 原因=" + exception.getMessage());
+            }
+        }
+        if (settings.debug) {
+            settings.debug("冷却写入: 玩家=" + uuid + " key=" + pointKey + " 时间=" + time + " 成功=" + ok);
+        }
+        if (ok) {
+            fallbackRemove(uuid, pointKey);
+        } else if (!fallbackPut(uuid, pointKey, time) && fallback.markLimitWarned()) {
+            plugin.getLogger().warning("存储写入持续失败，冷却兜底已超过 " + FallbackCooldownStore.MAX_ENTRIES
+                    + " 条；后续记录不再进入内存兜底（读取失败仍会按冷却处理）。");
+        }
+        return ok;
+    }
+
+    /** 读冷却；数据库读取异常时，如果有内存兜底就用兜底，否则交给调用方失败关闭 */
+    protected long readLastLoot(UUID uuid, String pointKey) {
+        Long fallback = fallbackGet(uuid, pointKey);
+        long value;
+        try {
+            value = storage.getLastLoot(uuid, pointKey);
+        } catch (Throwable exception) {
+            value = Storage.ERROR;
+            if (settings.debug) {
+                settings.debug("冷却读取异常: 玩家=" + uuid + " key=" + pointKey
+                        + " 原因=" + exception.getMessage());
+            }
+        }
+        if (value == Storage.ERROR) {
+            return fallback == null ? Storage.ERROR : fallback;
+        }
+        if (fallback != null && fallback > value) {
+            return fallback;
+        }
+        return value;
+    }
+
+    /** 取某个玩家/点位的兜底时间；没有时返回 null。 */
+    protected Long fallbackGet(UUID uuid, String pointKey) {
+        return fallback.get(uuid, pointKey);
+    }
+
+    /** 写入兜底时间；达到上限且没有旧记录时返回 false。 */
+    protected boolean fallbackPut(UUID uuid, String pointKey, long time) {
+        return fallback.put(uuid, pointKey, time);
+    }
+
+    /** 清除某个玩家/点位的内存兜底。 */
+    protected void clearFallback(UUID uuid, String pointKey) {
+        fallback.remove(uuid, pointKey);
+    }
+
+    /** 移除一个玩家/点位的兜底；没有记录时不改变计数。 */
+    protected void fallbackRemove(UUID uuid, String pointKey) {
+        fallback.remove(uuid, pointKey);
+    }
+
+    /** 点位被删除时清除它的所有内存兜底。 */
+    protected void clearFallbackForPoint(String pointKey) {
+        fallback.removePoint(pointKey);
+    }
+
+    /** 批量清除多个点位的兜底。 */
+    protected void clearFallbackForPoints(Set<String> pointKeys) {
+        fallback.removePoints(pointKeys);
+    }
+
+    /** 删除一个点位的全部分组。 */
+    protected void fallbackRemovePoint(String pointKey) {
+        fallback.removePoint(pointKey);
+    }
+
+    /** 清空全部兜底。 */
+    protected void fallbackClear() {
+        fallback.clear();
+    }
+
+    /** 冷却时间加法：任何溢出都按“永久”处理，绝不能让 long 回绕成负数绕过冷却。 */
+    protected static long addClamped(long base, long delta) {
+        if (delta <= 0L) {
+            return base;
+        }
+        return base > Long.MAX_VALUE - delta ? Long.MAX_VALUE : base + delta;
+    }
+
+    /** 整点向上取整；乘法溢出时回退到永久。 */
+    protected static long roundUpClamped(long value, long unit) {
+        if (unit <= 0L) {
+            return value;
+        }
+        long cycles = value / unit;
+        if (cycles >= Long.MAX_VALUE / unit) {
+            return Long.MAX_VALUE;
+        }
+        return (cycles + 1L) * unit;
+    }
+
+    /** 剩余冷却毫秒，0 表示可以搜刮 */
+    public long remaining(SearchPoint point, Player player) {
+        if (point == null) {
+            return 0L;
+        }
+        if (point.isPreview()) {
+            return 0L;
+        }
+        LootTable table = plugin.getLootManager().getTable(point.getPrimaryTable());
+        if (table == null) {
+            // 点位仍指向已删除的表时不能把“无表”当成“无冷却”放行；
+            // 正常开箱入口会先拒绝该点位，这里再失败关闭，保护 API / 命令调用方。
+            return Long.MAX_VALUE;
+        }
+        if (table.getResetMillis() == 0) {
+            return 0L;
+        }
+        // 个人冷却必须有玩家上下文；没有玩家时失败关闭，绝不能当作“无冷却”放行。
+        if (player == null && !table.isGlobal()) {
+            return Long.MAX_VALUE;
+        }
+        // reset-time: -1 表示一次性搜刮点：搜过之后永久不可再搜
+        if (table.getResetMillis() < 0) {
+            long last;
+            if (point.isVirtual()) {
+                last = readLastLoot(table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key());
+            } else if (table.isGlobal()) {
+                // 物理全服一次性点仍以 points.yml 的哨兵为主；同时兼容重载窗口里
+                // 旧会话写入存储的全局哨兵，避免重载后旧点对象被替换而丢失永久冷却。
+                last = point.getGlobalResetAt() > 0 ? 1L
+                        : readLastLoot(GLOBAL_UUID, point.key());
+            } else {
+                last = readLastLoot(player.getUniqueId(), point.key());
+            }
+            if (last == Storage.ERROR) {
+                return Long.MAX_VALUE;
+            }
+            return last > 0 ? Long.MAX_VALUE : 0L;
+        }
+        long now = System.currentTimeMillis();
+        // 现实方块的全服冷却在 points.yml 里存的是“下次可搜刮时间”，
+        // 不能再当成上次搜刮时间叠加一次 reset，否则会变成双倍冷却。
+        if (!point.isVirtual() && table.isGlobal()) {
+            long deadline = point.getGlobalResetAt();
+            if (deadline > now) {
+                return deadline - now;
+            }
+            // 旧会话可能在 reload 后（新 points.yml 已加载）才落冷却；
+            // 物理全服点额外查一次存储，避免这段窗口丢失冷却导致重复搜刮。
+            long last = readLastLoot(GLOBAL_UUID, point.key());
+            if (last == Storage.ERROR) {
+                return Long.MAX_VALUE;
+            }
+            if (last <= 0L) {
+                return 0L;
+            }
+            long reset = table.getResetMillis();
+            long storedDeadline = table.isRoundDown() && reset > 0
+                    ? roundUpClamped(last, reset) : addClamped(last, reset);
+            return Math.max(0L, storedDeadline - now);
+        }
+        long last = readLastLoot(
+                table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key());
+        if (settings.debug) {
+            settings.debug("冷却读取: 玩家=" + (table.isGlobal() ? "GLOBAL" : player.getName())
+                    + " key=" + point.key() + " last=" + last + " reset=" + table.getResetMillis()
+                    + " now=" + now);
+        }
+        if (last == Storage.ERROR) {
+            // 数据库读取失败时失败关闭：宁可显示“永久”也不能让全服在故障期间无限刷取。
+            return Long.MAX_VALUE;
+        }
+        if (last <= 0) {
+            return 0L;
+        }
+        long reset = table.getResetMillis();
+        long deadline = addClamped(last, reset);
+        // round-down：把上次搜刮时间向下取整到冷却单位，实现“整点刷新”
+        if (table.isRoundDown() && reset > 0) {
+            deadline = roundUpClamped(last, reset);
+        }
+        return Math.max(0L, deadline - now);
+    }
+
+    /** 是否仍在冷却中 */
+    public boolean isOnCooldown(SearchPoint point, Player player) {
+        if (point == null || player == null) {
+            return true;
+        }
+        if (player.hasPermission("xrsearch.bypass")) {
+            return false;
+        }
+        return remaining(point, player) > 0;
+    }
+
+    /** 记录已搜刮 */
+    public void markLooted(SearchPoint point, Player player) {
+        markLooted(point, player, null);
+    }
+
+    /**
+     * 记录已搜刮，并使用会话开始时持有的表计算冷却。
+     * <p>
+     * 会话进行期间管理员可能重载/改绑点位；如果这里重新按 point 当前绑定取表，
+     * 就会用新表的 reset-time 结算旧会话，轻则冷却时长错误，重则把一次性点写成可重复搜刮。
+     * 外部 API 仍可调用上面的两参数版本，按当前绑定解析。
+     */
+    public void markLooted(SearchPoint point, Player player, LootTable sessionTable) {
+        if (point == null || point.isPreview()) {
+            return;
+        }
+        LootTable table = sessionTable != null
+                ? sessionTable : plugin.getLootManager().getTable(point.getPrimaryTable());
+        if (table == null || table.getResetMillis() == 0) {
+            return;
+        }
+        if (player == null && !table.isGlobal()) {
+            // 个人冷却没有玩家 UUID 时不能写入；全局点仍可继续记 GLOBAL_UUID。
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (point.isVirtual()) {
+            storeLastLoot(table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key(), now);
+            // 虚拟点不在 points.yml 里；只有映射新增/变化时才需要写点位文件。
+            // 每次虚拟点都全量写 1 万点会制造无意义的磁盘 IO。
+            // 映射必须保存完整多表 spec，不能只写主表：CE/IA 自动绑定支持逗号多表，
+            // 只写主表会让重启后的虚拟点丢失副表奖励。
+            String spec = SearchPoint.canonicalTable(point.getTable());
+            if (spec.isEmpty()) {
+                spec = table.getName();
+            }
+            String previous = points.virtualGet(point.key());
+            if (previous != null
+                    && SearchPoint.canonicalTable(previous).equalsIgnoreCase(spec)) {
+                // 映射已存在：冷却已经写入 Storage，不需要为了同一张表全量写 points.yml。
+                return;
+            }
+            if (previous == null && points.virtualSize() >= MAX_VIRTUAL_TABLES) {
+                if (!virtualLimitWarned) {
+                    virtualLimitWarned = true;
+                    plugin.getLogger().warning("虚拟点映射超过 " + MAX_VIRTUAL_TABLES
+                            + " 条，新 CE/IA 方块不再写入 points.yml（冷却仍生效）。");
+                }
+                return;
+            }
+            points.virtualPut(point.key(), spec);
+            save();
+            return;
+        }
+        if (table.getResetMillis() < 0) {
+            // 一次性搜刮点：写入哨兵值，之后 remaining 返回“永久”
+            if (table.isGlobal()) {
+                point.setGlobalResetAt(Long.MAX_VALUE);
+                storeLastLoot(GLOBAL_UUID, point.key(), now);
+                save();
+            } else {
+                storeLastLoot(player.getUniqueId(), point.key(), now);
+            }
+            return;
+        }
+        if (settings.debug) {
+            settings.debug("记录冷却: key=" + point.key() + " 表=" + table.getName());
+        }
+        long reset = table.getResetMillis();
+        long next = addClamped(now, reset);
+        if (table.isRoundDown() && reset > 0) {
+            // 全局点存的是“下次可搜时间”，必须在这里就按整点取整；
+            // 否则 remaining() 对全局点直接返回 deadline，round-down 会失效。
+            next = roundUpClamped(now, reset);
+        }
+        if (table.isGlobal()) {
+            point.setGlobalResetAt(next);
+            // 除 points.yml 的“下次可搜时间”外，再落一条全服记录；
+            // 主要覆盖 Folia 重载时旧会话在新点位加载后才结束的窗口。
+            storeLastLoot(GLOBAL_UUID, point.key(), now);
+            save();
+        } else {
+            storeLastLoot(player.getUniqueId(), point.key(), now);
+        }
+    }
+
+    /** 清除某个玩家的冷却 */
+    public synchronized int resetPlayer(Player player, String tableName) {
+        if (player == null) {
+            return 0;
+        }
+        int count = 0;
+        boolean all = tableName == null || tableName.equalsIgnoreCase("all");
+        boolean pointsChanged = false;
+        List<String> personalKeys = new ArrayList<String>();
+        List<String> virtualGlobalKeys = new ArrayList<String>();
+        List<String> physicalGlobalKeys = new ArrayList<String>();
+        for (SearchPoint point : points.values()) {
+            // 冷却只由主表决定。点位同时绑定 A、B 时，重置副表 B 不能清掉
+            // 主表 A 的个人/全局冷却，否则玩家可以借重置副表提前搜刮 A。
+            if (!all && !isPrimaryTable(point, tableName)) {
+                continue;
+            }
+            personalKeys.add(point.key());
+            clearFallback(player.getUniqueId(), point.key());
+            clearFallback(GLOBAL_UUID, point.key());
+            if (point.getGlobalResetAt() != 0L) {
+                point.setGlobalResetAt(0L);
+                pointsChanged = true;
+            }
+            LootTable pointTable = plugin.getLootManager().getTable(point.getPrimaryTable());
+            // 只有全服点才存在 GLOBAL_UUID 记录；个人点的记录在玩家名下，
+            // 绝不能调用 removePoints 把其他玩家的个人冷却一起清掉。
+            if (pointTable != null && pointTable.isGlobal()) {
+                physicalGlobalKeys.add(point.key());
+            }
+        }
+        for (Map.Entry<String, String> entry : new ArrayList<Map.Entry<String, String>>(points.virtualEntrySet())) {
+            if (!all && !isPrimarySpec(entry.getValue(), tableName)) {
+                continue;
+            }
+            personalKeys.add(entry.getKey());
+            LootTable virtualTable = plugin.getLootManager().getTable(primaryTableOfSpec(entry.getValue()));
+            // 个人虚拟点（CE/IA 自动绑定）只清当前玩家，绝不能 removePoints 清掉全服所有玩家。
+            if (virtualTable != null && virtualTable.isGlobal()) {
+                virtualGlobalKeys.add(entry.getKey());
+            }
+            clearFallback(player.getUniqueId(), entry.getKey());
+            clearFallback(GLOBAL_UUID, entry.getKey());
+        }
+        // 10,000 个点逐个 DELETE 会让 /xrs reset 卡住主线程；改为一次批量删除。
+        if (!personalKeys.isEmpty()) {
+            count += removePlayerCooldownsQuietly(player.getUniqueId(), personalKeys, "清除玩家个人冷却");
+        }
+        // 虚拟点/物理全服点的全局记录都存在 GLOBAL_UUID。
+        java.util.List<String> globalKeys = new ArrayList<String>(virtualGlobalKeys);
+        globalKeys.addAll(physicalGlobalKeys);
+        if (!globalKeys.isEmpty()) {
+            count += removeCooldownsQuietly(globalKeys, "清除全服点位冷却");
+        }
+        // 没有点位内存变化时不需要重写 points.yml；存储删除已经独立完成。
+        if (pointsChanged) {
+            saveNow();
+        }
+        return count;
+    }
+
+    /** 清除某个表所有玩家（含离线）的冷却 */
+    public synchronized int resetTable(String tableName) {
+        boolean all = tableName != null && tableName.equalsIgnoreCase("all");
+        boolean pointsChanged = false;
+        Set<String> keys = new HashSet<String>();
+        for (SearchPoint point : points.values()) {
+            // 与 resetPlayer 同理：副表没有独立冷却，不能清掉主表的记录。
+            if (!all && !isPrimaryTable(point, tableName)) {
+                continue;
+            }
+            keys.add(point.key());
+            if (point.getGlobalResetAt() != 0L) {
+                point.setGlobalResetAt(0L);
+                pointsChanged = true;
+            }
+        }
+        for (Map.Entry<String, String> entry : points.virtualEntrySet()) {
+            if (all || isPrimarySpec(entry.getValue(), tableName)) {
+                keys.add(entry.getKey());
+                // 只清冷却，不解除 CE/IA 自动绑定的虚拟键；解绑只在删表或 /xrs unlink 时发生。
+            }
+        }
+        int count = removeCooldownsQuietly(keys, "按表清除全服冷却");
+        // 内存兜底也必须一并清除，否则数据库写入失败过的点会在 reset 后继续冷却。
+        // 兜底已按 pointKey 分组：全表重置直接清空；指定表只删本次匹配到的点位分组，
+        // 不再遍历全部兜底记录，也不会误删其他表/其他玩家的个人冷却。
+        if (all) {
+            fallbackClear();
+        } else {
+            for (String key : keys) {
+                fallbackRemovePoint(key);
+            }
+        }
+        if (pointsChanged) {
+            saveNow();
+        }
+        return count;
+    }
+
+    protected long maxResetMillis(Collection<String> tableNames) {
+        long max = 0L;
+        if (tableNames == null) {
+            return max;
+        }
+        for (String name : tableNames) {
+            LootTable table = plugin.getLootManager().getTable(name);
+            if (table == null) {
+                continue;
+            }
+            long reset = table.getResetMillis();
+            if (reset < 0L) {
+                return -1L;
+            }
+            if (reset > max) {
+                max = reset;
+            }
+        }
+        return max;
+    }
+
+    /** 多表 spec 的主表（第一张表）；规范化为空时返回 null。 */
+    protected static String primaryTableOfSpec(String spec) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty()) {
+            return null;
+        }
+        int comma = canonical.indexOf(',');
+        return comma < 0 ? canonical : canonical.substring(0, comma);
+    }
+
+    /** 多表 spec 是否包含指定表（大小写不敏感）。 */
+    protected static boolean specContainsTable(String spec, String table) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty() || table == null) {
+            return false;
+        }
+        for (String name : canonical.split(",")) {
+            if (name.equalsIgnoreCase(table)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 冷却/重置只认主表；副表不能单独清掉主表的冷却。 */
+    protected static boolean isPrimarySpec(String spec, String tableName) {
+        String primary = primaryTableOfSpec(spec);
+        return primary != null && tableName != null && primary.equalsIgnoreCase(tableName);
+    }
+
+    /** 把 spec 里所有旧表名替换为新表名，返回规范化后的新 spec。 */
+    protected static String replaceTableInSpec(String spec, String oldName, String newName) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty()) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder(canonical.length() + 16);
+        for (String part : canonical.split(",")) {
+            String name = part.trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append(',');
+            }
+            builder.append(name.equalsIgnoreCase(oldName) ? newName : name);
+        }
+        return SearchPoint.canonicalTable(builder.toString());
+    }
+
+    /** 从 spec 中移除指定表，返回规范化后的剩余 spec；没有剩余时为空串。 */
+    protected static String removeTableFromSpec(String spec, String table) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty() || table == null) {
+            return canonical;
+        }
+        StringBuilder builder = new StringBuilder(canonical.length());
+        for (String part : canonical.split(",")) {
+            String name = part.trim();
+            if (name.isEmpty() || name.equalsIgnoreCase(table)) {
+                continue;
+            }
+            if (builder.length() > 0) {
+                builder.append(',');
+            }
+            builder.append(name);
+        }
+        return SearchPoint.canonicalTable(builder.toString());
+    }
+
+    /** 虚拟点 spec 的所有表都存在才可用；任意一张缺失都清理整条映射。 */
+    protected boolean allTablesExist(String spec) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty()) {
+            return false;
+        }
+        for (String name : canonical.split(",")) {
+            if (plugin.getLootManager().getTable(name) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 多表 spec 的最大冷却；任意一张一次性表都按永久保护。 */
+    protected long maxResetMillisForSpec(String spec) {
+        String canonical = SearchPoint.canonicalTable(spec);
+        if (canonical.isEmpty()) {
+            return 0L;
+        }
+        return maxResetMillis(java.util.Arrays.asList(canonical.split(",")));
+    }
+
+    /** 某张表是否是该点位的主表（冷却与重置以主表为准；权限/条件/费用逐表校验） */
+    protected boolean isPrimaryTable(SearchPoint point, String tableName) {
+        return point != null && tableName != null
+                && point.getPrimaryTable() != null
+                && point.getPrimaryTable().equalsIgnoreCase(tableName);
+    }
+
+    /** 指定点位是否有进行中的会话；用于拒绝会破坏会话结算的改绑/解绑。 */
+    public boolean hasActiveSessionAt(String pointKey) {
+        if (pointKey == null) {
+            return false;
+        }
+        for (SearchSession session : sessions.values()) {
+            try {
+                if (session.getPoint() != null && pointKey.equals(session.getPoint().key())) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                // 忽略单个会话异常，继续检查
+            }
+        }
+        return false;
+    }
+
+    public boolean hasActiveSessionForTable(String tableName) {
+        if (tableName == null || tableName.trim().isEmpty()) {
+            return false;
+        }
+        for (SearchSession session : sessions.values()) {
+            try {
+                SearchPoint point = session.getPoint();
+                if (point != null && containsTable(point, tableName)) {
+                    return true;
+                }
+                // 点位可能在会话开始后被重载/改绑；会话自己持有的表才是真正会写冷却的表，
+                // 只检查 point 当前绑定会漏掉这类窗口。
+                LootTable sessionTable = session.getTable();
+                if (sessionTable != null && sessionTable.getName().equalsIgnoreCase(tableName)) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                // 忽略单个会话异常，继续检查
+            }
+        }
+        return false;
+    }
+
+    /** 点位是否绑定了某张表（支持多表） */
+    public boolean containsTable(SearchPoint point, String tableName) {
+        if (point == null || tableName == null) {
+            return false;
+        }
+        for (String name : point.getTableNames()) {
+            if (name.equalsIgnoreCase(tableName)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
