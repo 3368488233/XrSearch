@@ -9,6 +9,7 @@
 - 真实玩家协议客户端（Paper 1.16.5）：mineflayer Node.js 客户端（离线账号 `XrBot`）连接 Paper 1.16.5 测试服，预绑定 `points.yml` 点位 `world:0:70:-2 → civilian`。实测右键箱子打开 `民用物资箱` 63 格搜刮 GUI，点击揭示并跨两轮领取 leather/string/arrow/bread/apple，物品进入背包；冷却期内再次右键收到“这个容器已经被搜刮过了，4分57秒 后可以再次搜刮。”；控制台执行 `xrs reset civilian XrBot` 输出“已重置 XrBot 的 civilian 冷却 / 已清理 1 条过期记录”后，客户端再次打开 GUI 并领取 apple。日志 `verification/logs/real-player-1.16.5-h2-bot-1.5.44.log`。
 - MySQL/MariaDB 实库：本机启动 MariaDB 10.11.20（`127.0.0.1:3307/xrsearch`）。Paper 26.4 以 `storage.type=MYSQL` 启动，日志“MySQL 存储已连接：127.0.0.1:3307/xrsearch”，状态显示存储 MYSQL；`xrs reload`（104 ms）、`xrs points`、`xrs reset all`、`xrs status`、停服均正常，实库创建 `xrsearch_loot`、`xrsearch_loot_reservations`、`xrsearch_loot_migration_batches` 表（日志 `verification/logs/mysql-real-paper-26.4-console-1.5.44.log`、`mysql-real-mariadb-schema-and-row-1.5.44.txt`）。
 - 真实玩家 + 真实 MySQL 端到端：Paper 1.16.5 切换 `storage.type=MYSQL` 指向同一 MariaDB，mineflayer `XrBot` 首次开箱拾取 coal 后 `xrsearch_loot` 写入 1 行（point_key=`world:0:70:-2`）；再次右键读取 MySQL 冷却并被拒绝（4分57秒）；`xrs reset civilian XrBot` 从 MySQL 删除 1 行后再次开箱拾取 bread/apple，实库重新写入 1 行。日志 `verification/logs/real-player-1.16.5-mysql-bot-and-server-1.5.44.log` 与实库查询 `mysql-real-mariadb-schema-and-row-1.5.44.txt`。
+- 工作流稳定性加固与最终 CI：推送文档期间先后暴露三处真实 CI 问题并全部修复——`build.sh` 下载 Maven Central 依赖遇 429 限流（run `50082039201`）、服务端矩阵对 Folia 异步重载固定 sleep 3 秒误判（run `50084642904`）、workflow 内联 urllib 下载 Purpur 返回 `IncompleteRead`（run `50085762894`）。对应修复为 `ecc6917`（curl `--retry-all-errors` + 多备用 Maven 源）、`6ffb668`（轮询重载/状态日志最长 40s/20s）、`86fb473` 与 `36f5984`（新增 `verification/download-ci-servers.py` 对 JSON 指数退避重试、对 40MB+ 服务端 jar 用 curl 重试并校验 zip 结构，workflow 改为调用该脚本）。最终 CI run `50090045564`（head `36f5984`）6 个 job（JDK 8/17/21/25、quality、server-matrix Paper/Purpur/Folia）的 conclusion 均为 success；本地 `bash verification/check-doc-links.sh` 通过。
 - 修复前失败证据：`prefix-00-baseline-ed7cc80-compile-failure-1.5.44.log` 为修复前源码基线 `ed7cc80` 拷入最终测试后的真实编译失败日志（缺少 ClaimJournal/StagedLoad/recoverPendingClaims 等新 API）；另在临时 worktree 对最终代码 `1d696f0` 逐项定向回退行为后运行对应定向测试，得到 10 份真实断言失败日志 `verification/logs/prefix-01..10-*.log`（覆盖删除失败伪成功、Folia 退出 starting 清理、重载 stage 快照、领取 WAL 恢复、主线程禁 JDBC、YAML 写放大合并、关服 saveNow 拒绝、GUI 主线程写盘、重载旧表引用拒绝、auto 取消回滚）。
 - Folia 26.3 真实协议客户端实机（开始期间退出重进）：通过 ViaVersion 5.13.2 + ViaBackwards 5.13.2 + ViaRewind 4.2.1 协议翻译，使 mineflayer 1.16.5 协议客户端接入 Folia 26.3 测试服（服务端日志显示 XrSearch 1.5.44 正常启用）。实测①正常开箱：右键 `world:0:70:-2` 打开“民用物资箱”63 格 GUI，点击揭示并领取 apple/arrow 到背包，随后再次右键收到冷却提示“4分54秒”；日志 `verification/logs/real-player-folia-26.3-open-pickup-1.5.44.log`。②开始期间退出重进：FIRST 客户端右键后 60ms 立即断开（异步 starting 租约阶段退出），1.5s 后同账号 REJOIN 重连，立即再次右键成功打开 GUI 并领取 apple/arrow/bread，随后冷却拒绝，服务端 `/xrs status` 显示会话:0；日志 `verification/logs/real-player-folia-26.3-quit-rejoin-1.5.44.log`。两份 Folia 服务端日志无 ERROR/SEVERE/ThreadAccess（仅缺可选依赖/旧粒子名的 WARN）。
 - 仍存在的环境边界（如实记录）：未使用官方 Mojang 图形客户端，真实玩家链路由独立协议客户端 mineflayer 完成；Paper 26.4 RC2 上 ViaVersion 5.13.2 启用时报“Server version has not been loaded yet, cannot register additional listeners”，无法用 1.16.5 协议客户端接入 26.4（记录 `verification/logs/paper-26.4-viaversion-client-incompat-1.5.44.log`），因此 Paper 26.4 玩家开箱仍由自动化测试/控制台矩阵与 MySQL 实库覆盖；MySQL 实库读写/删除由 Paper 1.16.5 真实 bot（H2 与 MySQL 各一轮）与 Paper 26.4 控制台共同验证，MariaDB 测试实例使用本地 `--skip-grant-tables` 无密码模式（仅测试用途）。
@@ -28,7 +29,7 @@
 - 工作流：`.github/workflows/ci.yml` 与 `release.yml` 已在本地更新为 JDK 8/17/21/25 矩阵、JDK17 矩阵内 `-Pquality verify`、全部 Action 固定 40 位 SHA、CI 顶层 `contents: read`、Release 仅 tag 触发且 `release` job `needs: [test, quality]`、写权限只授予 `release` job、资产上传后下载校验 SHA-256；本地提交 `498613e`（`workflow-updates` 分支）。当前推送 token 只有 `repo` scope、缺少 `workflow` scope，推送被拒（日志 `verification/logs/github-workflow-push-blocked-1.5.44.txt`），无法把 `.github/workflows` 变更推送到远端；远端 master 与 Actions 仍是旧版，**未取得远端 Actions/质量门禁 Release 成功运行证据**。
 - 远端实际运行与 Release：旧版 CI run `50072304419`（head `2e773d0a`，JDK 8/17/21 `mvn -B verify`）success；旧版 Release run `50072318404`（tag v1.5.44，无质量门）success 并创建了 Release；随后本地用产物替换为可复现构建 JAR（SHA-256 `84acade2...`），更新 Release 正文记录源提交/版本/构建命令/校验和并下载复核通过（`verification/logs/github-actions-1.5.44.txt`、`release-verify-1.5.44.txt`）。
 - 未覆盖/外部限制（如实记录，未宣称满分）：(1) 缺具备 GitHub `workflow` scope 的凭据，无法推送工作流并触发远端 quality/OSV 门禁 Release；(2) 测试环境没有 Minecraft 客户端/机器人、MySQL/MariaDB 实库实例，服务端矩阵未执行真实玩家右键开箱/拾取、`/xrs reset` 玩家链路、Folia 开始期间退出重进与 MySQL 实库日志；这些链路由 FakeBukkit/H2 自动化测试（SearchFlowTest、SearchClaimRecoveryTest、FoliaStartCleanupTest、SqlStorageTest/ConcurrencyTest）覆盖；(3) 新测试未留存“修复前失败”历史日志，只有修复前源码基线 `ed7cc80` 与修复后通过日志。
-- 上述 (1)(2) 项及 (3) 的本地证据已在下一节“第二轮”更新：工作流已通过 GitHub 网页提交并取得远端 CI 成功运行，真实协议客户端 + MariaDB 实库验证完成，并补充基线编译失败与 10 份定向回退断言失败日志；Folia 26.3/Paper 26.4 真人协议客户端与官方图形客户端仍受协议/环境限制。
+- 上述 (1)(2) 项及 (3) 的本地证据已在下一节“第二轮”更新：工作流已通过 GitHub 网页提交并取得远端 CI 成功运行，真实协议客户端 + MariaDB 实库验证完成，并补充基线编译失败与 10 份定向回退断言失败日志；Folia 26.3 真实协议客户端已由 ViaVersion 验证（含开始期间退出重进），仅 Paper 26.4 真实协议客户端受 ViaVersion 5.13.2 与 Paper 26.4 RC2 兼容性限制，未使用官方 Mojang 图形客户端。
 
 ## 2026-12-17 整改复验
 
@@ -97,11 +98,8 @@
 
 ## GitHub Actions 持续集成
 
-- 远端 `master` 当前仍是旧版工作流；1.5.43 的工作流更新稿在本地分支 `workflow-updates`（commit `1185cb1`）中，包含
-  `.github/workflows/ci.yml`（JDK 8/17/25 测试矩阵、quality 静态检查与 OSV 依赖漏洞扫描、Paper/Purpur/Folia 冒烟）
-  与 `.github/workflows/release.yml`（完整验证与许可证检查通过后才发布），需具备 `workflow` scope 的账号推送。
-- Actions 是否在远端启用并实际执行取决于仓库 Settings → Actions 及推送凭据权限；未取得 Actions 页面运行结论前，
-  本文件不声明任何远端运行结果。本地等价命令见 README“CI 与发布”。
+- 历史记录（1.5.43 阶段）：当时 `master` 仍为旧版工作流，更新稿保存在本地分支 `workflow-updates`（commit `1185cb1`）。
+- 最新状态（1.5.44 第二轮）：新版 `.github/workflows/ci.yml` 与 `.github/workflows/release.yml` 已通过网页提交到远端 `master` 并在 GitHub Actions 实际执行；最终 CI run `50090045564`（head `36f5984`）的 JDK 8/17/21/25、quality、server-matrix 共 6 个 job 的 conclusion 均为 success；门禁 Release run `50081236375` 的 6 个 job conclusion 均为 success。CI 稳定性修复：`ecc6917` 给 `build.sh` 依赖下载增加 429 重试与备用 Maven 源；`6ffb668` 让服务端矩阵轮询异步重载/状态日志；`86fb473`+`36f5984` 新增 `verification/download-ci-servers.py`（重试 + jar 完整性校验）并由工作流调用。
 
 ## 自动化测试与覆盖率
 
