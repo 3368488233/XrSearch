@@ -16,10 +16,10 @@ SPIGOT_SHA="2e192832b9ddb70d89b376559282969371d9b062110d5b93aa698ae9784f8608"
 SPIGOT_URL="https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/spigotmc/spigot-api/1.8.8-R0.1-SNAPSHOT/${SPIGOT_NAME}"
 H2_NAME="h2.jar"
 H2_SHA="b9d8f19358ada82a4f6eb5b174c6cfe320a375b5a9cb5a4fe456d623e6e55497"
-H2_URL="https://repo1.maven.org/maven2/com/h2database/h2/2.2.224/h2-2.2.224.jar"
+H2_URL="https://repo1.maven.org/maven2/com/h2database/h2/2.2.224/h2-2.2.224.jar https://repo.maven.apache.org/maven2/com/h2database/h2/2.2.224/h2-2.2.224.jar https://maven.aliyun.com/repository/public/com/h2database/h2/2.2.224/h2-2.2.224.jar"
 MYSQL_NAME="mysql-connector-j-8.4.0.jar"
 MYSQL_SHA="d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5"
-MYSQL_URL="https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar"
+MYSQL_URL="https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar https://maven.aliyun.com/repository/public/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -42,12 +42,28 @@ verify_or_fetch() {
   echo "下载依赖 $name ..."
   local tmp="$LIB_DIR/.${name}.download.$$"
   rm -f "$tmp"
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsSL --retry 3 --connect-timeout 15 --max-time 300 -o "$tmp" "$url"
-  elif command -v wget >/dev/null 2>&1; then
-    wget -q --tries=3 --timeout=30 -O "$tmp" "$url"
-  else
-    echo "错误: 缺少 $name，且系统没有 curl/wget 可下载。请手动放到 $target" >&2
+  # 支持空格分隔的多个备用源；遇到 Maven Central 429 限流或网络抖动时自动切换。
+  local got=0 candidate
+  for candidate in $url; do
+    rm -f "$tmp"
+    if command -v curl >/dev/null 2>&1; then
+      if curl -fsSL --retry 4 --retry-delay 2 --retry-all-errors --connect-timeout 15 --max-time 300 -o "$tmp" "$candidate"; then
+        got=1; break
+      fi
+    elif command -v wget >/dev/null 2>&1; then
+      if wget -q --tries=4 --timeout=30 --retry-connrefused -O "$tmp" "$candidate"; then
+        got=1; break
+      fi
+    else
+      echo "错误: 缺少 $name，且系统没有 curl/wget 可下载。请手动放到 $target" >&2
+      exit 1
+    fi
+    echo "警告: $name 从 $candidate 下载失败，尝试下一个备用源 ..." >&2
+    sleep 1
+  done
+  if [ "$got" != "1" ]; then
+    rm -f "$tmp"
+    echo "错误: $name 所有下载源均失败，请稍后重试或手动放到 $target" >&2
     exit 1
   fi
   local actual
