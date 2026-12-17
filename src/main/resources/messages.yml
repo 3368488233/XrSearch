@@ -116,6 +116,7 @@ command:
 
 search:
   progress: '&a搜索中 &7%bar% &a%progress%%'
+  loading: '&7正在读取容器状态...'
   finish: '&a搜索完成！共找到 &e%amount% &a件物品。'
   empty: '&7这个容器是空的...'
   cooldown: '&c这个容器已经被搜刮过了，&e%time% &c后可以再次搜刮。'

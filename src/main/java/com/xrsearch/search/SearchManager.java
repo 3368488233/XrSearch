@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -159,8 +160,11 @@ public class SearchManager extends SearchManagerPointLayer {
                 plugin.getMessages().send(player, "search.already-open");
                 return false;
             }
+            // handedOff=true 表示冷却查询走异步，starting 标记由回调 continuation 的 finally 清除；
+            // 否则由本方法 finally 立即清除（YAML 默认同步回调路径保持原有行为）。
+            final boolean[] handedOff = {false};
             try {
-                return startSearchInternal(player, point, ignoreEmptyHand, playerId);
+                return startSearchInternal(player, point, ignoreEmptyHand, playerId, handedOff);
             } catch (Throwable exception) {
                 // 外部事件、物品构建或第三方 API 的意外异常不能把玩家永久卡在“正在搜刮”。
                 plugin.getLogger().log(Level.WARNING, "创建搜刮会话失败: " + exception.getMessage(), exception);
@@ -175,7 +179,9 @@ public class SearchManager extends SearchManagerPointLayer {
                 }
                 return false;
             } finally {
-                sessions.clearStarting(playerId);
+                if (!handedOff[0]) {
+                    sessions.clearStarting(playerId);
+                }
             }
         } finally {
             reloadGate.readLock().unlock();
@@ -204,7 +210,7 @@ public class SearchManager extends SearchManagerPointLayer {
     }
 
     private boolean startSearchInternal(Player player, SearchPoint point, boolean ignoreEmptyHand,
-                                        UUID playerId) {
+                                        UUID playerId, boolean[] handedOff) {
         // 重载会在事件取点与下一 tick 真正开始之间替换点位对象；
         // 物理点必须用当前 map 里的对象，否则旧对象上的全服冷却无法写回 points.yml。
         if (!point.isVirtual()) {
@@ -300,9 +306,21 @@ public class SearchManager extends SearchManagerPointLayer {
             }
         }
 
-        // 先占点位锁，再抽奖：否则两个玩家同时打开同一个箱子会各自触发
+        // 先占点位锁，再查询冷却/抽奖：否则两个玩家同时打开同一个箱子会各自触发
         // XrSearchEvent/XrLootEvent 并各自抽一次奖，失败者随后才收到 busy，
         // 外部监听器与随机数已经被无意义地消费。
+        return tryStart(player, point, tables, table, cost, playerId, handedOff);
+    }
+
+    /**
+     * 占锁后进入异步冷却查询：remaining 的计算不再在主线程直接查库。
+     * SQL 存储的异步冷却接口内部通过 Scheduler.runAsync 查询；回调再用
+     * Scheduler.runFor(player, ...) 切回玩家区域继续扣费/抽奖/session.open。
+     * YAML 默认同步回调在同一线程直接继续，保持原有测试与玩家体验不变。
+     */
+    private boolean tryStart(final Player player, final SearchPoint point, final List<LootTable> tables,
+                             final LootTable table, final double cost, final UUID playerId,
+                             final boolean[] handedOff) {
         if (!acquirePointLock(point.key(), playerId)) {
             if (sessions.containsKey(playerId)) {
                 plugin.getMessages().send(player, "search.already-open");
@@ -312,129 +330,238 @@ public class SearchManager extends SearchManagerPointLayer {
             Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
             return false;
         }
-        // 拿到点位锁后再检查冷却：这是本流程唯一的冷却查询，既避免 H2/MySQL
-        // 每次开箱读两遍数据库，也能覆盖并发玩家刚完成搜刮的窗口。
-        long lockedCooldown = remaining(point, player);
-        if (lockedCooldown > 0 && !player.hasPermission("xrsearch.bypass")) {
-            releasePointLock(point.key(), playerId);
-            String path = table.isGlobal() ? "search.cooldown-global" : "search.cooldown";
-            plugin.getMessages().send(player, path,
-                    "time", Text.formatTime(lockedCooldown));
-            Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
-            return false;
+        final long now = System.currentTimeMillis();
+        // 预览或 reset-time=0 的表没有冷却，不需要查库；直接同步走原流程。
+        if (point.isPreview() || table.getResetMillis() == 0) {
+            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now);
         }
-
-        // 抽取战利品（支持同一容器绑定多张表，逐表汇总）
-        RollResult result = new RollResult();
-        for (LootTable lootTable : tables) {
-            result.merge(plugin.getLootManager().getRoller().roll(lootTable, player, plugin.getLootManager()));
+        handedOff[0] = true;
+        if (storage.isCooldownAsync()) {
+            // 异步查库期间给玩家反馈，同时 sessions.starting 已冻结重复交互入口。
+            plugin.getMessages().send(player, "search.loading");
         }
-        // 全局公共奖池
-        if (settings.globalLootEnabled) {
-            for (String globalName : settings.globalLootTables) {
-                LootTable global = plugin.getLootManager().getTable(globalName);
-                if (global != null && global.isEnabled() && global.isAvailableTo(player)) {
-                    result.merge(plugin.getLootManager().getRoller().roll(global, player, plugin.getLootManager()));
+        final Thread caller = Thread.currentThread();
+        final UUID cooldownUuid = table.isGlobal() ? GLOBAL_UUID : playerId;
+        final boolean[] syncHandled = {false};
+        final boolean[] syncResult = {false};
+        // 拿到点位锁后再检查冷却：这是本流程唯一的冷却查询；异步读取避免主线程 JDBC 阻塞。
+        readLastLootAsync(cooldownUuid, point.key(), new Consumer<Long>() {
+            @Override
+            public void accept(final Long resolved) {
+                final long last = resolved == null ? Storage.ERROR : resolved.longValue();
+                final Runnable continuation = new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean result = completeTryStart(player, point, tables, table, cost, playerId, last, now);
+                        if (Thread.currentThread() == caller) {
+                            syncResult[0] = result;
+                        }
+                    }
+                };
+                if (Thread.currentThread() == caller) {
+                    continuation.run();
+                    syncHandled[0] = true;
+                } else {
+                    try {
+                        Scheduler.runFor(player, continuation);
+                    } catch (Throwable failure) {
+                        cleanupDispatchFailure(player, point, playerId, failure);
+                    }
                 }
             }
-        }
-        if (result.isEmpty()) {
-            releasePointLock(point.key(), playerId);
-            plugin.getMessages().send(player, "search.empty");
-            Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
-            return false;
-        }
+        });
+        // 同步回调（YAML）返回真实开箱结果；异步回调返回“请求已受理”，后续由回调结算。
+        return syncHandled[0] ? syncResult[0] : true;
+    }
 
-        // 对外 API 事件：允许其它插件修改或取消战利品
-        XrLootEvent lootEvent =
-                new XrLootEvent(player, table, result);
+    /** 异步回调切回玩家区域后的实际开箱流程：重新校验快照，再扣费/抽奖/打开会话。 */
+    private boolean completeTryStart(final Player player, final SearchPoint initialPoint,
+                                     final List<LootTable> tables, final LootTable table,
+                                     final double cost, final UUID playerId,
+                                     final long last, final long now) {
+        final boolean inlineLockHeld = reloadGate.getReadHoldCount() > 0;
+        if (!inlineLockHeld) {
+            reloadGate.readLock().lock();
+        }
         try {
-            Bukkit.getPluginManager().callEvent(lootEvent);
-        } catch (Throwable exception) {
-            plugin.getLogger().log(Level.WARNING, "XrLootEvent 监听器异常: " + exception.getMessage(), exception);
-        }
-        // 外部插件可以直接操作事件里的物品/命令列表，事件结束后必须重新校正上限与品质对齐，
-        // 否则超过 45 件时会话永远无法完成，或者金额/命令无界增长。
-        result.normalize();
-        if (lootEvent.isCancelled() || lootEvent.getResult().isEmpty()) {
-            releasePointLock(point.key(), playerId);
-            return false;
-        }
-
-        // 扣费。paid 必须在 try 外可见：扣费成功后哪怕只是提示消息抛异常，
-        // 也必须走退款路径，不能让窄窗口异常吞掉玩家的钱。
-        boolean paid = false;
-        if (cost > 0) {
-            if (!VaultHook.withdraw(player, cost)) {
-                releasePointLock(point.key(), playerId);
-                plugin.getMessages().send(player, "general.no-economy");
+            if (reloading || !player.isOnline()) {
+                releasePointLock(initialPoint.key(), playerId);
+                if (player.isOnline()) {
+                    plugin.getMessages().send(player, "search.failed");
+                }
                 return false;
             }
-            paid = true;
-        }
-
-        SearchSession session = null;
-        try {
-            if (paid) {
-                plugin.getMessages().send(player, "search.paid", "cost", String.valueOf(cost));
-            }
-            session = new SearchSession(plugin, player, point, table, result, cost);
-            // 正常路径下这里必为空；一旦已有会话，绝不能用 put 覆盖。
-            // 覆盖会让旧会话失去 map 引用，却仍持有界面/点位锁和结算责任。
-            SearchSession previous = sessions.putIfAbsent(playerId, session);
-            if (previous != null) {
-                // 新会话尚未 open，立即按取消路径退款。
-                // 注意：如果 previous 绑定的正是同一个点位，点位锁属于 previous；
-                // 这里无条件释放会拆掉正在进行的旧会话锁，让第三个玩家可重复开箱。
-                // 只有 previous 在不同点位时，本次 acquirePointLock 拿到的才是孤儿锁，
-                // 必须释放，避免该点位永久锁死。
-                SearchPoint previousPoint = previous.getPoint();
-                boolean samePoint = previousPoint != null
-                        && point.key().equals(previousPoint.key());
-                if (!samePoint) {
+            SearchPoint point = initialPoint;
+            if (!point.isVirtual()) {
+                SearchPoint currentPoint = points.get(point.key());
+                // 异步查库期间释放过读锁，点位可能被重载替换/解绑；旧对象不能继续用于结算。
+                if (currentPoint == null || currentPoint != point) {
                     releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "search.failed");
+                    return false;
                 }
-                session.endQuietly();
-                plugin.getMessages().send(player, "search.already-open");
+            }
+            for (LootTable candidate : tables) {
+                LootTable currentTable = plugin.getLootManager().getTable(candidate.getName());
+                if (currentTable != candidate || !candidate.isEnabled()) {
+                    releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "search.failed");
+                    return false;
+                }
+            }
+            long lockedCooldown = remainingFromLast(point, player, last, now);
+            if (lockedCooldown > 0 && !player.hasPermission("xrsearch.bypass")) {
+                releasePointLock(point.key(), playerId);
+                String path = table.isGlobal() ? "search.cooldown-global" : "search.cooldown";
+                plugin.getMessages().send(player, path,
+                        "time", Text.formatTime(lockedCooldown));
+                Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
                 return false;
             }
-            session.open();
-            return true;
-        } catch (Throwable exception) {
-            if (session != null) {
-                // 先让会话完成退款/剩余物结算，再在 finally 中释放会话与点位锁。
-                // 反过来的顺序会让另一个玩家在本会话结算完成前抢到同一地点，
-                // 旧会话随后又把冷却/剩余物写回，形成极难复现的并发窗口。
-                try {
-                    // 会话内部会关闭属于本会话的界面、退还花费并清理点位锁；
-                    // 不能在 session == null 时无条件 player.closeInventory()，否则创建失败
-                    // 会把玩家当前打开的其他插件界面一并关掉。
-                    session.endQuietly();
-                } finally {
-                    removeSession(player, session);
-                    // sessions.put 本身失败时 removeSession 找不到当前会话，点位锁会残留；
-                    // 确认该玩家已无会话后再释放，避免误删同一监视器内刚建立的新会话锁。
-                    if (!sessions.containsKey(playerId)) {
+
+            // 抽取战利品（支持同一容器绑定多张表，逐表汇总）
+            RollResult result = new RollResult();
+            for (LootTable lootTable : tables) {
+                result.merge(plugin.getLootManager().getRoller().roll(lootTable, player, plugin.getLootManager()));
+            }
+            // 全局公共奖池
+            if (settings.globalLootEnabled) {
+                for (String globalName : settings.globalLootTables) {
+                    LootTable global = plugin.getLootManager().getTable(globalName);
+                    if (global != null && global.isEnabled() && global.isAvailableTo(player)) {
+                        result.merge(plugin.getLootManager().getRoller().roll(global, player, plugin.getLootManager()));
+                    }
+                }
+            }
+            if (result.isEmpty()) {
+                releasePointLock(point.key(), playerId);
+                plugin.getMessages().send(player, "search.empty");
+                Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
+                return false;
+            }
+
+            // 对外 API 事件：允许其它插件修改或取消战利品
+            XrLootEvent lootEvent =
+                    new XrLootEvent(player, table, result);
+            try {
+                Bukkit.getPluginManager().callEvent(lootEvent);
+            } catch (Throwable exception) {
+                plugin.getLogger().log(Level.WARNING, "XrLootEvent 监听器异常: " + exception.getMessage(), exception);
+            }
+            // 外部插件可以直接操作事件里的物品/命令列表，事件结束后必须重新校正上限与品质对齐，
+            // 否则超过 45 件时会话永远无法完成，或者金额/命令无界增长。
+            result.normalize();
+            if (lootEvent.isCancelled() || lootEvent.getResult().isEmpty()) {
+                releasePointLock(point.key(), playerId);
+                return false;
+            }
+
+            // 扣费。paid 必须在 try 外可见：扣费成功后哪怕只是提示消息抛异常，
+            // 也必须走退款路径，不能让窄窗口异常吞掉玩家的钱。
+            boolean paid = false;
+            if (cost > 0) {
+                if (!VaultHook.withdraw(player, cost)) {
+                    releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "general.no-economy");
+                    return false;
+                }
+                paid = true;
+            }
+
+            SearchSession session = null;
+            try {
+                if (paid) {
+                    plugin.getMessages().send(player, "search.paid", "cost", String.valueOf(cost));
+                }
+                session = new SearchSession(plugin, player, point, table, result, cost);
+                // 正常路径下这里必为空；一旦已有会话，绝不能用 put 覆盖。
+                // 覆盖会让旧会话失去 map 引用，却仍持有界面/点位锁和结算责任。
+                SearchSession previous = sessions.putIfAbsent(playerId, session);
+                if (previous != null) {
+                    // 新会话尚未 open，立即按取消路径退款。
+                    // 注意：如果 previous 绑定的正是同一个点位，点位锁属于 previous；
+                    // 这里无条件释放会拆掉正在进行的旧会话锁，让第三个玩家可重复开箱。
+                    // 只有 previous 在不同点位时，本次 acquirePointLock 拿到的才是孤儿锁，
+                    // 必须释放，避免该点位永久锁死。
+                    SearchPoint previousPoint = previous.getPoint();
+                    boolean samePoint = previousPoint != null
+                            && point.key().equals(previousPoint.key());
+                    if (!samePoint) {
                         releasePointLock(point.key(), playerId);
                     }
+                    session.endQuietly();
+                    plugin.getMessages().send(player, "search.already-open");
+                    return false;
                 }
-            } else {
-                sessions.remove(playerId);
-                releasePointLock(point.key(), playerId);
-            }
-            plugin.getLogger().log(Level.WARNING, "打开搜刮界面失败: " + exception.getMessage(), exception);
-            if (session == null && paid && VaultHook.isEnabled()) {
-                try {
-                    if (!VaultHook.deposit(player, cost)) {
-                        plugin.getLogger().warning("搜刮创建失败后退款失败，玩家: " + player.getName()
-                                + "，金额: " + cost);
+                session.open();
+                return true;
+            } catch (Throwable exception) {
+                if (session != null) {
+                    // 先让会话完成退款/剩余物结算，再在 finally 中释放会话与点位锁。
+                    // 反过来的顺序会让另一个玩家在本会话结算完成前抢到同一地点，
+                    // 旧会话随后又把冷却/剩余物写回，形成极难复现的并发窗口。
+                    try {
+                        // 会话内部会关闭属于本会话的界面、退还花费并清理点位锁；
+                        // 不能在 session == null 时无条件 player.closeInventory()，否则创建失败
+                        // 会把玩家当前打开的其他插件界面一并关掉。
+                        session.endQuietly();
+                    } finally {
+                        removeSession(player, session);
+                        // sessions.put 本身失败时 removeSession 找不到当前会话，点位锁会残留；
+                        // 确认该玩家已无会话后再释放，避免误删同一监视器内刚建立的新会话锁。
+                        if (!sessions.containsKey(playerId)) {
+                            releasePointLock(point.key(), playerId);
+                        }
                     }
-                } catch (Throwable refundError) {
-                    plugin.getLogger().warning("搜刮创建失败后退款异常: " + refundError.getMessage());
+                } else {
+                    sessions.remove(playerId);
+                    releasePointLock(point.key(), playerId);
                 }
+                plugin.getLogger().log(Level.WARNING, "打开搜刮界面失败: " + exception.getMessage(), exception);
+                if (session == null && paid && VaultHook.isEnabled()) {
+                    try {
+                        if (!VaultHook.deposit(player, cost)) {
+                            plugin.getLogger().warning("搜刮创建失败后退款失败，玩家: " + player.getName()
+                                    + "，金额: " + cost);
+                        }
+                    } catch (Throwable refundError) {
+                        plugin.getLogger().warning("搜刮创建失败后退款异常: " + refundError.getMessage());
+                    }
+                }
+                plugin.getMessages().send(player, "search.failed");
+                return false;
             }
-            plugin.getMessages().send(player, "search.failed");
+        } catch (Throwable exception) {
+            // 外部事件、物品构建或第三方 API 的意外异常不能把玩家永久卡在“正在搜刮”。
+            plugin.getLogger().log(Level.WARNING, "创建搜刮会话失败: " + exception.getMessage(), exception);
+            if (!sessions.containsKey(playerId)) {
+                releasePointLock(initialPoint.key(), playerId);
+            }
+            try {
+                plugin.getMessages().send(player, "search.failed");
+            } catch (Throwable ignored) {
+                // 玩家刚好下线
+            }
             return false;
+        } finally {
+            if (!inlineLockHeld) {
+                reloadGate.readLock().unlock();
+            }
+            sessions.clearStarting(playerId);
+        }
+    }
+
+    /** 异步回调切回玩家区域失败（例如玩家已下线且调度器拒绝）时必须清理锁与 starting 标记。 */
+    private void cleanupDispatchFailure(Player player, SearchPoint point, UUID playerId, Throwable failure) {
+        plugin.getLogger().log(Level.WARNING, "搜刮异步回调调度失败: " + failure.getMessage(), failure);
+        releasePointLock(point.key(), playerId);
+        sessions.clearStarting(playerId);
+        try {
+            if (player != null && player.isOnline()) {
+                plugin.getMessages().send(player, "search.failed");
+            }
+        } catch (Throwable ignored) {
+            // 玩家已离线
         }
     }
 

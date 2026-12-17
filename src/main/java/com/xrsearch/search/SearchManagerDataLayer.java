@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -181,22 +182,34 @@ abstract class SearchManagerDataLayer {
         }
     }
 
-    /** 写冷却；失败时保留内存兜底，供 remaining() 失败关闭 */
-    protected boolean storeLastLoot(UUID uuid, String pointKey, long time) {
-        boolean ok;
+    /**
+     * 写冷却：走 Storage 异步接口，SQL 实现只入队（非阻塞），YAML 默认实现同步回调。
+     * 失败时保留内存兜底，供 remaining()/tryStart 失败关闭。
+     */
+    protected void storeLastLoot(final UUID uuid, final String pointKey, final long time) {
         try {
-            ok = storage.setLastLoot(uuid, pointKey, time);
+            storage.setLastLootAsync(uuid, pointKey, time, new Consumer<Boolean>() {
+                @Override
+                public void accept(Boolean result) {
+                    handleStoreResult(uuid, pointKey, time, Boolean.TRUE.equals(result),
+                            null);
+                }
+            });
         } catch (Throwable exception) {
             // Storage 是插件可替换边界；自定义实现抛异常时不能把整个开箱/收尾流程带崩，
             // 按写入失败处理并保留内存兜底，后续读取仍能失败关闭。
-            ok = false;
-            if (settings.debug) {
-                settings.debug("冷却写入异常: 玩家=" + uuid + " key=" + pointKey
-                        + " 原因=" + exception.getMessage());
-            }
+            handleStoreResult(uuid, pointKey, time, false, exception);
         }
+    }
+
+    private void handleStoreResult(UUID uuid, String pointKey, long time, boolean ok, Throwable error) {
         if (settings.debug) {
-            settings.debug("冷却写入: 玩家=" + uuid + " key=" + pointKey + " 时间=" + time + " 成功=" + ok);
+            if (error != null) {
+                settings.debug("冷却写入异常: 玩家=" + uuid + " key=" + pointKey
+                        + " 原因=" + error.getMessage());
+            } else {
+                settings.debug("冷却写入: 玩家=" + uuid + " key=" + pointKey + " 时间=" + time + " 成功=" + ok);
+            }
         }
         if (ok) {
             fallbackRemove(uuid, pointKey);
@@ -204,15 +217,48 @@ abstract class SearchManagerDataLayer {
             plugin.getLogger().warning("存储写入持续失败，冷却兜底已超过 " + FallbackCooldownStore.MAX_ENTRIES
                     + " 条；后续记录不再进入内存兜底（读取失败仍会按冷却处理）。");
         }
-        return ok;
     }
 
-    /** 读冷却；数据库读取异常时，如果有内存兜底就用兜底，否则交给调用方失败关闭 */
+    /**
+     * 异步读冷却：由 Storage 异步实现投递到后台线程（SqlStorage 在 Scheduler.runAsync 中查库），
+     * 回调再把结果切回玩家区域继续抽奖/开会话；YAML 默认实现在调用线程立即回调。
+     * 数据库读取异常时，如果有内存兜底就用兜底，否则返回 ERROR 交给调用方失败关闭。
+     */
+    protected void readLastLootAsync(final UUID uuid, final String pointKey, final Consumer<Long> callback) {
+        final Long fallback = fallbackGet(uuid, pointKey);
+        try {
+            storage.getLastLootAsync(uuid, pointKey, new Consumer<Long>() {
+                @Override
+                public void accept(Long result) {
+                    long value = result == null ? Storage.ERROR : result.longValue();
+                    callback.accept(mergeFallback(value, fallback));
+                }
+            });
+        } catch (Throwable exception) {
+            if (settings.debug) {
+                settings.debug("冷却异步读取异常: 玩家=" + uuid + " key=" + pointKey
+                        + " 原因=" + exception.getMessage());
+            }
+            callback.accept(mergeFallback(Storage.ERROR, fallback));
+        }
+    }
+
+    private static long mergeFallback(long value, Long fallback) {
+        if (value == Storage.ERROR) {
+            return fallback == null ? Storage.ERROR : fallback.longValue();
+        }
+        if (fallback != null && fallback.longValue() > value) {
+            return fallback.longValue();
+        }
+        return value;
+    }
+
+    /** 读冷却（同步，供命令/对外 API 的 remaining 使用；搜刮热路径不走这里） */
     protected long readLastLoot(UUID uuid, String pointKey) {
         Long fallback = fallbackGet(uuid, pointKey);
         long value;
         try {
-            value = storage.getLastLoot(uuid, pointKey);
+            value = storage.readLastLootSync(uuid, pointKey);
         } catch (Throwable exception) {
             value = Storage.ERROR;
             if (settings.debug) {
@@ -220,13 +266,7 @@ abstract class SearchManagerDataLayer {
                         + " 原因=" + exception.getMessage());
             }
         }
-        if (value == Storage.ERROR) {
-            return fallback == null ? Storage.ERROR : fallback;
-        }
-        if (fallback != null && fallback > value) {
-            return fallback;
-        }
-        return value;
+        return mergeFallback(value, fallback);
     }
 
     /** 取某个玩家/点位的兜底时间；没有时返回 null。 */
@@ -289,12 +329,12 @@ abstract class SearchManagerDataLayer {
         return (cycles + 1L) * unit;
     }
 
-    /** 剩余冷却毫秒，0 表示可以搜刮 */
+    /**
+     * 剩余冷却毫秒，0 表示可以搜刮。
+     * 同步入口保留给命令/对外 API；搜刮热路径使用 remainingFromLast(异步读到的 last)。
+     */
     public long remaining(SearchPoint point, Player player) {
-        if (point == null) {
-            return 0L;
-        }
-        if (point.isPreview()) {
+        if (point == null || point.isPreview()) {
             return 0L;
         }
         LootTable table = plugin.getLootManager().getTable(point.getPrimaryTable());
@@ -310,9 +350,17 @@ abstract class SearchManagerDataLayer {
         if (player == null && !table.isGlobal()) {
             return Long.MAX_VALUE;
         }
-        // reset-time: -1 表示一次性搜刮点：搜过之后永久不可再搜
+        long now = System.currentTimeMillis();
+        // 现实方块的全服冷却在 points.yml 里存的是“下次可搜刮时间”，
+        // 未到期时无需读库，直接返回剩余时间（与原同步实现一致，避免额外 IO）。
+        if (!point.isVirtual() && table.isGlobal() && table.getResetMillis() >= 0) {
+            long deadline = point.getGlobalResetAt();
+            if (deadline > now) {
+                return deadline - now;
+            }
+        }
+        long last;
         if (table.getResetMillis() < 0) {
-            long last;
             if (point.isVirtual()) {
                 last = readLastLoot(table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key());
             } else if (table.isGlobal()) {
@@ -323,22 +371,51 @@ abstract class SearchManagerDataLayer {
             } else {
                 last = readLastLoot(player.getUniqueId(), point.key());
             }
+        } else if (!point.isVirtual() && table.isGlobal()) {
+            // 旧会话可能在 reload 后（新 points.yml 已加载）才落冷却；
+            // 物理全服点额外查一次存储，避免这段窗口丢失冷却导致重复搜刮。
+            last = readLastLoot(GLOBAL_UUID, point.key());
+        } else {
+            last = readLastLoot(
+                    table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key());
+        }
+        return remainingFromLast(point, player, last, now);
+    }
+
+    /**
+     * 用已经异步读取并合并兜底后的 last 计算剩余冷却。
+     * 必须与 remaining() 的判定完全一致：ERROR 失败关闭、一次性永久、全服 deadline 优先。
+     */
+    protected long remainingFromLast(SearchPoint point, Player player, long last, long now) {
+        if (point == null || point.isPreview()) {
+            return 0L;
+        }
+        LootTable table = plugin.getLootManager().getTable(point.getPrimaryTable());
+        if (table == null) {
+            return Long.MAX_VALUE;
+        }
+        if (table.getResetMillis() == 0) {
+            return 0L;
+        }
+        if (player == null && !table.isGlobal()) {
+            return Long.MAX_VALUE;
+        }
+        if (table.getResetMillis() < 0) {
+            // 物理全服一次性点以 points.yml 哨兵为准；其余按 last 是否成功写入判断。
+            if (!point.isVirtual() && table.isGlobal() && point.getGlobalResetAt() > 0) {
+                last = 1L;
+            }
             if (last == Storage.ERROR) {
                 return Long.MAX_VALUE;
             }
             return last > 0 ? Long.MAX_VALUE : 0L;
         }
-        long now = System.currentTimeMillis();
-        // 现实方块的全服冷却在 points.yml 里存的是“下次可搜刮时间”，
-        // 不能再当成上次搜刮时间叠加一次 reset，否则会变成双倍冷却。
+        long nowValue = now;
         if (!point.isVirtual() && table.isGlobal()) {
             long deadline = point.getGlobalResetAt();
-            if (deadline > now) {
-                return deadline - now;
+            if (deadline > nowValue) {
+                return deadline - nowValue;
             }
-            // 旧会话可能在 reload 后（新 points.yml 已加载）才落冷却；
-            // 物理全服点额外查一次存储，避免这段窗口丢失冷却导致重复搜刮。
-            long last = readLastLoot(GLOBAL_UUID, point.key());
             if (last == Storage.ERROR) {
                 return Long.MAX_VALUE;
             }
@@ -348,14 +425,12 @@ abstract class SearchManagerDataLayer {
             long reset = table.getResetMillis();
             long storedDeadline = table.isRoundDown() && reset > 0
                     ? roundUpClamped(last, reset) : addClamped(last, reset);
-            return Math.max(0L, storedDeadline - now);
+            return Math.max(0L, storedDeadline - nowValue);
         }
-        long last = readLastLoot(
-                table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key());
         if (settings.debug) {
             settings.debug("冷却读取: 玩家=" + (table.isGlobal() ? "GLOBAL" : player.getName())
                     + " key=" + point.key() + " last=" + last + " reset=" + table.getResetMillis()
-                    + " now=" + now);
+                    + " now=" + nowValue);
         }
         if (last == Storage.ERROR) {
             // 数据库读取失败时失败关闭：宁可显示“永久”也不能让全服在故障期间无限刷取。
@@ -370,7 +445,7 @@ abstract class SearchManagerDataLayer {
         if (table.isRoundDown() && reset > 0) {
             deadline = roundUpClamped(last, reset);
         }
-        return Math.max(0L, deadline - now);
+        return Math.max(0L, deadline - nowValue);
     }
 
     /** 是否仍在冷却中 */

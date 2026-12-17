@@ -183,6 +183,40 @@ class SqlStorageTest {
     }
 
     @Test
+    void serverThreadFastFailsWhenPoolBusy(@TempDir Path dir) throws Exception {
+        final SqlStorage storage = open(dir, memoryUrl(), "t_", 1);
+        final UUID id = UUID.randomUUID();
+        assertTrue(storage.setLastLoot(id, "k", 1L));
+        java.lang.reflect.Field permitsField = SqlStorage.class.getDeclaredField("permits");
+        permitsField.setAccessible(true);
+        final java.util.concurrent.Semaphore permits =
+                (java.util.concurrent.Semaphore) permitsField.get(storage);
+        assertTrue(permits.tryAcquire());
+        final long[] elapsedNanos = new long[]{-1L};
+        final long[] value = new long[]{0L};
+        try {
+            Thread serverThread = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    long begin = System.nanoTime();
+                    value[0] = storage.getLastLoot(id, "k");
+                    elapsedNanos[0] = System.nanoTime() - begin;
+                }
+            }, "Server thread");
+            serverThread.start();
+            serverThread.join(3000L);
+            assertFalse(serverThread.isAlive(), "主线程路径不得等待连接池");
+            assertEquals(Storage.ERROR, value[0], "拿不到连接应快速失败，由上层回退兜底");
+            assertTrue(elapsedNanos[0] >= 0L && elapsedNanos[0] < 500_000_000L,
+                    "主线程路径应使用 tryAcquire(0, SECONDS) 快速失败，实测 "
+                            + (elapsedNanos[0] / 1_000_000L) + "ms");
+        } finally {
+            permits.release();
+            storage.close();
+        }
+    }
+
+    @Test
     void concurrentAccessThroughPool(@TempDir Path dir) throws Exception {
         final SqlStorage storage = open(dir, memoryUrl(), "t_", 2);
         final int threads = 6;

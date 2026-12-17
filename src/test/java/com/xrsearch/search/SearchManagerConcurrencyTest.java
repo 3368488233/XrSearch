@@ -3,7 +3,9 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearchContext;
 import com.xrsearch.config.Settings;
 import com.xrsearch.config.SettingsSnapshot;
+import com.xrsearch.storage.SqlStorage;
 import com.xrsearch.testsupport.FakeBukkit;
+import com.xrsearch.testsupport.FakeScheduler;
 import com.xrsearch.testsupport.PlayerState;
 import com.xrsearch.testsupport.TestFixtures;
 import org.bukkit.Material;
@@ -17,11 +19,15 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -69,6 +75,104 @@ class SearchManagerConcurrencyTest {
                 settings.cancelMoveDistance = 0.0D;
             }
         });
+    }
+
+    @Test
+    void remainingQueryDoesNotBlockMainThread(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian",
+                TestFixtures.simpleTable("civilian", Material.IRON_INGOT, 100));
+        XrSearchContext plugin = TestFixtures.createPluginWithH2(dir, snapshot());
+        plugin.getLootManager().loadAll();
+        SearchManager manager = plugin.getSearchManager();
+        Player player = FakeBukkit.createPlayer("Loader", "world");
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 20, 64, 0, Material.CHEST);
+        SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        FakeBukkit.scheduler().clear();
+
+        // SqlStorage.getLastLootAsync 必须把 JDBC 查询投递到异步任务；调用线程立即返回，
+        // 不能像旧实现那样在 remaining() 主线程路径同步等数据库。
+        long begin = System.nanoTime();
+        assertTrue(manager.startSearch(player, point), "异步路径应先受理请求");
+        long elapsedMs = (System.nanoTime() - begin) / 1_000_000L;
+        assertTrue(elapsedMs < 1000L, "startSearch 不应等待 JDBC，实测 " + elapsedMs + "ms");
+        assertNull(manager.getSession(player), "异步查询完成前不应创建会话（主线程未阻塞等待）");
+
+        FakeScheduler.Task queryTask = FakeBukkit.scheduler().lastAsync();
+        assertNotNull(queryTask, "必须通过异步调度器投递冷却查询");
+        // 在独立线程模拟真实异步线程执行查询；回调应使用 Scheduler.runFor(player, ...) 切回。
+        Thread worker = new Thread(queryTask.runnable, "xrs-async-query");
+        worker.start();
+        worker.join(5000L);
+        assertFalse(worker.isAlive(), "异步查询任务不应卡死");
+        assertNull(manager.getSession(player), "回调切回玩家线程前不应直接开会话");
+
+        FakeScheduler.Task regionTask = FakeBukkit.scheduler().lastSync();
+        assertNotNull(regionTask, "回调必须通过 Scheduler.runFor 安排到玩家区域线程");
+        regionTask.run();
+        assertNotNull(manager.getSession(player), "区域线程回调完成后会话应已打开");
+        manager.removeSession(player, manager.getSession(player));
+        assertNull(manager.getSession(player));
+        plugin.getStorage().close();
+    }
+
+    @Test
+    void concurrentMarkLootedBatchesIntoAtMostFiveJdbcRoundTrips(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian",
+                TestFixtures.simpleTable("civilian", Material.IRON_INGOT, 100));
+        XrSearchContext plugin = TestFixtures.createPluginWithH2(dir, snapshot());
+        plugin.getLootManager().loadAll();
+        final SearchManager manager = plugin.getSearchManager();
+        final Player player = FakeBukkit.createPlayer("Batch", "world");
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 30, 64, 0, Material.CHEST);
+        final SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        final SqlStorage storage = (SqlStorage) plugin.getStorage();
+        FakeBukkit.scheduler().clear();
+
+        final int calls = 100;
+        final CountDownLatch go = new CountDownLatch(1);
+        final AtomicInteger failures = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(16);
+        try {
+            for (int i = 0; i < calls; i++) {
+                pool.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            go.await(5, TimeUnit.SECONDS);
+                            manager.markLooted(point, player);
+                        } catch (Throwable failure) {
+                            failures.incrementAndGet();
+                        }
+                    }
+                });
+            }
+            go.countDown();
+        } finally {
+            pool.shutdown();
+            assertTrue(pool.awaitTermination(10, TimeUnit.SECONDS));
+        }
+        assertEquals(0, failures.get());
+
+        // 合并队列在满 100 条时排一个异步刷盘任务；100 次同键写入合并成一次 MERGE 往返。
+        List<FakeScheduler.Task> tasks = FakeBukkit.scheduler().tasks();
+        int ran = 0;
+        for (FakeScheduler.Task task : tasks) {
+            if (task.async && task.runnable != null) {
+                task.run();
+                ran++;
+            }
+        }
+        assertTrue(ran >= 1, "满 100 条应触发异步批量刷盘");
+        java.util.concurrent.atomic.AtomicInteger batches = (java.util.concurrent.atomic.AtomicInteger)
+                TestFixtures.getField(SqlStorage.class, storage, "batchFlushCount");
+        assertTrue(batches.get() >= 1, "必须实际执行 executeBatch");
+        assertTrue(batches.get() <= 5, "100 次 markLooted 的实际 JDBC 往返应 ≤5，实测 " + batches.get());
+        long stored = storage.getLastLoot(player.getUniqueId(), point.key());
+        assertTrue(stored > 0L, "批量刷盘后数据库应有最新冷却时间");
+        assertTrue(FakeBukkit.scheduler().tasks().size() >= tasks.size());
+        storage.close();
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.xrsearch.storage;
 
 import java.util.Collection;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * 数据存储接口。
@@ -32,6 +33,57 @@ public interface Storage {
      * @return 是否成功写入；失败时调用方需要在内存里保留一份短期冷却，避免数据库故障期间无限刷取
      */
     boolean setLastLoot(UUID uuid, String pointKey, long time);
+
+    /**
+     * 异步读取某个玩家在某个搜刮点的最后搜刮时间。
+     * <p>
+     * 默认实现直接委托同步版本后回调，适合纯内存实现（YAML）；
+     * SQL 实现必须在调度器异步线程执行并在完成后回调，避免阻塞主线程/区域线程。
+     * 接口新增方法保留 default 实现以兼容外部自定义 Storage。
+     */
+    default void getLastLootAsync(UUID uuid, String pointKey, Consumer<Long> callback) {
+        if (callback == null) {
+            return;
+        }
+        long value;
+        try {
+            value = getLastLoot(uuid, pointKey);
+        } catch (Throwable exception) {
+            value = ERROR;
+        }
+        callback.accept(value);
+    }
+
+    /**
+     * 异步写入某个玩家在某个搜刮点的最后搜刮时间。
+     * 默认实现直接委托同步版本后回调，适合纯内存实现（YAML）；
+     * SQL 实现应进入写合并队列并由后台批量提交。
+     */
+    default void setLastLootAsync(UUID uuid, String pointKey, long time, Consumer<Boolean> callback) {
+        if (callback == null) {
+            return;
+        }
+        boolean ok;
+        try {
+            ok = setLastLoot(uuid, pointKey, time);
+        } catch (Throwable exception) {
+            ok = false;
+        }
+        callback.accept(ok);
+    }
+
+    /**
+     * 同步读取入口：仅供命令/查询等非搜刮热路径调用（例如 remaining/isOnCooldown 对外方法）。
+     * 搜刮热路径必须使用 {@link #getLastLootAsync}，避免在主线程/区域线程阻塞 JDBC。
+     */
+    default long readLastLootSync(UUID uuid, String pointKey) {
+        return getLastLoot(uuid, pointKey);
+    }
+
+    /** 该存储的冷却读取/写入是否天然异步（SQL 为 true；纯内存 YAML 为 false）。 */
+    default boolean isCooldownAsync() {
+        return false;
+    }
 
     /** 删除某个玩家在某个搜刮点的记录 */
     void remove(UUID uuid, String pointKey);

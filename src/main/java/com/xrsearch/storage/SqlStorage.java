@@ -1,6 +1,8 @@
 package com.xrsearch.storage;
 
+import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.SettingsSnapshot;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,13 +19,19 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
@@ -71,6 +79,48 @@ public final class SqlStorage implements Storage {
     /** 驱动由独立 ClassLoader 从内嵌 jar 加载，主类路径不暴露第三方驱动包名。 */
     private JdbcDriverLoader driverLoader;
     private Driver driver;
+    /** 冷却写入合并队列：搜刮热路径只入队，后台线程批量 MERGE/INSERT，避免每次开箱一次 JDBC 往返。 */
+    private final ConcurrentLinkedQueue<PendingWrite> pendingWrites =
+            new ConcurrentLinkedQueue<PendingWrite>();
+    /** 尚未落库的最新写入覆盖值；写入入队后立即参与读取，防止 1 秒合并窗口内重复开箱绕过冷却。 */
+    private final ConcurrentHashMap<String, Long> pendingLatest =
+            new ConcurrentHashMap<String, Long>();
+    /** 同一时间只排一个刷盘任务，避免并发写各自触发无意义的后台任务。 */
+    private final AtomicBoolean flushTaskScheduled = new AtomicBoolean(false);
+    /** 批量刷盘与删除/关服串行，保证 reset 不会被晚到的队列写回覆盖。 */
+    private final Object flushMonitor = new Object();
+    private final AtomicInteger batchFlushCount = new AtomicInteger();
+    private volatile Scheduler.TaskHandle flushTimer;
+    private static final int BATCH_SIZE = 100;
+    private static final long FLUSH_INTERVAL_MILLIS = 1000L;
+
+    /** 一条待落库的冷却写入；合并时同一 uuid+pointKey 只保留最新时间。 */
+    private static final class PendingWrite {
+        final UUID uuid;
+        final String pointKey;
+        final long time;
+        final Consumer<Boolean> callback;
+
+        PendingWrite(UUID uuid, String pointKey, long time, Consumer<Boolean> callback) {
+            this.uuid = uuid;
+            this.pointKey = pointKey;
+            this.time = time;
+            this.callback = callback;
+        }
+    }
+
+    /** 批内合并后的一行写入，携带所有被合并写请求的回调。 */
+    private static final class MergedWrite {
+        final UUID uuid;
+        final String pointKey;
+        long time;
+        final List<Consumer<Boolean>> callbacks = new ArrayList<Consumer<Boolean>>();
+
+        MergedWrite(UUID uuid, String pointKey) {
+            this.uuid = uuid;
+            this.pointKey = pointKey;
+        }
+    }
 
     public SqlStorage(JavaPlugin plugin, SettingsSnapshot settings, String type) {
         this(plugin, plugin.getDataFolder(), plugin.getLogger(), type,
@@ -175,9 +225,10 @@ public final class SqlStorage implements Storage {
 
         Connection connection = null;
         try {
-            connection = open();
+            connection = open(false);
             createTable(connection);
             available = true;
+            startFlushTimer();
             if (h2) {
                 logger.info("H2 存储已就绪：" + (databaseFile != null
                         ? databaseFile.getAbsolutePath() + ".mv.db" : url));
@@ -357,14 +408,25 @@ public final class SqlStorage implements Storage {
         }
     }
 
+    /**
+     * 同步路径取连接。主线程/区域线程拿不到空闲连接时用 tryAcquire(0, SECONDS) 快速失败，
+     * 由上层回退 FallbackCooldownStore，绝不能在玩家线程等待 5 秒；
+     * 后台异步/关服刷盘线程可以短暂等待连接池归还。
+     */
     private Connection open() throws SQLException {
+        return open(isServerThread());
+    }
+
+    private Connection open(boolean fastFail) throws SQLException {
         if (closed) {
             throw new SQLException("存储已关闭");
         }
         // 同时借出的连接数必须有上限：只限制空闲池大小挡不住瞬时并发新建连接。
         boolean acquired;
         try {
-            acquired = permits.tryAcquire(5L, TimeUnit.SECONDS);
+            acquired = fastFail
+                    ? permits.tryAcquire(0, TimeUnit.SECONDS)
+                    : permits.tryAcquire(5L, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
             // 调用方可能是主线程/区域线程；InterruptedException 抛出时中断标记已被清除，
             // 不要重新设置，否则会污染共享线程的后续任务。本次请求按存储失败处理。
@@ -422,13 +484,246 @@ public final class SqlStorage implements Storage {
         }
     }
 
+    /** 服务器主线程/区域线程判定：只用于选择非阻塞取连接路径，不改变异步语义。 */
+    private static boolean isServerThread() {
+        try {
+            if (Bukkit.getServer() != null && Bukkit.isPrimaryThread()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // 纯 JVM 测试没有服务端实例，按后台线程处理。
+        }
+        String name = Thread.currentThread().getName();
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("server thread") || lower.contains("region") || lower.contains("folia");
+    }
+
+    private void startFlushTimer() {
+        if (flushTimer != null) {
+            return;
+        }
+        try {
+            flushTimer = Scheduler.runTimerAsync(new Runnable() {
+                @Override
+                public void run() {
+                    if (!pendingWrites.isEmpty()) {
+                        requestFlush();
+                    }
+                }
+            }, FLUSH_INTERVAL_MILLIS, FLUSH_INTERVAL_MILLIS);
+        } catch (Throwable ignored) {
+            // 无调度器环境（纯 JVM 单元测试）由写满批次 / close 同步刷盘兜底。
+            flushTimer = null;
+        }
+    }
+
+    private static String pendingKey(UUID uuid, String pointKey) {
+        return uuid.toString() + '\u0000' + pointKey;
+    }
+
+    private void notifyCallback(Consumer<Boolean> callback, boolean ok) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.accept(ok);
+        } catch (Throwable ignored) {
+            // 回调失败不能影响队列继续处理其它写入。
+        }
+    }
+
+    private void notifyAsyncFalse(final Consumer<Boolean> callback) {
+        if (callback == null) {
+            return;
+        }
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                notifyCallback(callback, false);
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable ignored) {
+            notifyCallback(callback, false);
+        }
+    }
+
+    /** 入队后请求后台刷盘；满 100 条或 1 秒定时任务都会触发。 */
+    private void requestFlush() {
+        if (pendingWrites.isEmpty() || closed) {
+            return;
+        }
+        if (!flushTaskScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                flushTaskScheduled.set(false);
+                flushPendingBatch();
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable failure) {
+            flushTaskScheduled.set(false);
+        }
+    }
+
+    @Override
+    public void getLastLootAsync(final UUID uuid, final String pointKey, final Consumer<Long> callback) {
+        if (callback == null) {
+            return;
+        }
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                long value;
+                if (uuid == null || pointKey == null || !available) {
+                    value = Storage.ERROR;
+                } else {
+                    value = readLastLoot(uuid, pointKey, true);
+                }
+                try {
+                    callback.accept(value);
+                } catch (Throwable ignored) {
+                    // 回调异常不影响异步线程
+                }
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable failure) {
+            task.run();
+        }
+    }
+
+    @Override
+    public void setLastLootAsync(UUID uuid, String pointKey, long time, Consumer<Boolean> callback) {
+        if (uuid == null || pointKey == null || !available || closed) {
+            notifyAsyncFalse(callback);
+            return;
+        }
+        if (flushTimer == null) {
+            startFlushTimer();
+        }
+        pendingWrites.add(new PendingWrite(uuid, pointKey, time, callback));
+        pendingLatest.put(pendingKey(uuid, pointKey), Long.valueOf(time));
+        if (pendingWrites.size() >= BATCH_SIZE) {
+            requestFlush();
+        }
+    }
+
+    /** 后台批量刷盘：每次最多取 100 条，批内按 uuid+pointKey 合并为最后一次写入后 addBatch/executeBatch。 */
+    private void flushPendingBatch() {
+        synchronized (flushMonitor) {
+            drainPendingWrites();
+        }
+    }
+
+    /** 同步刷盘（关服用）：与后台刷盘共用 flushMonitor，确保不会漏掉正在执行的批次。 */
+    public void flushPendingWrites() {
+        synchronized (flushMonitor) {
+            while (!pendingWrites.isEmpty()) {
+                drainPendingWrites();
+            }
+        }
+    }
+
+    private void drainPendingWrites() {
+        while (true) {
+            List<PendingWrite> chunk = new ArrayList<PendingWrite>(BATCH_SIZE);
+            while (chunk.size() < BATCH_SIZE) {
+                PendingWrite write = pendingWrites.poll();
+                if (write == null) {
+                    break;
+                }
+                chunk.add(write);
+            }
+            if (chunk.isEmpty()) {
+                return;
+            }
+            executeWriteBatch(chunk);
+        }
+    }
+
+    private void executeWriteBatch(List<PendingWrite> chunk) {
+        LinkedHashMap<String, MergedWrite> merged = new LinkedHashMap<String, MergedWrite>();
+        for (PendingWrite write : chunk) {
+            String key = pendingKey(write.uuid, write.pointKey);
+            MergedWrite item = merged.get(key);
+            if (item == null) {
+                item = new MergedWrite(write.uuid, write.pointKey);
+                merged.put(key, item);
+            }
+            // 队列按时间顺序入队，同一键保留最后一次写入（1 秒内多次 markLooted 只产生一次 MERGE）。
+            item.time = write.time;
+            if (write.callback != null) {
+                item.callbacks.add(write.callback);
+            }
+        }
+        boolean ok = false;
+        Connection connection = null;
+        PreparedStatement statement = null;
+        try {
+            if (available && !closed) {
+                connection = open(false);
+                String sql = dialect == Dialect.H2
+                        ? "MERGE INTO " + table + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"
+                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
+                                + "ON DUPLICATE KEY UPDATE loot_time = VALUES(loot_time)";
+                statement = timed(connection.prepareStatement(sql));
+                for (MergedWrite item : merged.values()) {
+                    statement.setString(1, item.uuid.toString());
+                    statement.setString(2, item.pointKey);
+                    statement.setLong(3, item.time);
+                    statement.addBatch();
+                }
+                statement.executeBatch();
+                batchFlushCount.incrementAndGet();
+                ok = true;
+            }
+        } catch (Throwable exception) {
+            warnStorage("批量写入 " + dialect + " 冷却记录失败", exception);
+            discard(connection);
+            connection = null;
+        } finally {
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+        for (Map.Entry<String, MergedWrite> entry : merged.entrySet()) {
+            MergedWrite item = entry.getValue();
+            // 仅当没有更新的同键写入覆盖时才移除内存覆盖值，避免吞掉后入队的写。
+            pendingLatest.remove(entry.getKey(), Long.valueOf(item.time));
+            for (Consumer<Boolean> callback : item.callbacks) {
+                notifyCallback(callback, ok);
+            }
+        }
+    }
+
     @Override
     public void save() {
-        // SQL 每次写入都是即时提交，无需额外保存
+        // SQL 写入进入合并队列后由 1 秒定时任务/批量阈值异步提交；自动保存只负责提醒刷盘。
+        requestFlush();
     }
 
     @Override
     public synchronized void close() {
+        Scheduler.TaskHandle timer = flushTimer;
+        flushTimer = null;
+        if (timer != null) {
+            try {
+                timer.cancel();
+            } catch (Throwable ignored) {
+                // 定时器可能已自然结束
+            }
+        }
+        // 关服前必须同步把合并队列里的最后一批写入落库，不能丢冷却。
+        flushPendingWrites();
         // H2 默认 DB_CLOSE_DELAY=-1 会把数据库引擎留在 JVM 里；插件 /reload 或
         // disable→enable 时新驱动 ClassLoader 会拿不到同一文件的锁。关服前显式
         // SHUTDOWN，确保文件锁和后台线程都被释放。
@@ -453,23 +748,34 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
+    public boolean isCooldownAsync() {
+        return true;
+    }
+
+    @Override
     public long getLastLoot(UUID uuid, String pointKey) {
         if (uuid == null || pointKey == null || !available) {
             return Storage.ERROR;
         }
+        return readLastLoot(uuid, pointKey, false);
+    }
+
+    /** 读取冷却；blocking 仅用于后台/启动线程，主线程快速失败并交给调用方兜底。 */
+    private long readLastLoot(UUID uuid, String pointKey, boolean blocking) {
         Connection connection = null;
         PreparedStatement statement = null;
         ResultSet resultSet = null;
         boolean failed = false;
+        long value = 0L;
         try {
-            connection = open();
+            connection = blocking ? open(false) : open();
             statement = timed(connection.prepareStatement(
                     "SELECT loot_time FROM " + table + " WHERE uuid = ? AND point_key = ?"));
             statement.setString(1, uuid.toString());
             statement.setString(2, pointKey);
             resultSet = statement.executeQuery();
             if (resultSet.next()) {
-                return resultSet.getLong(1);
+                value = resultSet.getLong(1);
             }
         } catch (Throwable exception) {
             // 冷却查询失败不能静默：否则玩家会反复绕过冷却，且服主看不到原因。
@@ -483,7 +789,14 @@ public final class SqlStorage implements Storage {
             closeQuietly(connection);
         }
         // 查询成功但没有记录是正常状态，必须返回 0；只有真正的读取异常才返回 ERROR。
-        return failed ? Storage.ERROR : 0L;
+        long result = failed ? Storage.ERROR : value;
+        Long pending = pendingLatest.get(pendingKey(uuid, pointKey));
+        if (pending != null) {
+            if (result == Storage.ERROR || pending.longValue() > result) {
+                result = pending.longValue();
+            }
+        }
+        return result;
     }
 
     @Override
@@ -524,23 +837,26 @@ public final class SqlStorage implements Storage {
         if (uuid == null || pointKey == null || !available) {
             return;
         }
-        Connection connection = null;
-        PreparedStatement statement = null;
-        try {
-            connection = open();
-            statement = timed(connection.prepareStatement(
-                    "DELETE FROM " + table + " WHERE uuid = ? AND point_key = ?"));
-            statement.setString(1, uuid.toString());
-            statement.setString(2, pointKey);
-            statement.executeUpdate();
-        } catch (Throwable exception) {
-            // 删除失败会让 /xrs reset 看起来成功、实际仍冷却，必须留下可诊断日志。
-            warnStorage("删除冷却记录失败", exception);
-            discard(connection);
-            connection = null;
-        } finally {
-            closeQuietly(statement);
-            closeQuietly(connection);
+        synchronized (flushMonitor) {
+            prunePending(uuid, java.util.Collections.singleton(pointKey), false);
+            Connection connection = null;
+            PreparedStatement statement = null;
+            try {
+                connection = open();
+                statement = timed(connection.prepareStatement(
+                        "DELETE FROM " + table + " WHERE uuid = ? AND point_key = ?"));
+                statement.setString(1, uuid.toString());
+                statement.setString(2, pointKey);
+                statement.executeUpdate();
+            } catch (Throwable exception) {
+                // 删除失败会让 /xrs reset 看起来成功、实际仍冷却，必须留下可诊断日志。
+                warnStorage("删除冷却记录失败", exception);
+                discard(connection);
+                connection = null;
+            } finally {
+                closeQuietly(statement);
+                closeQuietly(connection);
+            }
         }
     }
 
@@ -549,7 +865,10 @@ public final class SqlStorage implements Storage {
         if (uuid == null || !available || pointKeys == null || pointKeys.isEmpty()) {
             return 0;
         }
-        return deleteInChunks(uuid, pointKeys, false);
+        synchronized (flushMonitor) {
+            prunePending(uuid, pointKeys, false);
+            return deleteInChunks(uuid, pointKeys, false);
+        }
     }
 
     @Override
@@ -557,7 +876,50 @@ public final class SqlStorage implements Storage {
         if (!available || pointKeys == null || pointKeys.isEmpty()) {
             return 0;
         }
-        return deleteInChunks(null, pointKeys, true);
+        synchronized (flushMonitor) {
+            prunePending(null, pointKeys, true);
+            return deleteInChunks(null, pointKeys, true);
+        }
+    }
+
+    /** 删除/重置前丢弃仍在队列中的旧写入，防止后台批量刷盘把已清除的冷却又写回来。 */
+    private void prunePending(UUID uuid, Collection<String> pointKeys, boolean allPlayers) {
+        if (pendingWrites.isEmpty() && pendingLatest.isEmpty()) {
+            return;
+        }
+        final Set<String> keys = new HashSet<String>();
+        if (pointKeys != null) {
+            for (String key : pointKeys) {
+                if (key != null) {
+                    keys.add(key);
+                }
+            }
+        }
+        if (!allPlayers && keys.isEmpty()) {
+            return;
+        }
+        for (PendingWrite write : pendingWrites) {
+            if ((allPlayers || (uuid != null && uuid.equals(write.uuid)))
+                    && keys.contains(write.pointKey)) {
+                if (pendingWrites.remove(write)) {
+                    pendingLatest.remove(pendingKey(write.uuid, write.pointKey),
+                            Long.valueOf(write.time));
+                    notifyCallback(write.callback, true);
+                }
+            }
+        }
+        if (allPlayers) {
+            for (String key : new ArrayList<String>(pendingLatest.keySet())) {
+                int sep = key.indexOf('\u0000');
+                if (sep > 0 && keys.contains(key.substring(sep + 1))) {
+                    pendingLatest.remove(key);
+                }
+            }
+        } else if (uuid != null) {
+            for (String key : keys) {
+                pendingLatest.remove(pendingKey(uuid, key));
+            }
+        }
     }
 
     /**
@@ -629,21 +991,32 @@ public final class SqlStorage implements Storage {
         if (!available) {
             return 0;
         }
-        Connection connection = null;
-        Statement statement = null;
-        try {
-            connection = open();
-            statement = timed(connection.createStatement());
-            // DELETE 会返回精确条数；TRUNCATE 在部分数据库里不返回行数，还会隐式提交。
-            return statement.executeUpdate("DELETE FROM " + table);
-        } catch (Throwable exception) {
-            warnStorage("清空冷却表失败", exception);
-            discard(connection);
-            connection = null;
-            return 0;
-        } finally {
-            closeQuietly(statement);
-            closeQuietly(connection);
+        synchronized (flushMonitor) {
+            while (true) {
+                PendingWrite write = pendingWrites.poll();
+                if (write == null) {
+                    break;
+                }
+                pendingLatest.remove(pendingKey(write.uuid, write.pointKey), Long.valueOf(write.time));
+                notifyCallback(write.callback, true);
+            }
+            pendingLatest.clear();
+            Connection connection = null;
+            Statement statement = null;
+            try {
+                connection = open();
+                statement = timed(connection.createStatement());
+                // DELETE 会返回精确条数；TRUNCATE 在部分数据库里不返回行数，还会隐式提交。
+                return statement.executeUpdate("DELETE FROM " + table);
+            } catch (Throwable exception) {
+                warnStorage("清空冷却表失败", exception);
+                discard(connection);
+                connection = null;
+                return 0;
+            } finally {
+                closeQuietly(statement);
+                closeQuietly(connection);
+            }
         }
     }
 
@@ -652,6 +1025,7 @@ public final class SqlStorage implements Storage {
         if (!available) {
             return 0;
         }
+        synchronized (flushMonitor) {
         Set<String> preserve = preserveKeys == null
                 ? java.util.Collections.<String>emptySet() : new HashSet<String>(preserveKeys);
         Connection connection = null;
@@ -718,6 +1092,7 @@ public final class SqlStorage implements Storage {
             closeQuietly(resultSet);
             closeQuietly(keysStatement);
             closeQuietly(connection);
+        }
         }
     }
 

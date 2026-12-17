@@ -269,6 +269,31 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
         return false;
     }
 
+    /** Tab 补全权限过滤：与 onCommand 的 require 保持同一规则（含 xrsearch.admin 通配）。 */
+    private boolean canUseSubCommand(CommandSender sender, String sub) {
+        String permission;
+        if ("help".equals(sub)) {
+            permission = "";
+        } else if ("make".equals(sub)) {
+            SubCommandEntry create = subcommands.get("create");
+            permission = create == null ? null : create.permission;
+        } else {
+            SubCommandEntry entry = subcommands.get(sub);
+            if (entry == null) {
+                return false;
+            }
+            permission = entry.permission;
+        }
+        if (permission == null || permission.isEmpty()) {
+            return true;
+        }
+        if (sender == null) {
+            // 兼容无发送者的内部/旧测试调用；真实命令入口 sender 永不为 null。
+            return true;
+        }
+        return sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin");
+    }
+
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         List<String> result = new ArrayList<String>();
         if (args == null || args.length == 0) {
@@ -276,20 +301,33 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 1) {
             String prefix = args[0].toLowerCase(Locale.ROOT);
-            String[] subcommands = {"help", "list", "info", "create", "make", "delete", "rename", "copy",
-                    "edit", "editor", "link", "unlink", "auto", "add", "remove", "money", "exp", "time",
-                    "global", "autoloot", "break", "cost", "rolls", "searchtime", "permission", "tier",
-                    "round", "condition", "command", "message", "collection", "give", "aniget", "anigive",
-                    "compat", "backup", "status", "migrate", "reset", "points", "clean", "reload",
-                    "version", "spill", "test", "touch"};
-            for (String sub : subcommands) {
-                if (sub.startsWith(prefix)) {
-                    result.add(sub);
+            // 直接从注册表派生候选，再按该子命令注册的权限过滤；避免硬编码列表与真实命令/权限漂移。
+            List<String> candidates = new ArrayList<String>(subcommands.keySet());
+            candidates.add("help");
+            if (!subcommands.containsKey("make")) {
+                // make 是 create 的兼容别名；注册表里没有单独条目，权限复用 create。
+                candidates.add("make");
+            }
+            Collections.sort(candidates);
+            for (String candidate : candidates) {
+                if (!candidate.startsWith(prefix)) {
+                    continue;
                 }
+                if (!canUseSubCommand(sender, candidate)) {
+                    continue;
+                }
+                result.add(candidate);
             }
             return result;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if ("help".equals(sub)) {
+            return result;
+        }
+        SubCommandEntry topEntry = subcommands.get("make".equals(sub) ? "create" : sub);
+        if (topEntry == null || !canUseSubCommand(sender, sub)) {
+            return result;
+        }
         if (args.length == 2) {
             if (sub.equals("give") || sub.equals("anigive")) {
                 for (Player player : Bukkit.getOnlinePlayers()) {

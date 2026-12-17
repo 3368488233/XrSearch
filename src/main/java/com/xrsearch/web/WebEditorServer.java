@@ -53,6 +53,8 @@ public final class WebEditorServer {
     private static volatile String sharedGeneratedToken;
     /** token 校验失败限流与临时锁定，按客户端地址隔离。 */
     private final TokenAuthThrottle authThrottle = new TokenAuthThrottle();
+    /** /api/reload 重载限流：单 IP 每分钟最多 6 次，防止持 token 的客户端反复触发主线程重载。 */
+    private final ReloadThrottle reloadThrottle = new ReloadThrottle();
 
     public WebEditorServer(XrSearchContext plugin) {
         this.plugin = plugin;
@@ -310,6 +312,13 @@ public final class WebEditorServer {
                 if ("/api/reload".equals(path)) {
                     if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
                         send(exchange, 405, "text/plain; charset=UTF-8", "请使用 POST");
+                        return;
+                    }
+                    long reloadRetryAfter = reloadThrottle.tryAcquire(client, System.currentTimeMillis());
+                    if (reloadRetryAfter > 0L) {
+                        long seconds = Math.max(1L, (reloadRetryAfter + 999L) / 1000L);
+                        exchange.getResponseHeaders().set("Retry-After", String.valueOf(seconds));
+                        send(exchange, 429, "text/plain; charset=UTF-8", "重载过于频繁，请稍后再试");
                         return;
                     }
                     if (!reloadTablesAndWait()) {

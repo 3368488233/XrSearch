@@ -38,6 +38,8 @@ public final class Scheduler {
     private static MethodHandle globalRunAtFixedRate;
     private static Object asyncScheduler;
     private static MethodHandle asyncRunNow;
+    private static MethodHandle asyncRunDelayed;
+    private static MethodHandle asyncRunAtFixedRate;
     /** 精确签名 {@code boolean isOwnedByCurrentRegion(Entity)}，玩家交互热路径直接 invokeExact。 */
     private static MethodHandle ownedByCurrentRegion;
     /** Folia 下会被多个区域线程同时访问，必须 volatile 才能安全发布。 */
@@ -149,10 +151,20 @@ public final class Scheduler {
                 Class<?> asyncClass = Class.forName("io.papermc.paper.threadedregions.scheduler.AsyncScheduler");
                 asyncRunNow = handle(asyncClass.getMethod("runNow", pluginClass, consumerClass),
                         void.class, Object.class, Plugin.class, Consumer.class);
+                asyncRunDelayed = handle(asyncClass.getMethod("runDelayed", pluginClass, consumerClass,
+                                long.class, java.util.concurrent.TimeUnit.class),
+                        Object.class, Object.class, Plugin.class, Consumer.class, long.class,
+                        java.util.concurrent.TimeUnit.class);
+                asyncRunAtFixedRate = handle(asyncClass.getMethod("runAtFixedRate", pluginClass, consumerClass,
+                                long.class, long.class, java.util.concurrent.TimeUnit.class),
+                        Object.class, Object.class, Plugin.class, Consumer.class, long.class, long.class,
+                        java.util.concurrent.TimeUnit.class);
                 asyncScheduler = async;
             } catch (Throwable failure) {
                 // 异步调度失败时存储会退回调用线程同步写盘，不能调用 Bukkit 异步调度器。
                 asyncRunNow = null;
+                asyncRunDelayed = null;
+                asyncRunAtFixedRate = null;
                 asyncScheduler = null;
                 plugin.getLogger().warning("Folia 异步调度器不可用，存储写入将同步执行: "
                         + safeMessage(failure));
@@ -547,6 +559,56 @@ public final class Scheduler {
             return;
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
+    }
+
+    /** 异步延迟执行；延迟单位为毫秒，供存储写合并队列等后台任务使用。 */
+    public static void runAsyncLater(Runnable task, long delayMillis) {
+        if (task == null) {
+            return;
+        }
+        long delay = Math.max(0L, delayMillis);
+        if (folia) {
+            if (asyncRunDelayed != null && asyncScheduler != null) {
+                try {
+                    asyncRunDelayed.invokeExact(asyncScheduler, plugin, consumer(task), delay,
+                            java.util.concurrent.TimeUnit.MILLISECONDS);
+                    return;
+                } catch (Throwable failure) {
+                    warnFoliaFailure("异步延迟任务调度", failure);
+                }
+            }
+            // 与 runAsync 一致：没有 AsyncScheduler 时只能退回当前线程，不能调用 Bukkit 调度器。
+            task.run();
+            return;
+        }
+        long ticks = Math.max(1L, (delay + 49L) / 50L);
+        Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, task, ticks);
+    }
+
+    /** 异步循环执行；延迟/周期单位为毫秒。 */
+    public static TaskHandle runTimerAsync(Runnable task, long delayMillis, long periodMillis) {
+        if (task == null) {
+            return new TaskHandle(null, true);
+        }
+        long delay = Math.max(0L, delayMillis);
+        long period = Math.max(1L, periodMillis);
+        if (folia) {
+            if (asyncRunAtFixedRate != null && asyncScheduler != null) {
+                try {
+                    Object handle = (Object) asyncRunAtFixedRate.invokeExact(asyncScheduler, plugin,
+                            consumer(task), delay, period, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    return new TaskHandle(handle, true);
+                } catch (Throwable failure) {
+                    warnFoliaFailure("异步循环任务调度", failure);
+                }
+            }
+            return new TaskHandle(null, true);
+        }
+        long delayTicks = Math.max(1L, (delay + 49L) / 50L);
+        long periodTicks = Math.max(1L, (period + 49L) / 50L);
+        BukkitTask bukkitTask = Bukkit.getScheduler().runTaskTimerAsynchronously(
+                plugin, task, delayTicks, periodTicks);
+        return new TaskHandle(bukkitTask, false);
     }
 
     /**
