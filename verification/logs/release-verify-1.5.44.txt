@@ -1,3 +1,4 @@
+# 历史记录：首次门禁 Release 核验（当时 tag 指向 cb8ca659107c184fc0a83eab23f17e28a294ad5b）。后续 tag 已对齐最终 master 并重新触发 Release 工作流，最新 run ID 与资产 SHA-256 以 GitHub Release / Actions 为准。
 # 1.5.44 GitHub Release 核验（新版门禁 Release 工作流实际运行产物）
 release: https://github.com/3368488233/XrSearch/releases/tag/v1.5.44 (id=486477591)
 workflow run: https://github.com/3368488233/XrSearch/actions/runs/50081236375
