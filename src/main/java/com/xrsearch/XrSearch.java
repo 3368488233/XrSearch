@@ -126,6 +126,23 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         // 5. 搜刮点
         searchManager = new SearchManager(this, storage);
         searchManager.load();
+        // P0-03：启动恢复未决领奖 WAL（退款/补写冷却）。独立线程避免主线程做磁盘/数据库 IO。
+        try {
+            Thread claimRecovery = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        searchManager.recoverPendingClaims();
+                    } catch (Throwable failure) {
+                        getLogger().warning("启动领奖 WAL 恢复失败: " + safeMessage(failure));
+                    }
+                }
+            }, "XrSearch-Claim-Recovery");
+            claimRecovery.setDaemon(true);
+            claimRecovery.start();
+        } catch (Throwable failure) {
+            getLogger().warning("无法启动领奖 WAL 恢复线程: " + safeMessage(failure));
+        }
 
         // 6. 软依赖
         VaultHook.init();
@@ -398,43 +415,170 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
                 ? failure.getClass().getSimpleName() : message;
     }
 
+    /** 异步重载阶段产出的完整不可变快照，主线程只做一次性引用替换（P0-02）。 */
+    private static final class ReloadStage {
+        SettingsSnapshot settings;
+        Messages messages;
+        com.xrsearch.loot.LootManager.StagedLoad loot;
+        com.xrsearch.search.SearchPersistence.LoadStage points;
+    }
+
     /**
      * 异步重载：文件读取、解析与快照构建全部投递到异步线程，完成后再把结果回传主线程
-     * （P0-02）。命令线程只负责发起请求，不执行任何 FileUtil/YamlConfiguration IO。
+     * 一次性替换运行期引用（P0-02）。命令线程不执行任何 FileUtil/YamlConfiguration IO。
      */
     public void reloadAllAsync(final java.util.function.Consumer<Boolean> callback) {
         try {
+            searchManager.beginReload();
+            boolean mainPrepared = false;
+            try {
+                int active = searchManager.activeSessions();
+                if (active > 0) {
+                    getLogger().warning("重载前结束 " + active + " 个正在进行的搜刮会话，避免界面状态悬空。");
+                    if (!searchManager.endAllSessions("search.cancelled")) {
+                        getLogger().warning("仍有搜刮会话未能结束，已取消本次重载；请等玩家关闭界面后重试。");
+                        if (callback != null) {
+                            callback.accept(Boolean.FALSE);
+                        }
+                        return;
+                    }
+                }
+                // 编辑器/聊天输入都持有旧 LootTable 对象；先关闭，避免重载后旧引用覆盖新配置。
+                closeEditorViews();
+                mainPrepared = true;
+            } finally {
+                if (!mainPrepared) {
+                    searchManager.endReload();
+                }
+            }
             com.xrsearch.compat.Scheduler.runAsync(new Runnable() {
                 @Override
                 public void run() {
-                    boolean ok = false;
+                    final ReloadStage stage;
                     try {
-                        ok = reloadAllChecked();
+                        stage = buildReloadStage();
                     } catch (Throwable exception) {
-                        getLogger().warning("异步重载失败: " + safeMessage(exception));
+                        getLogger().warning("异步构建重载快照失败: " + safeMessage(exception));
+                        scheduleReloadFinish(null, callback);
+                        return;
                     }
-                    final boolean result = ok;
-                    Runnable finish = new Runnable() {
-                        @Override
-                        public void run() {
-                            if (callback != null) {
-                                callback.accept(Boolean.valueOf(result));
-                            }
-                        }
-                    };
-                    try {
-                        com.xrsearch.compat.Scheduler.run(finish);
-                    } catch (Throwable refused) {
-                        getLogger().warning("重载结果回调调度失败: " + refused.getMessage());
-                    }
+                    scheduleReloadFinish(stage, callback);
                 }
             });
         } catch (Throwable failure) {
             getLogger().warning("无法调度异步重载: " + failure.getMessage());
+            try {
+                searchManager.endReload();
+            } catch (Throwable ignored) {
+                // 调度失败时恢复重载闸门已尽力完成。
+            }
             if (callback != null) {
                 callback.accept(Boolean.FALSE);
             }
         }
+    }
+
+    /** 仅在异步线程执行：读盘、解析并构建完整新快照，不修改任何运行期引用。 */
+    private ReloadStage buildReloadStage() {
+        // 存在未落盘改动时先在异步线程刷新，避免旧内存数据覆盖磁盘。
+        searchManager.flushIfDirty();
+        ReloadStage stage = new ReloadStage();
+        java.io.File configFile = new java.io.File(getDataFolder(), "config.yml");
+        org.bukkit.configuration.file.YamlConfiguration yamlConfig;
+        if (configFile.isFile()) {
+            yamlConfig = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(configFile);
+        } else {
+            // config.yml 被管理员删除时按 jar 内默认配置构建独立快照，而不是空配置回退到硬编码默认。
+            yamlConfig = new org.bukkit.configuration.file.YamlConfiguration();
+            java.io.InputStream defaultsStream = getResource("config.yml");
+            if (defaultsStream != null) {
+                try {
+                    yamlConfig = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                            new java.io.InputStreamReader(defaultsStream, java.nio.charset.StandardCharsets.UTF_8));
+                } finally {
+                    try {
+                        defaultsStream.close();
+                    } catch (java.io.IOException closeFailure) {
+                        getLogger().warning("关闭默认配置资源流失败: " + closeFailure.getMessage());
+                    }
+                }
+            }
+        }
+        stage.settings = SettingsSnapshot.load(this, yamlConfig);
+        Messages nextMessages = new Messages(this);
+        nextMessages.load();
+        stage.messages = nextMessages;
+        stage.loot = lootManager.stageLoad();
+        stage.points = searchManager.stageLoad();
+        return stage;
+    }
+
+    private void scheduleReloadFinish(final ReloadStage stage, final java.util.function.Consumer<Boolean> callback) {
+        Runnable finish = new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                try {
+                    ok = stage != null && applyReloadStage(stage);
+                } catch (Throwable exception) {
+                    getLogger().warning("应用重载快照失败: " + safeMessage(exception));
+                    ok = false;
+                } finally {
+                    searchManager.endReload();
+                }
+                if (callback != null) {
+                    callback.accept(Boolean.valueOf(ok));
+                }
+            }
+        };
+        try {
+            com.xrsearch.compat.Scheduler.run(finish);
+        } catch (Throwable refused) {
+            getLogger().warning("重载结果回调调度失败: " + refused.getMessage());
+            try {
+                searchManager.endReload();
+            } catch (Throwable ignored) {
+                // 调度失败后尽量恢复访问。
+            }
+            if (callback != null) {
+                callback.accept(Boolean.FALSE);
+            }
+        }
+    }
+
+    /** 主线程一次性应用异步阶段构建的配置、语言、战利品表与点位快照。 */
+    private boolean applyReloadStage(ReloadStage stage) {
+        lootManager.applyStagedLoad(stage.loot);
+        searchManager.applyStagedLoad(stage.points);
+        // 三个引用一次性切换：旧会话继续使用它创建时捕获的旧 Settings/Messages。
+        settings = stage.settings;
+        messages = stage.messages;
+        // 旧缓存键包含旧显示名/底色/模型数据；重载后清掉，避免缓存长期积累失效物品。
+        if (slotProgress != null) {
+            slotProgress.clearCache();
+        }
+        searchManager.setSettings(stage.settings);
+
+        VaultHook.init();
+        PlaceholderHook.init();
+        ItemsAdderHook.init(this);
+        CraftEngineHook.init(this);
+        // 挂钩开关也支持 /xrs reload；事件监听器内部有单次注册保护，
+        // 不会因为反复重载而重复发奖。
+        WorldGuardHook.init(this);
+        // 网页编辑器可能在上一次启动时是关闭的（webEditor == null），
+        // reload 打开开关后也必须能补启动；反向关闭同理。
+        if (webEditor != null) {
+            webEditor.stop();
+            webEditor = null;
+        }
+        if (settings.webEditorEnabled) {
+            webEditor = new WebEditorServer(this);
+            webEditor.start();
+        }
+        // 让 /xrs reload 也能应用保存间隔
+        startSaveTask();
+        return true;
     }
 
     /** 重载全部配置（/xrs reload）。保留 void 入口，兼容已有外部调用。 */

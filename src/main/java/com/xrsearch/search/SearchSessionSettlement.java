@@ -33,7 +33,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.xrsearch.hook.CraftEngineHook;
 import com.xrsearch.hook.ItemsAdderHook;
-import org.bukkit.inventory.InventoryHolder;
 
 /**
  * 一次搜刮会话。
@@ -55,9 +54,74 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
     /** 返回具体会话对象，供基类在收尾时交还给 SearchManager。 */
     protected abstract SearchSession self();
 
+    /** P0-03：首件奖励对玩家可见（入包或写入格子）之前，必须把 WAL 从 PAID 推进到 AWARDED。 */
+    protected synchronized boolean ensureClaimAwarded() {
+        if (claimOperationId == null || claimAwardedMarked) {
+            return true;
+        }
+        if (!claimAwardGuard.compareAndSet(false, true)) {
+            return claimAwardedMarked;
+        }
+        boolean ok;
+        try {
+            ok = plugin.getStorage().markClaimAwardedNow(claimOperationId);
+        } catch (Throwable failure) {
+            ok = false;
+            plugin.getLogger().warning("领取 WAL 标记 AWARDED 异常: " + failure.getMessage());
+        }
+        if (ok) {
+            claimAwardedMarked = true;
+        } else {
+            claimAwardGuard.set(false);
+            plugin.getLogger().warning("领取 WAL 标记 AWARDED 失败，已阻止发放奖励: op=" + claimOperationId);
+        }
+        return ok;
+    }
+
+    /** P0-03：冷却确实提交成功后，把 WAL 推进到 COMMITTED；重复调用幂等。 */
+    protected synchronized boolean commitClaimSafely() {
+        if (claimOperationId == null || claimCommitted) {
+            return true;
+        }
+        boolean ok;
+        try {
+            ok = plugin.getStorage().commitClaimNow(claimOperationId, System.currentTimeMillis());
+        } catch (Throwable failure) {
+            ok = false;
+            plugin.getLogger().warning("领取 WAL 提交异常: " + failure.getMessage());
+        }
+        if (ok) {
+            claimCommitted = true;
+            claimAwardedMarked = true;
+        } else {
+            plugin.getLogger().warning("领取 WAL 提交失败，保留未决记录供重启恢复: op=" + claimOperationId);
+        }
+        return ok;
+    }
+
+    /** 未产生任何可见奖励就取消/失败：标记 ROLLED_BACK，避免恢复时误补冷却。 */
+    protected synchronized void rollbackClaimSafely() {
+        if (claimOperationId == null || claimCommitted || claimAwardedMarked) {
+            return;
+        }
+        try {
+            if (!plugin.getStorage().rollbackClaimNow(claimOperationId)) {
+                plugin.getLogger().warning("领取 WAL 回滚返回失败: op=" + claimOperationId);
+            }
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("领取 WAL 回滚异常: " + failure.getMessage());
+        }
+    }
+
     /** 把物品放进格子；任何单件异常都必须保证物品不丢失、会话能正常收尾。 */
     protected void placeRevealed(int slot, ItemStack item) {
         revealedFlags[slot] = true;
+        // 玩家可见的第一件奖励出现前先持久化 AWARDED；失败则保持隐藏，不能绕过 WAL 发奖。
+        if (!ensureClaimAwarded()) {
+            lootSlotFlags[slot] = false;
+            lootSlotNeedsCleanup = true;
+            return;
+        }
         if (autoCollect) {
             // 先做展示副本，再入包：Bukkit 的 Inventory#addItem 可能改写传入 ItemStack
             // 的数量（背包已满时留下剩余），如果先入包再取展示副本，格子里可能显示被削成
@@ -304,7 +368,7 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             reservationSubmitted = true;
         }
         final java.util.function.Consumer<Boolean> completion;
-        if (afterPersist == null && !hasReservation) {
+        if (afterPersist == null && !hasReservation && claimOperationId == null) {
             completion = null;
         } else {
             completion = new java.util.function.Consumer<Boolean>() {
@@ -313,6 +377,10 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                     if (!Boolean.TRUE.equals(ok)) {
                         plugin.getLogger().warning("搜刮冷却持久化失败，已禁止发放本次额外奖励: 玩家="
                                 + (player == null ? "null" : player.getName()));
+                        return;
+                    }
+                    // 冷却落库成功后才提交 WAL；提交失败时记录保持 AWARDED，由启动恢复幂等补写。
+                    if (!commitClaimSafely()) {
                         return;
                     }
                     runOnPlayer(afterPersist);
@@ -360,25 +428,27 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         }
     }
 
-    /** 退还开箱花费；经济插件异常不能阻断后续清理。 */
+    /** 退还开箱花费并回滚未产生可见奖励的 WAL；经济插件异常不能阻断后续清理。 */
     protected void refundCostSafely() {
-        if (cost <= 0.0D || !VaultHook.isEnabled()
-                || !refundDone.compareAndSet(false, true)) {
-            return;
-        }
-        try {
-            if (!VaultHook.deposit(player, cost)) {
-                plugin.getLogger().warning("退还搜刮花费失败，玩家: " + player.getName()
-                        + "，金额: " + cost);
+        if (cost > 0.0D && VaultHook.isEnabled() && refundDone.compareAndSet(false, true)) {
+            try {
+                if (!VaultHook.deposit(player, cost)) {
+                    plugin.getLogger().warning("退还搜刮花费失败，玩家: " + player.getName()
+                            + "，金额: " + cost);
+                }
+            } catch (Throwable exception) {
+                plugin.getLogger().warning("退还搜刮花费异常: " + exception.getMessage());
             }
-        } catch (Throwable exception) {
-            plugin.getLogger().warning("退还搜刮花费异常: " + exception.getMessage());
         }
+        rollbackClaimSafely();
     }
 
     /** 发奖；第三方命令/经济 API 异常不能阻断后续清理。 */
     protected void awardExtrasSafely() {
         if (!awardDone.compareAndSet(false, true)) {
+            return;
+        }
+        if (!ensureClaimAwarded()) {
             return;
         }
         try {
@@ -691,6 +761,9 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 releaseUnusedReservation();
             } catch (Throwable ignored) {
                 // 占位会按 TTL 过期
+            }
+            if (!claimAwardedMarked && !claimCommitted) {
+                rollbackClaimSafely();
             }
             releaseSessionReferences();
         }

@@ -6,6 +6,7 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
+import java.util.UUID;
 
 /**
  * Vault 经济挂钩。
@@ -117,6 +118,23 @@ public final class VaultHook {
         }
         try {
             Object response = deposit.invoke(economy, player, amount);
+            return response != null && (Boolean) success.invoke(response);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** P0-03 崩溃恢复：玩家不在线时按 UUID 退还已扣费用（通过 OfflinePlayer 调用 Vault）。 */
+    public static boolean deposit(UUID playerId, double amount) {
+        if (!isEnabled() || playerId == null || amount <= 0.0D) {
+            return false;
+        }
+        try {
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
+            if (offline == null) {
+                return false;
+            }
+            Object response = deposit.invoke(economy, offline, amount);
             return response != null && (Boolean) success.invoke(response);
         } catch (Throwable ignored) {
             return false;

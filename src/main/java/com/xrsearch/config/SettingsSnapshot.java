@@ -186,6 +186,13 @@ public final class SettingsSnapshot {
         return new SettingsSnapshot(plugin, loader);
     }
 
+    /** P0-02：用异步线程已读取的独立 FileConfiguration 构建快照，不触碰插件主线程配置对象。 */
+    public static SettingsSnapshot load(JavaPlugin plugin, org.bukkit.configuration.file.FileConfiguration config) {
+        Settings loader = new Settings(plugin, config);
+        loader.load();
+        return new SettingsSnapshot(plugin, loader);
+    }
+
     private static <K, V> Map<K, V> immutableMap(Map<K, V> source) {
         return Collections.unmodifiableMap(new LinkedHashMap<K, V>(source));
     }

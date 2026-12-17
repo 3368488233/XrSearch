@@ -91,13 +91,34 @@ public class LootManager {
         this.folder = new File(dataFolder, "loot");
     }
 
+    /** 异步重载阶段构建的完整战利品表快照，主线程仅做引用替换（P0-02）。 */
+    public static final class StagedLoad {
+        private final Map<String, LootTable> loaded;
+        private final int ymlCount;
+        private final boolean keepOld;
+
+        private StagedLoad(Map<String, LootTable> loaded, int ymlCount, boolean keepOld) {
+            this.loaded = loaded;
+            this.ymlCount = ymlCount;
+            this.keepOld = keepOld;
+        }
+    }
+
     /** 加载全部战利品表，首次启动时释放自带示例 */
     public synchronized void loadAll() {
+        applyStagedLoad(stageLoad());
+    }
+
+    /**
+     * P0-02：只在工作线程读取/解析 loot 目录并构建完整新表，不修改运行中的 tables 引用。
+     * 调用方随后必须在主线程调用 {@link #applyStagedLoad(StagedLoad)} 一次性替换快照。
+     */
+    public synchronized StagedLoad stageLoad() {
         Map<String, LootTable> loaded = new LinkedHashMap<String, LootTable>();
         if (!folder.exists() && !folder.mkdirs()) {
             // 磁盘暂时不可写时保留旧表，不能让正在运行的服瞬间变成空表。
             logger.warning("无法创建 loot 目录：" + folder.getAbsolutePath());
-            return;
+            return new StagedLoad(null, 0, true);
         }
         // 旧默认表清理是升级动作，不需要每次 /xrs reload 都扫描整个目录。
         if (!legacyDefaultsCleaned) {
@@ -109,7 +130,7 @@ public class LootManager {
         File[] files = folder.listFiles();
         if (files == null) {
             logger.warning("无法读取 loot 目录，保留当前战利品表。");
-            return;
+            return new StagedLoad(null, 0, true);
         }
         int ymlCount = 0;
         for (File file : files) {
@@ -150,13 +171,21 @@ public class LootManager {
             // 目录里确实有 yml，但全部读取失败（权限/磁盘错误/YAML 损坏）时保留旧表。
             // 如果目录里一个 yml 都没有，说明管理员主动删光了表，应接受空表而不是复活旧数据。
             logger.warning("本次没有成功加载任何战利品表，保留当前内存表。");
+            return new StagedLoad(null, ymlCount, true);
+        }
+        return new StagedLoad(loaded, ymlCount, false);
+    }
+
+    /** 主线程一次性替换战利品表快照；旧会话仍持有其创建时捕获的 LootTable 对象。 */
+    public synchronized void applyStagedLoad(StagedLoad staged) {
+        if (staged == null || staged.keepOld || staged.loaded == null) {
             return;
         }
         // 先替换表快照，再递增 revision。网页缓存读取的是“revision + tables”两个
         // volatile 字段；反过来写会让网页把旧表列表缓存到新 revision 下，短暂显示旧数据。
-        tables = new ConcurrentHashMap<String, LootTable>(loaded);
+        tables = new ConcurrentHashMap<String, LootTable>(staged.loaded);
         revision.incrementAndGet();
-        logger.info("已加载 " + loaded.size() + " 张战利品表。");
+        logger.info("已加载 " + staged.loaded.size() + " 张战利品表。");
     }
 
     /** 1.4.0 及更早版本自动释放过的怪物默认表，仅用于升级清理。 */
@@ -591,12 +620,21 @@ public class LootManager {
      */
     public void saveAsync(final LootTable table, final java.util.function.Consumer<Boolean> callback) {
         final boolean accepted;
+        final String key;
+        final String tableName;
+        final org.bukkit.configuration.file.YamlConfiguration snapshot;
         synchronized (this) {
-            String key = table == null ? null : table.getName().toLowerCase(Locale.ROOT);
+            key = table == null ? null : table.getName().toLowerCase(Locale.ROOT);
             accepted = table != null && tables.get(key) == table;
             if (!accepted) {
                 logger.warning("拒绝异步保存已失效的战利品表对象: "
                         + (table == null ? "null" : table.getName()));
+                snapshot = null;
+                tableName = null;
+            } else {
+                // 深拷贝快照：后台线程不再读取可变表对象，避免与后续 GUI 编辑并发撕裂。
+                tableName = table.getName();
+                snapshot = table.snapshotConfig();
             }
         }
         if (!accepted) {
@@ -609,7 +647,32 @@ public class LootManager {
             Scheduler.runAsync(new Runnable() {
                 @Override
                 public void run() {
-                    final boolean ok = save(table);
+                    boolean ok = false;
+                    try {
+                        boolean current;
+                        synchronized (LootManager.this) {
+                            current = tables.get(key) == table;
+                        }
+                        if (!current) {
+                            logger.warning("异步保存写盘前表对象已失效，拒绝覆盖新配置: " + tableName);
+                        } else if (!folder.exists() && !folder.mkdirs()) {
+                            logger.warning("无法创建 loot 目录");
+                        } else {
+                            // 锁外写盘：主线程 reload 应用快照不需要等待磁盘 IO。
+                            com.xrsearch.util.FileUtil.saveYaml(snapshot, fileOf(tableName));
+                            synchronized (LootManager.this) {
+                                if (tables.get(key) == table) {
+                                    revision.incrementAndGet();
+                                    ok = true;
+                                } else {
+                                    logger.warning("异步保存完成时表对象已失效，请重新加载: " + tableName);
+                                }
+                            }
+                        }
+                    } catch (Throwable exception) {
+                        logger.warning("保存战利品表失败: " + tableName + " - " + exception.getMessage());
+                        ok = false;
+                    }
                     if (callback != null) {
                         try {
                             callback.accept(Boolean.valueOf(ok));

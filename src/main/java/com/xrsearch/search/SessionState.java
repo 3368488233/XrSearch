@@ -65,6 +65,20 @@ abstract class SessionState {
     /** 占位凭据是否已随领奖记录持久化提交；未提交时结束会话必须归还占位。 */
     protected boolean reservationSubmitted;
 
+    /** P0-03 领奖 WAL 凭据：operationId 在扣费前生成，PAID 后进入会话，奖励可见前必须落 AWARDED。 */
+    protected String claimOperationId;
+    protected java.util.UUID claimOwner;
+    protected String claimPointKey;
+    protected boolean claimAwardedMarked;
+    protected boolean claimCommitted;
+    protected AtomicBoolean claimAwardGuard = new AtomicBoolean(false);
+
+    protected void assignClaim(String operationId, java.util.UUID owner, String pointKey) {
+        this.claimOperationId = operationId;
+        this.claimOwner = owner;
+        this.claimPointKey = pointKey;
+    }
+
     /** 会话成功打开后接收开箱前的跨服占位，领奖提交成功前不得释放。 */
     protected void assignReservation(String reservationId, java.util.UUID reservationOwner, String reservationKey) {
         this.reservationId = reservationId;

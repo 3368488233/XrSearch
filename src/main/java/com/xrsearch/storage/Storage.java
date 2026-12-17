@@ -165,6 +165,30 @@ public interface Storage {
         }
     }
 
+    /**
+     * P0-03 同步 WAL 入口：必须在玩家可见奖励/扣费前真实 force 到磁盘。
+     * YAML 与 SQL 实现直接写 ClaimJournal 文件（不涉及 JDBC）；自定义 Storage 默认无持久 WAL。
+     */
+    default boolean beginClaimNow(String operationId, UUID owner, String pointKey, long lootTime, double cost) {
+        return true;
+    }
+
+    default boolean markClaimPaidNow(String operationId) {
+        return true;
+    }
+
+    default boolean markClaimAwardedNow(String operationId) {
+        return true;
+    }
+
+    default boolean commitClaimNow(String operationId, long lootTime) {
+        return true;
+    }
+
+    default boolean rollbackClaimNow(String operationId) {
+        return true;
+    }
+
     /** 尚未提交/回滚的领奖操作；默认无持久 WAL。 */
     default java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
         return java.util.Collections.emptyList();

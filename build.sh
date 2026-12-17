@@ -8,7 +8,7 @@ set -e
 
 BASE="$(cd "$(dirname "$0")" && pwd)"
 cd "$BASE"
-VERSION="${VERSION:-1.5.43}"
+VERSION="${VERSION:-1.5.44}"
 
 LIB_DIR="$BASE/lib"
 SPIGOT_NAME="spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar"

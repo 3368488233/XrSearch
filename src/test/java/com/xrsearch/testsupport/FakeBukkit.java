@@ -2,6 +2,7 @@ package com.xrsearch.testsupport;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -187,6 +188,28 @@ public final class FakeBukkit {
         private final Map<UUID, PlayerState> states = new HashMap<UUID, PlayerState>();
         private final Object schedulerProxy = scheduler.proxy();
 
+        private static OfflinePlayer offlinePlayerProxy(final UUID id) {
+            return (OfflinePlayer) Proxy.newProxyInstance(FakeBukkit.class.getClassLoader(),
+                    new Class<?>[]{OfflinePlayer.class}, new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            String n = method.getName();
+                            if ("getUniqueId".equals(n)) return id;
+                            if ("getName".equals(n)) return "Offline-" + id.toString().substring(0, 8);
+                            if ("hasPlayedBefore".equals(n) || "isOnline".equals(n) || "isOp".equals(n)) return Boolean.FALSE;
+                            if ("equals".equals(n)) return Boolean.valueOf(proxy == (args == null ? null : args[0]));
+                            if ("hashCode".equals(n)) return Integer.valueOf(id.hashCode());
+                            if ("toString".equals(n)) return "FakeOfflinePlayer{" + id + "}";
+                            Class<?> r = method.getReturnType();
+                            if (r == boolean.class) return Boolean.FALSE;
+                            if (r == int.class) return Integer.valueOf(0);
+                            if (r == long.class) return Long.valueOf(0L);
+                            if (r == double.class) return Double.valueOf(0.0D);
+                            return null;
+                        }
+                    });
+        }
+
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) {
             String name = method.getName();
@@ -203,6 +226,25 @@ public final class FakeBukkit {
                 if ("getWorld".equals(name)) {
                     return args != null && args.length > 0 && args[0] != null
                             ? FakeBukkit.world(String.valueOf(args[0])) : FakeBukkit.world("world");
+                }
+                if ("getOfflinePlayer".equals(name) && args != null && args.length > 0 && args[0] != null) {
+                    UUID id = null;
+                    if (args[0] instanceof UUID) {
+                        id = (UUID) args[0];
+                    } else if (args[0] instanceof String) {
+                        for (Player player : players.values()) {
+                            if (player.getName().equals(args[0])) {
+                                id = player.getUniqueId();
+                                break;
+                            }
+                        }
+                        if (id == null) id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + args[0]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                    if (id != null) {
+                        Player online = players.get(id);
+                        if (online != null) return online;
+                        return offlinePlayerProxy(id);
+                    }
                 }
                 if ("getPlayer".equals(name) || "getPlayerExact".equals(name)) {
                     if (args == null || args.length == 0 || args[0] == null) return null;

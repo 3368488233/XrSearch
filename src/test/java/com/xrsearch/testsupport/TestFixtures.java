@@ -143,7 +143,7 @@ public final class TestFixtures {
         private final SlotProgress slotProgress;
         private final LootManager lootManager;
         private final PluginDescriptionFile description =
-                new PluginDescriptionFile("XrSearch", "1.5.43", "com.xrsearch.XrSearch");
+                new PluginDescriptionFile("XrSearch", "1.5.44", "com.xrsearch.XrSearch");
         private Storage storage;
         private SearchManager searchManager;
         private com.xrsearch.web.WebEditorServer webEditor;

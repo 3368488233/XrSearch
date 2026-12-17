@@ -6,7 +6,6 @@ import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
-import com.xrsearch.loot.LootGranter;
 import com.xrsearch.loot.LootTable;
 import com.xrsearch.loot.RollResult;
 import com.xrsearch.util.ItemUtil;
@@ -31,9 +30,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import com.xrsearch.util.ItemUtil;
 import java.util.concurrent.ThreadLocalRandom;
-import org.bukkit.inventory.Inventory;
 
 /**
  * 一次搜刮会话。

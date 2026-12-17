@@ -51,6 +51,8 @@ public final class YamlStorage implements Storage {
     private final Map<Long, List<Consumer<Boolean>>> pendingCallbacks = new LinkedHashMap<Long, List<Consumer<Boolean>>>();
     private int pendingWriters = 0;
     private ClaimJournal claimJournal;
+    /** P1-02 写放大观测：真实调用 writeFile 写盘的次数（测试与诊断用）。 */
+    private final AtomicLong fileWrites = new AtomicLong();
 
     public YamlStorage(XrSearchContext plugin) {
         this(plugin.getDataFolder(), plugin.getLogger());
@@ -577,8 +579,13 @@ public final class YamlStorage implements Storage {
         }
     }
 
+    int writeCountForTests() {
+        return fileWrites.intValue();
+    }
+
     private boolean writeFile(Map<UUID, Map<String, Long>> snapshot, File target) {
         try {
+            fileWrites.incrementAndGet();
             YamlConfiguration configuration = new YamlConfiguration();
             configuration.set("players", new LinkedHashMap<String, Object>());
             for (Map.Entry<UUID, Map<String, Long>> entry : snapshot.entrySet()) {
@@ -706,6 +713,32 @@ public final class YamlStorage implements Storage {
                 return Boolean.valueOf(claimJournal != null && claimJournal.rollback(operationId));
             }
         }, callback);
+    }
+
+    @Override
+    public boolean beginClaimNow(final String operationId, final UUID owner, final String pointKey,
+                                 final long lootTime, final double cost) {
+        return claimJournal != null && claimJournal.begin(operationId, owner, pointKey, lootTime, cost);
+    }
+
+    @Override
+    public boolean markClaimPaidNow(final String operationId) {
+        return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.PAID);
+    }
+
+    @Override
+    public boolean markClaimAwardedNow(final String operationId) {
+        return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
+    }
+
+    @Override
+    public boolean commitClaimNow(final String operationId, final long lootTime) {
+        return claimJournal != null && claimJournal.commit(operationId, lootTime);
+    }
+
+    @Override
+    public boolean rollbackClaimNow(final String operationId) {
+        return claimJournal != null && claimJournal.rollback(operationId);
     }
 
     @Override

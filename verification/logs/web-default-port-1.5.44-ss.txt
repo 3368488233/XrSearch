@@ -1,0 +1,21 @@
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                 
+LISTEN 0      5          127.0.0.1:5900       0.0.0.0:*    users:(("Xvnc",pid=325,fd=9))          
+LISTEN 0      4096       127.0.0.1:62987      0.0.0.0:*                                           
+LISTEN 0      10         127.0.0.1:9222       0.0.0.0:*    users:(("chrome",pid=348,fd=77))       
+LISTEN 0      4096       127.0.0.2:443        0.0.0.0:*                                           
+LISTEN 0      4096       127.0.0.1:10000      0.0.0.0:*    users:(("mcp_vm_server",pid=56,fd=3))  
+LISTEN 0      4096       127.0.0.1:10080      0.0.0.0:*                                           
+LISTEN 0      511        127.0.0.1:8079       0.0.0.0:*                                           
+LISTEN 0      2048       127.0.0.1:8091       0.0.0.0:*    users:(("python-server",pid=549,fd=13))
+LISTEN 0      511        127.0.0.1:8081       0.0.0.0:*                                           
+LISTEN 0      511        127.0.0.1:18080      0.0.0.0:*                                           
+LISTEN 0      4096       127.0.0.1:18081      0.0.0.0:*    users:(("gost",pid=322,fd=3))          
+LISTEN 0      4096       127.0.0.1:8118       0.0.0.0:*    users:(("gost",pid=322,fd=7))          
+LISTEN 0      511        127.0.0.1:6080       0.0.0.0:*                                           
+LISTEN 0      4096       127.0.0.2:80         0.0.0.0:*                                           
+LISTEN 0      5              [::1]:5900          [::]:*    users:(("Xvnc",pid=325,fd=10))         
+LISTEN 0      511            [::1]:8079          [::]:*                                           
+LISTEN 0      4096               *:10901            *:*                                           
+LISTEN 0      4096               *:10900            *:*                                           
+LISTEN 0      4096               *:8080             *:*    users:(("caddy",pid=53,fd=4))          
+LISTEN 0      4096               *:25565            *:*    users:(("java",pid=47207,fd=137))      

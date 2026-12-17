@@ -1,0 +1,9 @@
+237:web-editor:
+238-  enabled: false
+239-  # 默认只监听本机；远程访问请改 bind 并设置 token
+240-  bind: 127.0.0.1
+241-  port: 8765
+242-  # 访问地址：http://127.0.0.1:8765/?token=你的token
+243-  # 留空时每次启动自动生成随机临时 token（重启变化），用 /xrs editor 查看完整地址。
+244-  token: ''
+245-  allow-remote: false

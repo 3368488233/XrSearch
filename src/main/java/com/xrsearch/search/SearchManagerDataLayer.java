@@ -131,6 +131,112 @@ abstract class SearchManagerDataLayer {
     /** 加载 points.yml；真正的文件解析与快照替换由 SearchPersistence 负责。 */
     public void load() {
         persistence.load();
+        // 启动/重载加载点位后立刻处理上次崩溃遗留的 WAL；真实服务器主线程不阻塞磁盘/数据库，
+        // 由 XrSearch 的专用恢复线程调用 recoverPendingClaims()。
+        if (!ServerThreads.isServerThread() && !storage.pendingClaims().isEmpty()) {
+            recoverPendingClaims();
+        }
+    }
+
+    /**
+     * P0-03 崩溃恢复：消费 ClaimJournal 中所有未决记录。
+     * <ul>
+     *   <li>BEGIN：尚未扣费，直接回滚；</li>
+     *   <li>PAID：已扣费但首件奖励未可见，按离线玩家退款后回滚，杜绝“已扣费无奖励”；</li>
+     *   <li>AWARDED：奖励已可见但冷却未提交，幂等补写冷却/一次性点位标记后提交，不重复发奖。</li>
+     * </ul>
+     * 返回成功处理的记录数；处理失败的记录保留为未决状态，等待下次启动重试。
+     */
+    public int recoverPendingClaims() {
+        java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        if (pending == null || pending.isEmpty()) {
+            return 0;
+        }
+        int recovered = 0;
+        boolean pointsChanged = false;
+        for (com.xrsearch.storage.ClaimJournal.ClaimRecord record : pending) {
+            try {
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.BEGIN) {
+                    if (storage.rollbackClaimNow(record.operationId)) {
+                        recovered++;
+                    }
+                    continue;
+                }
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
+                    boolean refunded = record.cost <= 0.0D
+                            || !com.xrsearch.hook.VaultHook.isEnabled()
+                            || com.xrsearch.hook.VaultHook.deposit(record.owner, record.cost);
+                    if (!refunded) {
+                        plugin.getLogger().warning("恢复领奖 WAL 退款失败，保留待重试: op="
+                                + record.operationId + " 玩家=" + record.owner);
+                        continue;
+                    }
+                    if (storage.rollbackClaimNow(record.operationId)) {
+                        recovered++;
+                    }
+                    continue;
+                }
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.AWARDED) {
+                    SearchPoint point = points.get(record.pointKey);
+                    String tableSpec = point != null && point.getTable() != null
+                            ? point.getTable()
+                            : points.virtualGet(record.pointKey);
+                    LootTable table = null;
+                    if (tableSpec != null && !tableSpec.trim().isEmpty()) {
+                        String primary = tableSpec.indexOf(',') >= 0
+                                ? tableSpec.substring(0, tableSpec.indexOf(',')).trim() : tableSpec.trim();
+                        table = plugin.getLootManager().getTable(primary);
+                    }
+                    boolean global = table != null && table.isGlobal();
+                    java.util.UUID cooldownOwner = global ? GLOBAL_UUID : record.owner;
+                    long lootTime = record.lootTime > 0L ? record.lootTime : System.currentTimeMillis();
+                    if (global && point != null && !point.isVirtual() && table != null) {
+                        if (table.getResetMillis() < 0) {
+                            point.setGlobalResetAt(Long.MAX_VALUE);
+                        } else if (table.getResetMillis() > 0) {
+                            long next = addClamped(lootTime, table.getResetMillis());
+                            if (table.isRoundDown()) {
+                                next = roundUpClamped(lootTime, table.getResetMillis());
+                            }
+                            point.setGlobalResetAt(next);
+                        }
+                        pointsChanged = true;
+                    }
+                    if (!storage.setLastLoot(cooldownOwner, record.pointKey, lootTime)) {
+                        plugin.getLogger().warning("恢复领奖 WAL 补写冷却失败，保留待重试: op="
+                                + record.operationId);
+                        continue;
+                    }
+                    if (storage.commitClaimNow(record.operationId, lootTime)) {
+                        recovered++;
+                        plugin.getLogger().info("已恢复未提交领奖并补写冷却: op=" + record.operationId
+                                + " 点位=" + record.pointKey);
+                    }
+                }
+            } catch (Throwable failure) {
+                plugin.getLogger().warning("处理未决领奖 WAL 异常: op=" + record.operationId
+                        + " 原因=" + failure.getMessage());
+            }
+        }
+        if (pointsChanged) {
+            try {
+                persistence.save();
+            } catch (Throwable saveFailure) {
+                plugin.getLogger().warning("恢复领奖后调度点位保存失败，保留脏标记待重试: "
+                        + saveFailure.getMessage());
+            }
+        }
+        return recovered;
+    }
+
+    /** P0-02：异步线程读取并解析 points.yml，返回不触碰运行期状态的快照。 */
+    public SearchPersistence.LoadStage stageLoad() {
+        return persistence.stageLoad();
+    }
+
+    /** P0-02：主线程一次性应用异步构建的 points.yml 快照。 */
+    public void applyStagedLoad(SearchPersistence.LoadStage stage) {
+        persistence.applyStagedLoad(stage);
     }
 
     /** 标记 points.yml 需要保存；持久化层负责合并同一秒内的多次写入。 */

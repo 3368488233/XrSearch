@@ -10,7 +10,7 @@
 
 ## 支持范围
 
-安全修复只针对 `master` 分支最新版本（当前 `1.5.43`）。旧版本请先升级到最新提交。
+安全修复只针对 `master` 分支最新版本（当前 `1.5.44`）。旧版本请先升级到最新提交。
 
 ## 安全设计要点
 
@@ -18,7 +18,7 @@
 - `/api/reload` 单 IP 每分钟最多 6 次；写入 `/api/table` 前执行 YAML 安全解析、语义校验与周期引用检测，重载失败自动回滚旧文件。
 - 备份恢复、公告牌/战利品表编辑等敏感操作重新检查权限；完整访问地址只通过 `/xrs editor` 私聊发送给有权限管理员。
 - 关服/落盘失败会写应急恢复文件并明确报告；数据库写入有界队列 + outbox 重试。
-- 依赖漏洞扫描在 `mvn -B -Pquality verify` 与 CI 中通过 OSV.dev 检查 Maven 依赖及内嵌驱动。
+- 依赖漏洞扫描在 `mvn -B -Pquality verify` 与 CI 中通过 OSV.dev 检查 Maven 依赖及内嵌驱动；CI 工作流更新稿已包含该步骤，但推送受当前 token 缺少 `workflow` scope 阻塞，远端生效前以本地 `mvn -B -Pquality verify` 退出码与 `target/dependency-vulnerability-report.txt` 为准。
 
 ## 不要做的事
 

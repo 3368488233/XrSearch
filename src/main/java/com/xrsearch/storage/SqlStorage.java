@@ -33,6 +33,11 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -106,6 +111,85 @@ public final class SqlStorage implements Storage {
     private volatile Scheduler.TaskHandle flushTimer;
     private static final int BATCH_SIZE = 100;
     private static final long FLUSH_INTERVAL_MILLIS = 1000L;
+    /** P0-01：所有 JDBC 读写只在专用执行器线程执行，与 Bukkit 异步池和主/区域线程隔离。 */
+    private static final ExecutorService JDBC_EXECUTOR = Executors.newFixedThreadPool(2, new ThreadFactory() {
+        private final AtomicInteger sequence = new AtomicInteger();
+        @Override
+        public Thread newThread(Runnable runnable) {
+            Thread thread = new Thread(runnable, "XrSearch-JDBC-" + sequence.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        }
+    });
+
+    /**
+     * 把 JDBC 任务投递到专用执行器。Bukkit/Folia 异步调度器只负责把“提交动作”送回非主线程，
+     * 真正的 JDBC 永远发生在 XrSearch-JDBC-* 线程（测试手动驱动调度器时等待本任务完成）。
+     */
+    private static void runJdbcAsync(final Runnable task) {
+        if (task == null) {
+            return;
+        }
+        Scheduler.runAsync(new Runnable() {
+            @Override
+            public void run() {
+                Future<?> future = JDBC_EXECUTOR.submit(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            task.run();
+                        } catch (Throwable ignored) {
+                            // 任务内部已按失败关闭处理；这里避免异常静默丢失线程池。
+                        }
+                    }
+                });
+                try {
+                    future.get();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException ignored) {
+                    // 内部任务异常已在其自身逻辑中记录并回调失败。
+                }
+            }
+        });
+    }
+
+    /** 测试/诊断：当前 JDBC 任务执行线程名，确认不在主线程或 Bukkit 异步池上。 */
+    static boolean isJdbcExecutorThread() {
+        return Thread.currentThread().getName().startsWith("XrSearch-JDBC-");
+    }
+
+    /**
+     * 保证任何线程调用同步 Storage API 时 JDBC 仍然只发生在专用执行器上。
+     * 主/区域线程直接失败关闭（不排队阻塞）；JDBC 执行器线程内直接执行；其它后台/测试线程等待执行结果。
+     */
+    private <T> T callJdbcBlocking(java.util.concurrent.Callable<T> work, T failureValue) {
+        if (isJdbcExecutorThread()) {
+            try {
+                return work.call();
+            } catch (Throwable failure) {
+                warnStorage("执行 JDBC 任务失败", failure);
+                return failureValue;
+            }
+        }
+        if (isServerThread()) {
+            return failureValue;
+        }
+        try {
+            Future<T> future = JDBC_EXECUTOR.submit(work);
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return failureValue;
+        } catch (Throwable failure) {
+            if (failure instanceof ExecutionException && failure.getCause() != null) {
+                warnStorage("执行 JDBC 任务失败", failure.getCause());
+            } else {
+                warnStorage("执行 JDBC 任务失败", failure);
+            }
+            return failureValue;
+        }
+    }
 
     /** 一条待落库的冷却写入；合并时同一 uuid+pointKey 只保留最新时间。 */
     private static final class PendingWrite {
@@ -198,6 +282,15 @@ public final class SqlStorage implements Storage {
 
     @Override
     public void init() {
+        callJdbcBlocking(new java.util.concurrent.Callable<Void>() {
+            @Override public Void call() {
+                initOnJdbc();
+                return null;
+            }
+        }, null);
+    }
+
+    private void initOnJdbc() {
         closed = false;
         failureReason = null;
         boolean h2 = dialect == Dialect.H2;
@@ -373,7 +466,7 @@ public final class SqlStorage implements Storage {
      *
      * @return 导入的记录数；存储不可用/文件不存在/失败返回 -1
      */
-    public int importFromYaml(File legacy) {
+    private int importFromYamlOnJdbc(File legacy) {
         if (!available || legacy == null || !legacy.isFile()) {
             return -1;
         }
@@ -532,8 +625,8 @@ public final class SqlStorage implements Storage {
      * 原子占位（同步版本，仅供异步线程/测试调用）：事务内先清理该目标已过期占位再插入。
      * 主键 (owner_uuid, point_key) 保证并发时只有一个 operation_id 成功；失败一律返回 false。
      */
-    public boolean tryReserveSync(UUID owner, String pointKey, String serverId,
-                                  String operationId, long now, long ttlMillis) {
+    private boolean tryReserveSyncOnJdbc(UUID owner, String pointKey, String serverId,
+                                        String operationId, long now, long ttlMillis) {
         if (owner == null || pointKey == null || operationId == null || !available || closed) {
             return false;
         }
@@ -604,7 +697,7 @@ public final class SqlStorage implements Storage {
     }
 
     /** 释放 operationId 匹配的占位；同步版本供异步线程/测试使用。 */
-    public boolean releaseReservationSync(UUID owner, String pointKey, String operationId) {
+    private boolean releaseReservationSyncOnJdbc(UUID owner, String pointKey, String operationId) {
         if (owner == null || pointKey == null || operationId == null || !available || closed) {
             return false;
         }
@@ -630,7 +723,7 @@ public final class SqlStorage implements Storage {
     }
 
     /** 清理过期占位；graceMillis 内到期的记录先保留，避免清理正在结算中的占位。 */
-    public int cleanupExpiredReservationsSync(long now, long graceMillis) {
+    private int cleanupExpiredReservationsSyncOnJdbc(long now, long graceMillis) {
         if (!available || closed) {
             return 0;
         }
@@ -672,7 +765,7 @@ public final class SqlStorage implements Storage {
             }
         };
         try {
-            Scheduler.runAsync(task);
+            runJdbcAsync(task);
         } catch (Throwable failure) {
             callback.accept(false);
         }
@@ -687,7 +780,7 @@ public final class SqlStorage implements Storage {
             }
         };
         try {
-            Scheduler.runAsync(task);
+            runJdbcAsync(task);
         } catch (Throwable ignored) {
             // 释放失败不阻塞主流程：占位会按 TTL 自动过期
         }
@@ -702,7 +795,7 @@ public final class SqlStorage implements Storage {
             }
         };
         try {
-            Scheduler.runAsync(task);
+            runJdbcAsync(task);
         } catch (Throwable ignored) {
             // 启动期无调度器时由下一次启动清理
         }
@@ -859,7 +952,7 @@ public final class SqlStorage implements Storage {
             }
         };
         try {
-            Scheduler.runAsync(task);
+            runJdbcAsync(task);
         } catch (Throwable failure) {
             flushTaskScheduled.set(false);
         }
@@ -887,7 +980,7 @@ public final class SqlStorage implements Storage {
             }
         };
         try {
-            Scheduler.runAsync(task);
+            runJdbcAsync(task);
         } catch (Throwable failure) {
             // 异步调度失败时失败关闭：返回 ERROR，让冷却逻辑按存储故障处理，绝不在调用线程查库。
             try {
@@ -933,7 +1026,7 @@ public final class SqlStorage implements Storage {
     }
 
     /** 同步刷盘（关服用）：与后台刷盘共用 flushMonitor，确保不会漏掉正在执行的批次。 */
-    public void flushPendingWrites() {
+    private void flushPendingWritesOnJdbc() {
         synchronized (flushMonitor) {
             while (pendingCount.get() > 0) {
                 if (!drainPendingWrites()) {
@@ -1217,6 +1310,32 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
+    public boolean beginClaimNow(final String operationId, final UUID owner, final String pointKey,
+                                 final long lootTime, final double cost) {
+        return claimJournal.begin(operationId, owner, pointKey, lootTime, cost);
+    }
+
+    @Override
+    public boolean markClaimPaidNow(final String operationId) {
+        return claimJournal.mark(operationId, ClaimJournal.State.PAID);
+    }
+
+    @Override
+    public boolean markClaimAwardedNow(final String operationId) {
+        return claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
+    }
+
+    @Override
+    public boolean commitClaimNow(final String operationId, final long lootTime) {
+        return claimJournal.commit(operationId, lootTime);
+    }
+
+    @Override
+    public boolean rollbackClaimNow(final String operationId) {
+        return claimJournal.rollback(operationId);
+    }
+
+    @Override
     public java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
         return claimJournal.pending();
     }
@@ -1224,7 +1343,7 @@ public final class SqlStorage implements Storage {
     private void runClaimJournalTask(final java.util.concurrent.Callable<Boolean> task,
                                      final Consumer<Boolean> callback) {
         try {
-            Scheduler.runAsync(new Runnable() {
+            runJdbcAsync(new Runnable() {
                 @Override
                 public void run() {
                     boolean ok;
@@ -1249,7 +1368,7 @@ public final class SqlStorage implements Storage {
     public void commitLootAsync(final UUID owner, final String pointKey, final long time,
                                 final String operationId, final Consumer<Boolean> callback) {
         try {
-            Scheduler.runAsync(new Runnable() {
+            runJdbcAsync(new Runnable() {
                 @Override
                 public void run() {
                     boolean ok = commitLootSync(owner, pointKey, time, operationId);
@@ -1334,7 +1453,7 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
-    public synchronized void close() {
+    public void close() {
         Scheduler.TaskHandle timer = flushTimer;
         flushTimer = null;
         if (timer != null) {
@@ -1344,15 +1463,32 @@ public final class SqlStorage implements Storage {
                 // 定时器可能已自然结束
             }
         }
+        // P0-01：关服清理（刷盘、H2 SHUTDOWN、连接 close）也只允许在专用 JDBC 执行器执行。
+        if (isJdbcExecutorThread()) {
+            closeOnJdbc();
+        } else {
+            try {
+                JDBC_EXECUTOR.submit(new Runnable() {
+                    @Override public void run() { closeOnJdbc(); }
+                }).get();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (Throwable failure) {
+                warnStorage("关闭数据库存储失败", failure);
+            }
+        }
+    }
+
+    private synchronized void closeOnJdbc() {
+        if (closed) {
+            return;
+        }
         // 关服前必须同步把合并队列里的最后一批写入落库，不能丢冷却。
-        flushPendingWrites();
+        flushPendingWritesOnJdbc();
         // H2 默认 DB_CLOSE_DELAY=-1 会把数据库引擎留在 JVM 里；插件 /reload 或
         // disable→enable 时新驱动 ClassLoader 会拿不到同一文件的锁。关服前显式
         // SHUTDOWN，确保文件锁和后台线程都被释放。
         shutdownH2();
-        if (closed) {
-            return;
-        }
         closed = true;
         available = false;
         synchronized (pool) {
@@ -1374,8 +1510,7 @@ public final class SqlStorage implements Storage {
         return true;
     }
 
-    @Override
-    public long getLastLoot(UUID uuid, String pointKey) {
+    private long getLastLootOnJdbc(UUID uuid, String pointKey) {
         if (uuid == null || pointKey == null || !available) {
             return Storage.ERROR;
         }
@@ -1421,8 +1556,7 @@ public final class SqlStorage implements Storage {
         return result;
     }
 
-    @Override
-    public boolean setLastLoot(UUID uuid, String pointKey, long time) {
+    private boolean setLastLootOnJdbc(UUID uuid, String pointKey, long time) {
         if (uuid == null || pointKey == null || !available) {
             return false;
         }
@@ -1459,8 +1593,7 @@ public final class SqlStorage implements Storage {
         removeChecked(uuid, pointKey);
     }
 
-    @Override
-    public DeleteResult removeChecked(UUID uuid, String pointKey) {
+    private DeleteResult removeCheckedOnJdbc(UUID uuid, String pointKey) {
         if (uuid == null || pointKey == null || !available) {
             return DeleteResult.failed(0);
         }
@@ -1489,12 +1622,11 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int remove(UUID uuid, Collection<String> pointKeys) {
-        DeleteResult result = removeChecked(uuid, pointKeys);
+        DeleteResult result = removeCheckedOnJdbc(uuid, pointKeys);
         return result.affected;
     }
 
-    @Override
-    public DeleteResult removeChecked(UUID uuid, Collection<String> pointKeys) {
+    private DeleteResult removeCheckedOnJdbc(UUID uuid, Collection<String> pointKeys) {
         if (uuid == null || !available || pointKeys == null || pointKeys.isEmpty()) {
             return DeleteResult.failed(0);
         }
@@ -1506,11 +1638,10 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int removePoints(Collection<String> pointKeys) {
-        return removePointsChecked(pointKeys).affected;
+        return removePointsCheckedOnJdbc(pointKeys).affected;
     }
 
-    @Override
-    public DeleteResult removePointsChecked(Collection<String> pointKeys) {
+    private DeleteResult removePointsCheckedOnJdbc(Collection<String> pointKeys) {
         if (!available || pointKeys == null || pointKeys.isEmpty()) {
             return DeleteResult.failed(0);
         }
@@ -1630,11 +1761,10 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int clearAll() {
-        return clearAllChecked().affected;
+        return clearAllCheckedOnJdbc().affected;
     }
 
-    @Override
-    public DeleteResult clearAllChecked() {
+    private DeleteResult clearAllCheckedOnJdbc() {
         if (!available) {
             return DeleteResult.failed(0);
         }
@@ -1670,11 +1800,10 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int clean(long before, Collection<String> preserveKeys) {
-        return cleanChecked(before, preserveKeys).affected;
+        return cleanCheckedOnJdbc(before, preserveKeys).affected;
     }
 
-    @Override
-    public DeleteResult cleanChecked(long before, Collection<String> preserveKeys) {
+    private DeleteResult cleanCheckedOnJdbc(long before, Collection<String> preserveKeys) {
         if (!available) {
             return DeleteResult.failed(0);
         }
@@ -1747,6 +1876,119 @@ public final class SqlStorage implements Storage {
             closeQuietly(connection);
         }
         }
+    }
+
+    public boolean tryReserveSync(final UUID owner, final String pointKey, final String serverId,
+                                  final String operationId, final long now, final long ttlMillis) {
+        return callJdbcBlocking(new java.util.concurrent.Callable<Boolean>() {
+            @Override public Boolean call() {
+                return Boolean.valueOf(tryReserveSyncOnJdbc(owner, pointKey, serverId, operationId, now, ttlMillis));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public boolean releaseReservationSync(final UUID owner, final String pointKey, final String operationId) {
+        return callJdbcBlocking(new java.util.concurrent.Callable<Boolean>() {
+            @Override public Boolean call() {
+                return Boolean.valueOf(releaseReservationSyncOnJdbc(owner, pointKey, operationId));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public int cleanupExpiredReservationsSync(final long now, final long graceMillis) {
+        Integer value = callJdbcBlocking(new java.util.concurrent.Callable<Integer>() {
+            @Override public Integer call() {
+                return Integer.valueOf(cleanupExpiredReservationsSyncOnJdbc(now, graceMillis));
+            }
+        }, Integer.valueOf(0));
+        return value == null ? 0 : value.intValue();
+    }
+
+    public int importFromYaml(final File legacy) {
+        Integer value = callJdbcBlocking(new java.util.concurrent.Callable<Integer>() {
+            @Override public Integer call() {
+                return Integer.valueOf(importFromYamlOnJdbc(legacy));
+            }
+        }, Integer.valueOf(-1));
+        return value == null ? -1 : value.intValue();
+    }
+
+    @Override
+    public long getLastLoot(final UUID uuid, final String pointKey) {
+        Long value = callJdbcBlocking(new java.util.concurrent.Callable<Long>() {
+            @Override public Long call() {
+                return Long.valueOf(getLastLootOnJdbc(uuid, pointKey));
+            }
+        }, Long.valueOf(Storage.ERROR));
+        return value == null ? Storage.ERROR : value.longValue();
+    }
+
+    @Override
+    public boolean setLastLoot(final UUID uuid, final String pointKey, final long time) {
+        return callJdbcBlocking(new java.util.concurrent.Callable<Boolean>() {
+            @Override public Boolean call() {
+                return Boolean.valueOf(setLastLootOnJdbc(uuid, pointKey, time));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    @Override
+    public DeleteResult removeChecked(final UUID uuid, final String pointKey) {
+        DeleteResult result = callJdbcBlocking(new java.util.concurrent.Callable<DeleteResult>() {
+            @Override public DeleteResult call() {
+                return removeCheckedOnJdbc(uuid, pointKey);
+            }
+        }, DeleteResult.failed(0));
+        return result == null ? DeleteResult.failed(0) : result;
+    }
+
+    @Override
+    public DeleteResult removeChecked(final UUID uuid, final Collection<String> pointKeys) {
+        DeleteResult result = callJdbcBlocking(new java.util.concurrent.Callable<DeleteResult>() {
+            @Override public DeleteResult call() {
+                return removeCheckedOnJdbc(uuid, pointKeys);
+            }
+        }, DeleteResult.failed(0));
+        return result == null ? DeleteResult.failed(0) : result;
+    }
+
+    @Override
+    public DeleteResult removePointsChecked(final Collection<String> pointKeys) {
+        DeleteResult result = callJdbcBlocking(new java.util.concurrent.Callable<DeleteResult>() {
+            @Override public DeleteResult call() {
+                return removePointsCheckedOnJdbc(pointKeys);
+            }
+        }, DeleteResult.failed(0));
+        return result == null ? DeleteResult.failed(0) : result;
+    }
+
+    @Override
+    public DeleteResult clearAllChecked() {
+        DeleteResult result = callJdbcBlocking(new java.util.concurrent.Callable<DeleteResult>() {
+            @Override public DeleteResult call() {
+                return clearAllCheckedOnJdbc();
+            }
+        }, DeleteResult.failed(0));
+        return result == null ? DeleteResult.failed(0) : result;
+    }
+
+    @Override
+    public DeleteResult cleanChecked(final long before, final Collection<String> preserveKeys) {
+        DeleteResult result = callJdbcBlocking(new java.util.concurrent.Callable<DeleteResult>() {
+            @Override public DeleteResult call() {
+                return cleanCheckedOnJdbc(before, preserveKeys);
+            }
+        }, DeleteResult.failed(0));
+        return result == null ? DeleteResult.failed(0) : result;
+    }
+
+    public void flushPendingWrites() {
+        callJdbcBlocking(new java.util.concurrent.Callable<Void>() {
+            @Override public Void call() {
+                flushPendingWritesOnJdbc();
+                return null;
+            }
+        }, null);
     }
 
     @Override

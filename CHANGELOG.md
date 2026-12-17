@@ -2,6 +2,16 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-17 剩余验收项闭环（P0-01~P0-06 深化）
+
+- P0-01：SqlStorage 的公开同步 API、init/flush/删除/查询以及 close/关服清理全部路由到专用 `XrSearch-JDBC-*` 执行器；主线程/区域线程不再执行 JDBC（含关服 H2 SHUTDOWN 与连接 close）。新增 `JdbcExecutorAffinityTest`。
+- P0-02：重载改为“异步构建独立快照（config/messages/loot/points）+ 主线程一次性应用”；GUI/战利品表异步保存使用深拷贝快照并校验表对象版本；补充 config.yml 缺失时的默认资源快照回退；扩展 `GuiFileIoAffinityTest` 覆盖备份恢复与 `/xrs reload` 异步入口，新增 `ReloadSnapshotTest`。
+- P0-03：ClaimJournal 的 BEGIN/PAID/AWARDED/COMMITTED/ROLLED_BACK WAL 接入真实 `SearchManager`/`SearchSession` 领取流程：扣费前持久化占位、首件奖励可见前推进 AWARDED、冷却落盘后 COMMITTED；失败补偿退款并回滚；启动恢复线程处理未决记录（PAID 通过 Vault 离线 UUID 退款，AWARDED 幂等补写冷却，全局点恢复 resetAt）；新增 `SearchClaimRecoveryTest` 与真实进程 `verification/crash-recovery-test.sh`（5 个 kill -9 窗口 × 两次重启）。
+- P0-04/P1-02：YAML 关服状态机与防抖合并写盘加固；新增 `YamlShutdownRaceTest`（10000 次双线程交错）与 `YamlWriteAmplificationTest`（1000 次写入落盘 ≤20 次）。
+- P0-05/P1-01：Folia 异步开始失败/退出清理与 AutoLink 分片预算加固；新增 `FoliaStartCleanupTest` 并扩展 `AutoLinkBudgetTest`。
+- P1-05：删除失败显式回报与冷却恢复；新增 `DeleteFailureReportingTest`。
+- 版本号升至 1.5.44；本地完整验证与远端发布状态以 `VERIFICATION.md` 和 GitHub Release 为准（工作流文件推送仍受 token 缺少 `workflow` scope 限制）。
+
 ## 1.5.43 — 2026-12-17 二次整改（并发/IO/原子性）
 
 ### P0 阻断项

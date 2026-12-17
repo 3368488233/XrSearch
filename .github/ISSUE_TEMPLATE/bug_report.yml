@@ -10,7 +10,7 @@ body:
     id: plugin-version
     attributes:
       label: XrSearch 版本
-      placeholder: 例如 1.5.43
+      placeholder: 例如 1.5.44
     validations:
       required: true
   - type: input

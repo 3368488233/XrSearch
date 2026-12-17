@@ -589,16 +589,44 @@ public class SearchManager extends SearchManagerPointLayer {
                 return false;
             }
 
+            // P0-03：非预览领奖建立唯一 operationId 的持久 WAL。BEGIN 必须先 force 到磁盘，
+            // 扣费成功后立刻落 PAID；只有 PAID 记录存在才允许把奖励展示给玩家。
+            final boolean claimTracked = !point.isPreview();
+            final String claimOperationId = claimTracked ? UUID.randomUUID().toString() : null;
+            if (claimTracked) {
+                if (!storage.beginClaimNow(claimOperationId, playerId, point.key(), now, cost)) {
+                    releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "search.failed");
+                    return false;
+                }
+            }
             // 扣费。paid 必须在 try 外可见：扣费成功后哪怕只是提示消息抛异常，
             // 也必须走退款路径，不能让窄窗口异常吞掉玩家的钱。
             boolean paid = false;
             if (cost > 0) {
                 if (!VaultHook.withdraw(player, cost)) {
+                    if (claimTracked) {
+                        storage.rollbackClaimNow(claimOperationId);
+                    }
                     releasePointLock(point.key(), playerId);
                     plugin.getMessages().send(player, "general.no-economy");
                     return false;
                 }
                 paid = true;
+            }
+            if (claimTracked && !storage.markClaimPaidNow(claimOperationId)) {
+                // WAL 写失败时执行补偿：先退款再回滚，绝不在没有 PAID 记录时发奖。
+                if (paid && VaultHook.isEnabled()) {
+                    try {
+                        VaultHook.deposit(player, cost);
+                    } catch (Throwable refundFailure) {
+                        plugin.getLogger().warning("PAID WAL 失败后退款异常: " + refundFailure.getMessage());
+                    }
+                }
+                storage.rollbackClaimNow(claimOperationId);
+                releasePointLock(point.key(), playerId);
+                plugin.getMessages().send(player, "search.failed");
+                return false;
             }
 
             SearchSession session = null;
@@ -607,6 +635,9 @@ public class SearchManager extends SearchManagerPointLayer {
                     plugin.getMessages().send(player, "search.paid", "cost", String.valueOf(cost));
                 }
                 session = new SearchSession(plugin, player, point, table, result, cost);
+                if (claimTracked) {
+                    session.assignClaim(claimOperationId, playerId, point.key());
+                }
                 if (reservationId != null) {
                     session.assignReservation(reservationId, reservationOwner, point.key());
                     reservationTransferred = true;
@@ -664,6 +695,9 @@ public class SearchManager extends SearchManagerPointLayer {
                     } catch (Throwable refundError) {
                         plugin.getLogger().warning("搜刮创建失败后退款异常: " + refundError.getMessage());
                     }
+                }
+                if (session == null && claimTracked) {
+                    storage.rollbackClaimNow(claimOperationId);
                 }
                 plugin.getMessages().send(player, "search.failed");
                 return false;

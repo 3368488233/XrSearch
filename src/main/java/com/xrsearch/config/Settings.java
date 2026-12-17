@@ -33,6 +33,8 @@ public final class Settings {
     private static volatile boolean legacySlotProgressNotified = false;
 
     private final JavaPlugin plugin;
+    /** 异步重载时传入的独立配置快照，避免在工作线程调用 JavaPlugin.reloadConfig / getConfig。 */
+    private FileConfiguration providedConfig;
 
     /** 配置文件结构版本；旧文件缺少该键时为 1，按兼容默认值读取。 */
     public int configVersion = 1;
@@ -137,6 +139,11 @@ public final class Settings {
 
     public Settings(JavaPlugin plugin) {
         this.plugin = plugin;
+    }
+
+    public Settings(JavaPlugin plugin, FileConfiguration config) {
+        this.plugin = plugin;
+        this.providedConfig = config;
     }
 
     /** 取字符串并回退默认值，防止 YAML 显式写 null 时在上层触发空指针。 */
@@ -377,7 +384,7 @@ public final class Settings {
 
     /** 从 config.yml 读取全部配置 */
     public void load() {
-        FileConfiguration config = plugin.getConfig();
+        FileConfiguration config = providedConfig != null ? providedConfig : plugin.getConfig();
 
         configVersion = Math.max(1, config.getInt("config-version", 1));
         if (configVersion < 2) {

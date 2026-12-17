@@ -23,7 +23,7 @@ import java.util.logging.Logger;
  * 点位与虚拟映射通过 {@link PointRepository} 整体替换；写入失败时的冷却兜底
  * 由 {@link FallbackCooldownStore} 持有，本类只负责在成功加载后裁剪不可达键。
  */
-final class SearchPersistence {
+public final class SearchPersistence {
 
     private static final int MAX_VIRTUAL_TABLES = 20000;
 
@@ -53,61 +53,71 @@ final class SearchPersistence {
         this.fallback = fallback;
     }
 
+    /** P0-02：异步线程已解析完成、等待主线程一次性应用的 points.yml 快照。 */
+    public static final class LoadStage {
+        private boolean missing;
+        private boolean keepOld;
+        private Map<String, SearchPoint> parsedPoints;
+        private Map<String, String> parsedVirtual;
+    }
+
     /** 加载 points.yml；文件读写共用 fileWriteLock，避免旧快照在重载后覆盖新文件。 */
     synchronized void load() {
         synchronized (fileWriteLock) {
-            loadLocked();
+            applyLocked(stageLoadLocked());
         }
     }
 
-    private void loadLocked() {
+    /** P0-02：仅在异步线程读盘和解析，不修改任何运行期状态。 */
+    LoadStage stageLoad() {
+        synchronized (fileWriteLock) {
+            return stageLoadLocked();
+        }
+    }
+
+    /** P0-02：主线程一次性提交异步阶段构建的快照，切换点与写盘版本在同一临界区完成。 */
+    synchronized void applyStagedLoad(LoadStage stage) {
+        synchronized (fileWriteLock) {
+            applyLocked(stage == null ? new LoadStage() : stage);
+        }
+    }
+
+    private LoadStage stageLoadLocked() {
         notifyRecoveryIfPresent();
-        // 记住重载前的脏状态：如果文件损坏而保留旧内存点位，旧的未落盘改动不能丢。
-        final boolean dirtyBefore = saveDirty;
-        saveDirty = false;
-        if (saveTask != null) {
-            saveTask.cancel();
-            saveTask = null;
-        }
-        saveVersion++;
-        // 作废 load 之前尚未落盘的旧异步快照，避免旧数据覆盖重载后的 points.yml。
-        writtenVersion = saveVersion;
+        LoadStage stage = new LoadStage();
         if (!file.exists()) {
-            points.clear();
-            points.virtualClear();
-            fallback.clear();
-            return;
+            stage.missing = true;
+            return stage;
         }
-        // 先解析到临时容器，完整成功后再替换内存引用。
         Map<String, SearchPoint> parsedPoints = new LinkedHashMap<String, SearchPoint>();
         Map<String, String> parsedVirtual = new LinkedHashMap<String, String>();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
         if (file.length() == 0L) {
             logger.warning("points.yml 为空文件，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         if (file.length() > 0L && configuration.getKeys(false).isEmpty()) {
             logger.warning("points.yml 为空或格式错误，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         if (configuration.contains("points") && !configuration.isList("points")) {
             logger.warning("points.yml 的 points 节点不是列表，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         if (file.length() > 0L && !configuration.contains("points")) {
             logger.warning("points.yml 缺少 points 节点，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         // 只取一次列表再自行筛选 Map，避免 getMapList + getList 对 10000 个点位做两遍解析。
         List<?> rawList = configuration.getList("points");
         if (rawList == null) {
             logger.warning("points.yml 的 points 节点无法解析，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         List<Map<?, ?>> list = new ArrayList<Map<?, ?>>(rawList.size());
         for (Object element : rawList) {
@@ -117,8 +127,8 @@ final class SearchPersistence {
         }
         if (!rawList.isEmpty() && list.isEmpty()) {
             logger.warning("points.yml 的 points 元素不是键值对，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         for (Map<?, ?> map : list) {
             try {
@@ -161,8 +171,8 @@ final class SearchPersistence {
         }
         if (!list.isEmpty() && parsedPoints.isEmpty()) {
             logger.warning("points.yml 中的点位全部无法解析，保留当前内存点位。");
-            restoreDirtyAfterInvalidLoad(dirtyBefore);
-            return;
+            stage.keepOld = true;
+            return stage;
         }
         ConfigurationSection virtualSection = configuration.getConfigurationSection("virtual-tables");
         if (configuration.contains("virtual-tables") && virtualSection == null) {
@@ -174,11 +184,37 @@ final class SearchPersistence {
         if (virtualSection != null) {
             readVirtualTables(virtualSection, "", parsedVirtual, 0);
         }
+        stage.parsedPoints = parsedPoints;
+        stage.parsedVirtual = parsedVirtual;
+        return stage;
+    }
+
+    private void applyLocked(LoadStage stage) {
+        // 记住重载前的脏状态：如果文件损坏而保留旧内存点位，旧的未落盘改动不能丢。
+        final boolean dirtyBefore = saveDirty;
+        saveDirty = false;
+        if (saveTask != null) {
+            saveTask.cancel();
+            saveTask = null;
+        }
+        saveVersion++;
+        // 作废 load 之前尚未落盘的旧异步快照，避免旧数据覆盖重载后的 points.yml。
+        writtenVersion = saveVersion;
+        if (stage.missing) {
+            points.clear();
+            points.virtualClear();
+            fallback.clear();
+            return;
+        }
+        if (stage.keepOld || stage.parsedPoints == null) {
+            restoreDirtyAfterInvalidLoad(dirtyBefore);
+            return;
+        }
         // 整体替换引用：网页/命令线程要么看到旧点位，要么看到新点位。
-        points.replaceAll(parsedPoints);
-        points.virtualReplaceAll(parsedVirtual);
+        points.replaceAll(stage.parsedPoints);
+        points.virtualReplaceAll(stage.parsedVirtual);
         // 成功加载后只保留当前仍存在的点位/虚拟键兜底。
-        fallback.retainOnly(parsedPoints.keySet(), parsedVirtual.keySet());
+        fallback.retainOnly(stage.parsedPoints.keySet(), stage.parsedVirtual.keySet());
         virtualLimitWarned = false;
         fallback.resetLimitWarning();
         logger.info("已加载 " + points.size() + " 个搜刮点。");

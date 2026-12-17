@@ -275,6 +275,19 @@ public class LootTable {
 
     /** 保存到 yml 文件 */
     public void save(File file) {
+        try {
+            FileUtil.saveYaml(snapshotConfig(), file);
+        } catch (Throwable exception) {
+            // 交给上层记录
+            throw new RuntimeException("保存战利品表失败: " + name, exception);
+        }
+    }
+
+    /**
+     * P0-02：把当前表内容深拷贝为独立 YamlConfiguration 快照。
+     * GUI 保存时在调用线程生成快照，后台线程只写盘；随后的编辑不会污染在途写入。
+     */
+    public YamlConfiguration snapshotConfig() {
         YamlConfiguration configuration = new YamlConfiguration();
         configuration.set("display-name", displayName);
         configuration.set("enabled", enabled);
@@ -356,12 +369,7 @@ public class LootTable {
             entryList.add(map);
         }
         configuration.set("entries", entryList);
-        try {
-            FileUtil.saveYaml(configuration, file);
-        } catch (Throwable exception) {
-            // 交给上层记录
-            throw new RuntimeException("保存战利品表失败: " + name, exception);
-        }
+        return configuration;
     }
 
     // ============================================================

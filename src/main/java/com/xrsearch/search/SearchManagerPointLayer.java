@@ -334,6 +334,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         AutoLinkTask task = activeAutoLinkTasks.get(playerId);
         if (task != null) {
             task.cancel(true);
+            task.finishCancelled();
         }
     }
 

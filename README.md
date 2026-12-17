@@ -26,13 +26,13 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 
 | 服务端 | 版本 | 仓库内实机验证证据 |
 | --- | --- | --- |
-| Paper（Spigot API 1.8.8 编译基准） | 1.8.8 | 实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动；2026-12-17 复验 `xrs reload`/`xrs status`/关服通过 |
+| Paper（Spigot API 1.8.8 编译基准） | 1.8.8 | 实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动；2026-12-17 1.5.44 复验启动/`xrs reload`/`xrs status`/关服通过 |
 | Paper | 1.16.5 | 实机启动、同上 4 条命令、1.13+ 扁平化模式；2026-12-17 复验重载与关服通过 |
 | Folia | 26.3 | 实机启动、区域线程执行命令、H2 与点位加载；2026-12-17 复验重载与关服通过（Java 25） |
 | Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动；2026-12-17 复验重载与关服通过（Java 25） |
 | 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/25 的构建与 `mvn -B verify` 已在本地矩阵验证（JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（198 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 
@@ -62,12 +62,12 @@ mvn clean package
 
 ### CI 与发布
 
-工作流 1.5.43 更新稿保存在本地分支 `workflow-updates`（commit `1185cb1`），包含：
+工作流 1.5.44 更新稿（在本地工作区与 `workflow-updates` 分支保留），包含：
 
-- `.github/workflows/ci.yml`：JDK 8 / 17 / 25 构建与 `mvn -B verify` 测试矩阵、`-Pquality` 静态检查（编译 lint / Checkstyle / SpotBugs）、OSV 依赖漏洞扫描、JaCoCo 覆盖率门槛，以及 Paper / Purpur / Folia 服务端冒烟。
-- `.github/workflows/release.yml`：推送 `v*` 标签时先执行完整测试与静态检查、许可证合规检查，全部通过后才构建并创建 GitHub Release。
+- `.github/workflows/ci.yml`：JDK 8 / 17 / 21 / 25 构建与 `mvn -B verify` 测试矩阵，JDK 17 矩阵任务运行 `mvn -B -Pquality verify`（编译 lint / Checkstyle / SpotBugs / OSV 漏洞扫描 / JaCoCo 覆盖率门槛），并保留 Paper / Purpur / Folia 服务端冒烟；顶层 `permissions: contents: read`，所有 Action 固定 40 位 commit SHA。
+- `.github/workflows/release.yml`：仅由 `v*` tag 触发；`test`（JDK 8/17/21/25）与 `quality`（Checkstyle/SpotBugs/OSV/JaCoCo/许可证）两个门禁 job 均通过后，`release` job（`needs: [test, quality]`）才获得 `contents: write`，构建并上传 JAR、SHA-256、构建日志、源提交/版本/构建命令元数据，再下载远端资产核对校验和。
 
-说明：当前推送凭据缺少 GitHub `workflow` scope，包含工作流修改的提交被远端拒绝，因此 `workflow-updates` 尚未推送到 `master`；远端 `master` 仍是旧版工作流。需由具备 `workflow` 权限的账号执行 `git push origin workflow-updates:master` 后才会生效。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
+说明：当前推送凭据缺少 GitHub `workflow` scope，包含工作流修改的提交被远端拒绝，因此 `workflow-updates` 尚未推送到 `master`；远端 `master` 仍是旧版工作流。需由具备 `workflow` 权限的账号推送工作流分支（或在 GitHub 网页更新 `.github/workflows`）后才会生效。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
 
 本地等价验证命令：
 

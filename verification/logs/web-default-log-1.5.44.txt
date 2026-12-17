@@ -1,0 +1,4 @@
+[22:09:23 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.44
+[22:09:27 INFO]: [XrSearch] Enabling XrSearch v1.5.44
+[22:09:27 INFO]: [XrSearch]   XrSearch v1.5.44 启动完成
+[22:09:28 INFO]: Done (12.952s)! For help, type "help"

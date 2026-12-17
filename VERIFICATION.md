@@ -2,6 +2,20 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-17 1.5.44 剩余验收项闭环复验
+
+- 构建环境：Linux x86_64，Maven 3.9.16，JDK 8（`/home/user/tools/jdk8`）、JDK 17（`/home/user/tools/jdk17`）、JDK 21（`/home/user/tools/jdk-21.0.13+9`）、JDK 25（`/home/user/tools/jdk-25.0.5+8`）。
+- 全量测试矩阵：四个 JDK 分别执行 `mvn -B clean verify` 全部 **BUILD SUCCESS**，每个 JDK 均为 **198 tests, 0 failures, 0 errors, 0 skipped**，JaCoCo 门槛通过；日志见 `verification/logs/mvn-verify-1.5.44-jdk{8,17,21,25}.log`。JDK 25 产物 `javap` 主类 major version 52。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，编译 `-Xlint:all -Werror`、Checkstyle 0 violations、SpotBugs BugInstance size 0、OSV 依赖扫描 4 个组件 0 个已知漏洞（日志 `verification/logs/quality-verify-1.5.44.log`）；`python3 verification/dependency-vuln-scan.py --report target/dependency-vulnerability-report.txt` 退出码 0（日志 `verification/logs/dependency-vuln-1.5.44.log`）。
+- 许可证：`bash verification/check-release-licenses.sh` 退出码 0，build.sh 与 Maven 两种 JAR 均包含 LICENSE、THIRD_PARTY_NOTICES、licenses/LICENSE-H2.txt、licenses/LICENSE-MYSQL-CONNECTOR-J.txt（日志 `verification/logs/licenses-1.5.44.log`）。
+- 可复现构建：两个干净目录同 `SOURCE_DATE_EPOCH=1797490000` 执行 `./build.sh`，两次 JAR SHA-256 均为 `eb57bd2bcc8561b107006f4fe5bdafcaf1dfd083f1d4a097e6089aa378c42cae`（日志 `verification/logs/reproducible-build-1.5.44.log`）。
+- 真实进程崩溃恢复：`bash verification/crash-recovery-test.sh` 退出码 0，5 个阶段（after_charge、after_reveal、before_claim、before_cooldown_commit、after_commit）分别在 SIGKILL（kill -9）后由独立 JVM 两次恢复，`CRASH_RECOVERY_PASS=5 FAIL=0`；PAID 阶段离线退款 12.5 后余额恢复 100、AWARDED 阶段持久冷却并提交、不重复扣费/发奖（日志 `verification/logs/crash-recovery-1.5.44.log`）。
+- 定向回归：`AdminThreadAffinityTest`、`GuiFileIoAffinityTest`、`YamlShutdownRaceTest`、`FoliaStartCleanupTest`、`CrashAtomicityTest`、`AutoLinkBudgetTest`、`YamlWriteAmplificationTest`、`DeleteFailureReportingTest`、`JdbcExecutorAffinityTest`、`SearchClaimRecoveryTest`、`ReloadSnapshotTest` 全部随 `mvn -B test` 实际执行通过；新增 `SearchClaimRecoveryTest` 覆盖真实会话 WAL PAID→AWARDED→COMMITTED 与启动退款/补冷却；`CrashRecoveryProbe` 由脚本驱动真实子进程。
+- 服务端矩阵：`bash verification/run-server-matrix.sh`（1.5.44 JAR，日志 `verification/logs/server-matrix-1.5.44.txt`）→ Paper 1.8.8（Java 8）、Paper 1.16.5（Java 11）、Folia 26.3（Java 25）、Paper 26.4（Java 25）**PASS=4 FAIL=0**（启动、`xrs reload`、`xrs status`、关服、日志无 ERROR/SEVERE/ThreadAccess）。
+- 默认安全：Paper 26.4 干净安装目录默认配置启动，`plugins/XrSearch/config.yml` 生成 `web-editor.enabled: false`；启动后 `ss -ltnp` 仅见 Minecraft 25565（java）与宿主服务，`8765` 监听 0 条（日志 `verification/logs/web-default-port-1.5.44-ss.txt`、`web-default-config-1.5.44.txt`、`web-default-log-1.5.44.txt`）。
+- 工作流：`.github/workflows/ci.yml` 与 `release.yml` 已在本地更新为 JDK 8/17/21/25 矩阵、JDK17 矩阵内 `-Pquality verify`、全部 Action 固定 40 位 SHA、CI 顶层 `contents: read`、Release 仅 tag 触发且 `release` job `needs: [test, quality]`、写权限只授予 `release` job、资产上传后下载校验 SHA-256。当前推送 token 只有 `repo` scope、缺少 `workflow` scope，无法把 `.github/workflows` 变更推送到远端；远端 master 与 Actions 仍是旧版，**未取得远端 Actions/门禁 Release 成功运行证据**。
+- 未覆盖/外部限制（如实记录，未宣称满分）：(1) 缺具备 GitHub `workflow` scope 的凭据，无法推送工作流并触发远端 quality/OSV 门禁 Release；(2) 测试环境没有 Minecraft 客户端/机器人、MySQL/MariaDB 实库实例，服务端矩阵未执行真实玩家右键开箱/拾取、`/xrs reset` 玩家链路、Folia 开始期间退出重进与 MySQL 实库日志；这些链路由 FakeBukkit/H2 自动化测试（SearchFlowTest、SearchClaimRecoveryTest、FoliaStartCleanupTest、SqlStorageTest/ConcurrencyTest）覆盖；(3) 新测试未留存“修复前失败”历史日志，只有修复前源码基线 `ed7cc80` 与修复后通过日志。
+
 ## 2026-12-17 整改复验
 
 - 全量测试：`mvn -B clean verify` → **169 tests, 0 failures, 0 errors, 0 skipped**，BUILD SUCCESS

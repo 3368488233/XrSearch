@@ -1,0 +1,5 @@
+OK      org.spigotmc:spigot-api:1.8.8-R0.1 [pom(compile)] 命中 0 条（已按版本排除 0 条误报）
+OK      org.junit.jupiter:junit-jupiter:5.10.2 [pom(test)] 命中 0 条（已按版本排除 0 条误报）
+OK      com.h2database:h2:2.2.224 [pom(test)] 命中 0 条（已按版本排除 0 条误报）
+OK      com.mysql:mysql-connector-j:8.4.0 [内嵌 lib/] 命中 0 条（已按版本排除 0 条误报）
+依赖漏洞扫描通过：4 个组件，0 个已知漏洞
