@@ -4,31 +4,123 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  build-test:
+    name: JDK ${{ matrix.java }} build + verify
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        java: ['8', '17', '21']
+        java: ['8', '17', '21', '25']
     steps:
-      - uses: actions/checkout@v4
-
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Set up JDK ${{ matrix.java }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-
-      - name: Offline-capable build (downloads lib jars with SHA-256 check)
+      - name: Offline-capable build (固定 SHA-256 校验依赖)
         run: |
           chmod +x build.sh scripts/bootstrap-maven.sh
           ./build.sh
-
       - name: Install local Maven dependencies
         run: ./scripts/bootstrap-maven.sh
+      - name: Full tests (mvn -B verify)
+        run: |
+          set -o pipefail
+          mvn -B verify 2>&1 | tee verify.log
+      - name: Quality profile on matrix JDK 17 (Checkstyle / SpotBugs / OSV / JaCoCo)
+        if: matrix.java == '17'
+        run: |
+          set -o pipefail
+          mvn -B -Pquality verify 2>&1 | tee quality-matrix.log
+      - name: Upload build/test logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jdk-${{ matrix.java }}-verify-logs
+          path: |
+            verify.log
+            quality-matrix.log
+            target/surefire-reports/
+          if-no-files-found: error
 
-      - name: Run tests
-        run: mvn -B verify
+  quality:
+    name: 静态检查 + 依赖漏洞扫描 + 覆盖率
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up JDK 17
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build dependencies
+        run: |
+          chmod +x build.sh scripts/bootstrap-maven.sh
+          ./build.sh --libs-only
+          ./scripts/bootstrap-maven.sh
+      - name: Compile lint + Checkstyle + SpotBugs + OSV dependency scan + JaCoCo
+        run: |
+          set -o pipefail
+          bash verification/check-doc-links.sh
+          mvn -B -Pquality verify 2>&1 | tee quality-verify.log
+      - name: Upload quality logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: quality-verify-logs
+          path: |
+            quality-verify.log
+            target/site/jacoco/jacoco.csv
+            target/surefire-reports/
+          if-no-files-found: error
+
+  server-matrix:
+    name: 服务端矩阵冒烟（Paper / Purpur / Folia）
+    runs-on: ubuntu-latest
+    needs: [build-test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up JDK 21
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build plugin and prepare servers
+        run: |
+          chmod +x build.sh verification/run-server-matrix.sh
+          ./build.sh --libs-only
+          ./build.sh
+          mkdir -p ci-servers/paper ci-servers/purpur ci-servers/folia
+          python3 - <<'PY'
+          import json, urllib.request
+          def get(url):
+              return urllib.request.urlopen(url, timeout=60).read()
+          paper = json.loads(get("https://fill.papermc.io/v3/projects/paper/versions/1.20.4"))
+          build = paper["builds"][-1]
+          info = json.loads(get("https://fill.papermc.io/v3/projects/paper/versions/1.20.4/builds/%s" % build))
+          url = info["downloads"]["server:default"]["url"]
+          open("ci-servers/paper/paper.jar", "wb").write(get(url))
+          folia = json.loads(get("https://fill.papermc.io/v3/projects/folia/versions/1.20.4"))
+          fbuild = folia["builds"][-1]
+          finfo = json.loads(get("https://fill.papermc.io/v3/projects/folia/versions/1.20.4/builds/%s" % fbuild))
+          open("ci-servers/folia/folia.jar", "wb").write(get(finfo["downloads"]["server:default"]["url"]))
+          open("ci-servers/purpur/purpur.jar", "wb").write(get("https://api.purpurmc.org/v2/purpur/1.20.4/latest/download"))
+          PY
+      - name: Run Paper / Purpur / Folia smoke
+        run: |
+          export XRS_MATRIX="Paper-1.20.4|$PWD/ci-servers/paper|$JAVA_HOME;Purpur-1.20.4|$PWD/ci-servers/purpur|$JAVA_HOME;Folia-1.20.4|$PWD/ci-servers/folia|$JAVA_HOME"
+          find ci-servers -type f -name '*.jar' -exec ls -lh {} \;
+          bash verification/run-server-matrix.sh
