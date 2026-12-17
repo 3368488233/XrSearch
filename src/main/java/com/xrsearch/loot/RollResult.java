@@ -153,14 +153,16 @@ public class RollResult {
                         int maxStack = 64;
                         try {
                             maxStack = Math.max(1, Math.min(64, item.getMaxStackSize()));
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/RollResult.java:156", t);
                             // 旧服务端没有 getMaxStackSize 时按 64 处理
                         }
                         if (item.getAmount() > maxStack) {
                             item.setAmount(maxStack);
                         }
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/RollResult.java:163", t);
                     invalid = true;
                 }
             }

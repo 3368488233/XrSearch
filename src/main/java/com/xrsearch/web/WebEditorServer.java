@@ -186,7 +186,8 @@ public final class WebEditorServer {
         String encoded;
         try {
             encoded = java.net.URLEncoder.encode(token, "UTF-8");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:189", t);
             return base;
         }
         return base + (base.indexOf('?') >= 0 ? "&" : "?") + "token=" + encoded;
@@ -217,7 +218,8 @@ public final class WebEditorServer {
                 builder.append(String.format("%02x", digest[i] & 0xff));
             }
             return builder.toString();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:220", t);
             return "unknown";
         }
     }
@@ -232,7 +234,8 @@ public final class WebEditorServer {
             value = value.replace(secret, "[REDACTED]");
             try {
                 value = value.replace(java.net.URLEncoder.encode(secret, "UTF-8"), "[REDACTED]");
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:235", t);
                 // 极旧 JVM 不会发生
             }
         }
@@ -267,7 +270,8 @@ public final class WebEditorServer {
         try {
             InetAddress address = exchange.getRemoteAddress().getAddress();
             return address == null ? "unknown" : address.getHostAddress();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:270", t);
             return "unknown";
         }
     }
@@ -397,13 +401,15 @@ public final class WebEditorServer {
                 try {
                     // 不把异常堆栈/本机路径回显给浏览器，避免泄露部署信息。
                     send(exchange, 500, "text/plain; charset=UTF-8", "服务器错误");
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:400", t);
                     // 忽略
                 }
             } finally {
                 try {
                     exchange.close();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:406", t);
                     // 忽略
                 }
             }
@@ -441,7 +447,8 @@ public final class WebEditorServer {
             if (input != null) {
                 try {
                     input.close();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:444", t);
                     // 忽略
                 }
             }
@@ -720,12 +727,14 @@ public final class WebEditorServer {
             // 降低恶意 YAML 用 alias 炸弹在网页保存接口上放大内存/CPU 的风险。
             try {
                 optionsClass.getMethod("setMaxAliasesForCollections", int.class).invoke(options, 100);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:723", t);
                 // 旧版 SnakeYAML 无此选项；请求仍有 2MB 上限与 token/Host 校验。
             }
             try {
                 optionsClass.getMethod("setNestingDepthLimit", int.class).invoke(options, 64);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:728", t);
                 // 旧版无此选项
             }
             constructor = safeClass.getConstructor(optionsClass).newInstance(options);
@@ -780,7 +789,8 @@ public final class WebEditorServer {
                     return URLDecoder.decode(part.substring(index + 1), "UTF-8");
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/web/WebEditorServer.java:783", t);
             // 忽略
         }
         return null;

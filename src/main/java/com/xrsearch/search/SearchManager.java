@@ -182,7 +182,8 @@ public class SearchManager extends SearchManagerPointLayer {
                         cleanupExpiredStarting();
                     }
                 }, 200L);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:185", t);
                 // 无调度器测试环境由显式 cleanupExpiredStarting 覆盖
             }
             // handedOff=true 表示冷却查询走异步，starting 标记由回调 continuation 的 finally 清除；
@@ -199,7 +200,8 @@ public class SearchManager extends SearchManagerPointLayer {
                 }
                 try {
                     plugin.getMessages().send(player, "search.failed");
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:202", t);
                     // 玩家刚好下线
                 }
                 return false;
@@ -488,7 +490,8 @@ public class SearchManager extends SearchManagerPointLayer {
                 plugin.getMessages().send(player, "search.busy");
                 Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:491", t);
             // 玩家已离线
         }
     }
@@ -506,7 +509,8 @@ public class SearchManager extends SearchManagerPointLayer {
             if (reservationId != null) {
                 try {
                     storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:509", t);
                     // 占位按 TTL 过期
                 }
             }
@@ -710,7 +714,8 @@ public class SearchManager extends SearchManagerPointLayer {
             }
             try {
                 plugin.getMessages().send(player, "search.failed");
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:713", t);
                 // 玩家刚好下线
             }
             return false;
@@ -718,7 +723,8 @@ public class SearchManager extends SearchManagerPointLayer {
             if (reservationId != null && !reservationTransferred) {
                 try {
                     storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:721", t);
                     // 占位按 TTL 过期
                 }
             }
@@ -741,7 +747,8 @@ public class SearchManager extends SearchManagerPointLayer {
             if (player != null && player.isOnline()) {
                 plugin.getMessages().send(player, "search.failed");
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:744", t);
             // 玩家已离线
         }
     }
@@ -756,7 +763,8 @@ public class SearchManager extends SearchManagerPointLayer {
         if (reservationId != null && reservationOwner != null && reservationKey != null) {
             try {
                 storage.releaseReservationAsync(reservationOwner, reservationKey, reservationId);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:759", t);
                 // 占位按 TTL 过期
             }
         }
@@ -1004,7 +1012,8 @@ public class SearchManager extends SearchManagerPointLayer {
         try {
             return session != null && session.getPlayer() != null
                     ? session.getPlayer().getName() : "已离线玩家";
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:1007", t);
             return "未知玩家";
         }
     }

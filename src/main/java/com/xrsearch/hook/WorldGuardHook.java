@@ -73,13 +73,15 @@ public final class WorldGuardHook {
             worldGuardPlugin = pluginClass.getMethod("inst").invoke(null);
             try {
                 canBuild = pluginClass.getMethod("canBuild", Player.class, Block.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/WorldGuardHook.java:76", t);
                 // WorldGuard 7 的某些构建只暴露 Location 重载
                 canBuild = null;
             }
             try {
                 canBuildLocation = pluginClass.getMethod("canBuild", Player.class, org.bukkit.Location.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/WorldGuardHook.java:82", t);
                 canBuildLocation = null;
             }
             if (canBuild == null && canBuildLocation == null) {

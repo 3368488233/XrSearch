@@ -138,7 +138,8 @@ public final class SqlStorage implements Storage {
                     public void run() {
                         try {
                             task.run();
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:141", t);
                             // 任务内部已按失败关闭处理；这里避免异常静默丢失线程池。
                         }
                     }
@@ -503,7 +504,8 @@ public final class SqlStorage implements Storage {
             UUID uuid;
             try {
                 uuid = UUID.fromString(uuidText);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:506", t);
                 continue;
             }
             ConfigurationSection records = players.getConfigurationSection(uuidText);
@@ -599,13 +601,15 @@ public final class SqlStorage implements Storage {
                 // 事务失败时连接可能处于未知状态，标记丢弃，不能把带未回滚事务的连接还给池。
                 try {
                     connection.rollback();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:602", t);
                     // 已回滚/连接断开
                 }
             }
             try {
                 connection.setAutoCommit(oldAutoCommit);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:608", t);
                 // 连接将关闭
             }
         }
@@ -661,7 +665,8 @@ public final class SqlStorage implements Storage {
             } catch (SQLException failure) {
                 try {
                     connection.rollback();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:664", t);
                     // 连接可能已断开
                 }
                 // 主键冲突/并发锁等待超时都表示别的实例已占位，属于正常竞争失败。
@@ -674,7 +679,8 @@ public final class SqlStorage implements Storage {
                 closeQuietly(insert);
                 try {
                     connection.setAutoCommit(oldAutoCommit);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:677", t);
                     // 连接池归还时会替换失效连接
                 }
             }
@@ -759,7 +765,8 @@ public final class SqlStorage implements Storage {
                 boolean granted = tryReserveSync(owner, pointKey, serverId, operationId, now, ttlMillis);
                 try {
                     callback.accept(granted);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:762", t);
                     // 回调异常不影响异步线程
                 }
             }
@@ -781,7 +788,8 @@ public final class SqlStorage implements Storage {
         };
         try {
             runJdbcAsync(task);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:784", t);
             // 释放失败不阻塞主流程：占位会按 TTL 自动过期
         }
     }
@@ -796,7 +804,8 @@ public final class SqlStorage implements Storage {
         };
         try {
             runJdbcAsync(task);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:799", t);
             // 启动期无调度器时由下一次启动清理
         }
     }
@@ -898,7 +907,8 @@ public final class SqlStorage implements Storage {
                     }
                 }
             }, FLUSH_INTERVAL_MILLIS, FLUSH_INTERVAL_MILLIS);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:901", t);
             // 无调度器环境（纯 JVM 单元测试）由写满批次 / close 同步刷盘兜底。
             flushTimer = null;
         }
@@ -914,7 +924,8 @@ public final class SqlStorage implements Storage {
         }
         try {
             callback.accept(ok);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:917", t);
             // 回调失败不能影响队列继续处理其它写入。
         }
     }
@@ -931,7 +942,8 @@ public final class SqlStorage implements Storage {
         };
         try {
             Scheduler.runAsync(task);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:934", t);
             notifyCallback(callback, false);
         }
     }
@@ -974,7 +986,8 @@ public final class SqlStorage implements Storage {
                 }
                 try {
                     callback.accept(value);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:977", t);
                     // 回调异常不影响异步线程
                 }
             }
@@ -985,7 +998,8 @@ public final class SqlStorage implements Storage {
             // 异步调度失败时失败关闭：返回 ERROR，让冷却逻辑按存储故障处理，绝不在调用线程查库。
             try {
                 callback.accept(Storage.ERROR);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:988", t);
                 // 回调异常不影响调用方
             }
         }
@@ -1103,7 +1117,8 @@ public final class SqlStorage implements Storage {
             if (connection != null) {
                 try {
                     connection.rollback();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1106", t);
                     // 连接可能已断开
                 }
             }
@@ -1114,7 +1129,8 @@ public final class SqlStorage implements Storage {
             if (connection != null) {
                 try {
                     connection.setAutoCommit(oldAutoCommit);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1117", t);
                     // 归还前恢复失败时交由池校验
                 }
             }
@@ -1221,13 +1237,15 @@ public final class SqlStorage implements Storage {
                     try {
                         uuid = UUID.fromString(parts[0]);
                         time = Long.parseLong(parts[2]);
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1224", t);
                         continue;
                     }
                     String pointKey;
                     try {
                         pointKey = java.net.URLDecoder.decode(parts[1], "UTF-8");
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1230", t);
                         continue;
                     }
                     if (pendingWrites.offer(new PendingWrite(uuid, pointKey, time, null))) {
@@ -1430,7 +1448,8 @@ public final class SqlStorage implements Storage {
                 if (connection != null) {
                     try {
                         connection.rollback();
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1433", t);
                         // 连接可能已断开
                     }
                 }
@@ -1443,7 +1462,8 @@ public final class SqlStorage implements Storage {
                 if (connection != null) {
                     try {
                         connection.setAutoCommit(oldAutoCommit);
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1446", t);
                         // 归还前恢复失败由池校验兜底
                     }
                 }
@@ -1459,7 +1479,8 @@ public final class SqlStorage implements Storage {
         if (timer != null) {
             try {
                 timer.cancel();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/SqlStorage.java:1462", t);
                 // 定时器可能已自然结束
             }
         }

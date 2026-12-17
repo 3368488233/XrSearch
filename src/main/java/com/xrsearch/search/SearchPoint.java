@@ -93,7 +93,8 @@ public class SearchPoint {
                 suffix.append(String.format("%02x", hash[i] & 0xFF));
             }
             return key.substring(0, 255 - 1 - suffix.length()) + ":" + suffix;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchPoint.java:96", t);
             return key.substring(0, 255);
         }
     }

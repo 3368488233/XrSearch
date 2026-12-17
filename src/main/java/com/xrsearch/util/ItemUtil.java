@@ -52,7 +52,8 @@ public final class ItemUtil {
         map.put("amount", item.getAmount());
         try {
             map.put("data", item.getDurability());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:55", t);
             map.put("data", 0);
         }
 
@@ -92,7 +93,8 @@ public final class ItemUtil {
                 String owner = null;
                 try {
                     owner = ((SkullMeta) meta).getOwner();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:95", t);
                     // 1.13+ 可能返回 null
                 }
                 if (owner != null && !owner.isEmpty()) {
@@ -153,7 +155,8 @@ public final class ItemUtil {
         int stackLimit = 64;
         try {
             stackLimit = Math.max(1, Math.min(64, material.getMaxStackSize()));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:156", t);
             stackLimit = 64;
         }
         amount = Math.max(1, Math.min(stackLimit, amount));
@@ -167,14 +170,16 @@ public final class ItemUtil {
                 if (data > 0 && material.getMaxDurability() > 0) {
                     try {
                         item.setDurability(data);
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:170", t);
                         // 忽略
                     }
                 }
             } else {
                 item = new ItemStack(material, amount, data);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:177", t);
             item = new ItemStack(material, amount);
         }
 
@@ -211,7 +216,8 @@ public final class ItemUtil {
                                 Text.parseInt(String.valueOf(entry.getValue()), 1)));
                         meta.addEnchant(enchantment, level, true);
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:214", t);
                     // 单个非法附魔不能让整张战利品表加载失败。
                 }
             }
@@ -234,7 +240,8 @@ public final class ItemUtil {
             if (colorObject != null) {
                 try {
                     ((LeatherArmorMeta) meta).setColor(Color.fromRGB(Integer.parseInt(String.valueOf(colorObject), 16)));
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:237", t);
                     // 忽略
                 }
             }
@@ -250,10 +257,11 @@ public final class ItemUtil {
         }
         try {
             return item.clone();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:253", t);
             try {
                 return new ItemStack(item.getType(), item.getAmount());
-            } catch (Throwable ignoredAgain) {
+            } catch (Throwable tAgain) {
                 // 第三方物品的 type/amount 可能已损坏；返回 null 由调用方决定跳过或兜底，
                 // 不能在这里抛异常把整次搜刮/发奖流程打断。
                 return null;
@@ -344,7 +352,8 @@ public final class ItemUtil {
         if (data > 0) {
             try {
                 item.setDurability(data);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:347", t);
                 // 忽略
             }
         }
@@ -370,7 +379,8 @@ public final class ItemUtil {
             }
             int value = Integer.parseInt(text);
             return new int[]{Math.max(1, value), Math.max(1, value)};
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/ItemUtil.java:373", t);
             return new int[]{defaultMin, defaultMax};
         }
     }

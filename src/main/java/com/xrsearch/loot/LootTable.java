@@ -266,7 +266,8 @@ public class LootTable {
             } else if (value != null) {
                 try {
                     target.put(fullKey, Double.parseDouble(String.valueOf(value).trim()));
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootTable.java:269", t);
                     target.put(fullKey, 1.0D);
                 }
             }

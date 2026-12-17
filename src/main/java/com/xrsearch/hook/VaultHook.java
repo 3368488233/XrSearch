@@ -62,7 +62,8 @@ public final class VaultHook {
             deposit = newDeposit;
             success = newSuccess;
             economy = newEconomy;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:65", t);
             economy = null;
         }
     }
@@ -80,7 +81,8 @@ public final class VaultHook {
         try {
             Object value = getBalance.invoke(economy, player);
             return value instanceof Number ? ((Number) value).doubleValue() : 0.0D;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:83", t);
             return 0.0D;
         }
     }
@@ -93,7 +95,8 @@ public final class VaultHook {
         try {
             Object value = has.invoke(economy, player, amount);
             return value instanceof Boolean && (Boolean) value;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:96", t);
             return false;
         }
     }
@@ -106,7 +109,8 @@ public final class VaultHook {
         try {
             Object response = withdraw.invoke(economy, player, amount);
             return response != null && (Boolean) success.invoke(response);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:109", t);
             return false;
         }
     }
@@ -119,7 +123,8 @@ public final class VaultHook {
         try {
             Object response = deposit.invoke(economy, player, amount);
             return response != null && (Boolean) success.invoke(response);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:122", t);
             return false;
         }
     }
@@ -136,7 +141,8 @@ public final class VaultHook {
             }
             Object response = deposit.invoke(economy, offline, amount);
             return response != null && (Boolean) success.invoke(response);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:139", t);
             return false;
         }
     }

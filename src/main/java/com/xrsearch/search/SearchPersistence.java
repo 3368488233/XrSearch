@@ -342,7 +342,8 @@ public final class SearchPersistence {
                 return null;
             }
             return (int) parsed;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchPersistence.java:345", t);
             return null;
         }
     }
@@ -363,7 +364,8 @@ public final class SearchPersistence {
                 return Long.MAX_VALUE;
             }
             return (long) parsed;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchPersistence.java:366", t);
             return 0L;
         }
     }
@@ -513,7 +515,8 @@ public final class SearchPersistence {
                         }
                     }
                 });
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchPersistence.java:516", t);
                 // 关服阶段由 saveNow 同步兜底
             }
         }
@@ -535,7 +538,8 @@ public final class SearchPersistence {
                     }
                 }
             }, 100L);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchPersistence.java:538", t);
             // 关服阶段调度器会拒绝任务，saveNow 会在 storage 关闭前同步写盘
         }
     }

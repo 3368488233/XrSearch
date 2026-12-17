@@ -487,7 +487,8 @@ class TableCommandModule extends CommandModuleSupport {
             int previewLimit = 64;
             try {
                 previewLimit = Math.max(1, Math.min(64, preview.getMaxStackSize()));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/command/TableCommandModule.java:490", t);
                 previewLimit = 64;
             }
             int amount = args.length > 4
@@ -519,7 +520,8 @@ class TableCommandModule extends CommandModuleSupport {
             int stackLimit = 64;
             try {
                 stackLimit = Math.max(1, Math.min(64, material.getMaxStackSize()));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/command/TableCommandModule.java:522", t);
                 stackLimit = 64;
             }
             int amount = args.length > 4
@@ -529,7 +531,8 @@ class TableCommandModule extends CommandModuleSupport {
             ItemStack item;
             try {
                 item = Compat.isAtLeast(13) ? new ItemStack(material, amount) : new ItemStack(material, amount, data);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/command/TableCommandModule.java:532", t);
                 item = new ItemStack(material, amount);
             }
             LootEntry entry = new LootEntry(item);

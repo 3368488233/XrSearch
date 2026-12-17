@@ -28,7 +28,8 @@ public final class ServerThreads {
                     return true;
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/ServerThreads.java:31", t);
             // 纯 JVM 测试
         }
         String name = Thread.currentThread().getName();

@@ -50,7 +50,8 @@ public final class LootGranter {
                 // 背包 API 异常时至少把物品掉在玩家脚下，不能凭空消失。
                 try {
                     player.getWorld().dropItemNaturally(player.getLocation(), item);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootGranter.java:53", t);
                     // 玩家所在世界不可用时只能放弃
                 }
             }
@@ -218,7 +219,8 @@ public final class LootGranter {
                     .replace("%uuid%", player.getUniqueId().toString());
             try {
                 player.sendMessage(Text.color(parsed));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootGranter.java:221", t);
                 // 单条消息异常不能影响物品/金钱发放
             }
         }

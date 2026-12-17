@@ -400,7 +400,8 @@ public class SearchSession extends SearchSessionSettlement {
                 if (inventory != null) {
                     inventory.setItem(slot, null);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSession.java:403", t);
                 // 界面清理失败也不能阻断后续揭示；占位可能仍在，完成态需要兜底清空。
                 lootSlotNeedsCleanup = true;
             }
@@ -515,7 +516,8 @@ public class SearchSession extends SearchSessionSettlement {
                 Inventory open = player.getOpenInventory().getTopInventory();
                 top = String.valueOf(open);
                 same = open == inventory;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSession.java:518", t);
                 // 玩家可能已离线，调试日志不能反过来制造异常
             }
             plugin.getLogger().info("[调试] 搜刮界面被替换: 当前=" + top + " 期望=" + inventory
@@ -558,7 +560,8 @@ public class SearchSession extends SearchSessionSettlement {
         if (isViewing()) {
             try {
                 player.closeInventory();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSession.java:561", t);
                 // 忽略
             }
         }

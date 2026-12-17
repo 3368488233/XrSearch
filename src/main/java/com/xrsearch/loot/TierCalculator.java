@@ -38,7 +38,8 @@ public final class TierCalculator {
         int score;
         try {
             score = materialScore(item.getType());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/TierCalculator.java:41", t);
             return "COMMON";
         }
         try {
@@ -49,7 +50,8 @@ public final class TierCalculator {
                     score += Math.max(1, Math.min(5, level));
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/TierCalculator.java:52", t);
             // 第三方自定义 NBT/附魔实现可能抛异常；品质只影响名称与揭晓速度，
             // 不能让一次读取失败中断整次搜刮。
         }

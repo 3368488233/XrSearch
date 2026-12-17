@@ -577,7 +577,8 @@ public class GuiListener implements Listener {
                     } else {
                         com.xrsearch.compat.Scheduler.run(feedback);
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/gui/GuiListener.java:580", t);
                     // 玩家离线/关服阶段不能影响保存失败状态
                 }
             }

@@ -404,7 +404,8 @@ abstract class SearchManagerDataLayer {
             if (reservationId != null) {
                 try {
                     storage.releaseReservationAsync(uuid, pointKey, reservationId);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerDataLayer.java:407", t);
                     // 占位按 TTL 过期
                 }
             }
@@ -1259,7 +1260,8 @@ abstract class SearchManagerDataLayer {
                 if (session.getPoint() != null && pointKey.equals(session.getPoint().key())) {
                     return true;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerDataLayer.java:1262", t);
                 // 忽略单个会话异常，继续检查
             }
         }
@@ -1282,7 +1284,8 @@ abstract class SearchManagerDataLayer {
                 if (sessionTable != null && sessionTable.getName().equalsIgnoreCase(tableName)) {
                     return true;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerDataLayer.java:1285", t);
                 // 忽略单个会话异常，继续检查
             }
         }

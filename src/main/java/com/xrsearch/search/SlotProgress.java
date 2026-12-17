@@ -144,7 +144,8 @@ public final class SlotProgress {
             if (setMaxStackSize != null) {
                 setMaxStackSize.invoke(meta, Integer.valueOf(MAX_PROGRESS));
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SlotProgress.java:147", t);
             // 旧版本没有该 API，保持默认堆叠上限。
         }
         item.setItemMeta(meta);
@@ -156,7 +157,8 @@ public final class SlotProgress {
             // 少数旧服务端不允许自定义 GUI 里超过 64 的堆叠数量；保留 64 个并记录一次。
             try {
                 item.setAmount(Math.min(value, 64));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SlotProgress.java:159", t);
                 return null;
             }
             if (value > 64 && !amountWarningLogged) {
@@ -194,7 +196,8 @@ public final class SlotProgress {
             if (!maxStackSizeResolved) {
                 try {
                     maxStackSizeMethod = ItemMeta.class.getMethod("setMaxStackSize", Integer.class);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SlotProgress.java:197", t);
                     maxStackSizeMethod = null;
                 }
                 maxStackSizeResolved = true;

@@ -102,7 +102,8 @@ public final class Scheduler {
                 foliaTaskCancel = handle(scheduledTaskClass.getMethod("cancel"), void.class, Object.class);
                 foliaTaskIsCancelled = handle(scheduledTaskClass.getMethod("isCancelled"),
                         boolean.class, Object.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:105", t);
                 // 老版本 Folia 没有公共 ScheduledTask 接口时退回实现类反射
                 foliaTaskCancel = null;
                 foliaTaskIsCancelled = null;
@@ -241,7 +242,8 @@ public final class Scheduler {
                 Object ignored = (Object) regionRunDelayed.invokeExact(regionScheduler, plugin, location,
                         consumer(task), Math.max(0L, delayTicks));
                 return true;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:244", t);
                 // 位置所属区域已销毁时不要退回全局线程操作方块。
             }
         }
@@ -306,7 +308,8 @@ public final class Scheduler {
         }
         try {
             return (boolean) handle.invokeExact((Entity) player);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:309", t);
             return false;
         }
     }
@@ -328,7 +331,8 @@ public final class Scheduler {
                     try {
                         globalTickThread = handle(Bukkit.class.getMethod("isGlobalTickThread"),
                                 boolean.class);
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:331", t);
                         globalTickThread = null;
                     }
                     globalTickThreadResolved = true;
@@ -341,7 +345,8 @@ public final class Scheduler {
         }
         try {
             return (boolean) handle.invokeExact();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:344", t);
             return false;
         }
     }
@@ -364,7 +369,8 @@ public final class Scheduler {
             try {
                 ownedByCurrentRegion = handle(Bukkit.class.getMethod(
                         "isOwnedByCurrentRegion", Entity.class), boolean.class, Entity.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:367", t);
                 ownedByCurrentRegion = null;
             }
             ownedByCurrentRegionResolved = true;
@@ -491,7 +497,8 @@ public final class Scheduler {
                                 consumerClass, Runnable.class, long.class, long.class),
                         Object.class, Object.class, Plugin.class, Consumer.class, Runnable.class,
                         long.class, long.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:494", t);
                 entityGetScheduler = null;
                 entityRun = null;
                 entityRunDelayed = null;
@@ -643,7 +650,8 @@ public final class Scheduler {
                     ((BukkitTask) handle).cancel();
                     cancelled = true;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:646", t);
                 // 忽略
             }
         }
@@ -664,7 +672,8 @@ public final class Scheduler {
                 }
                 // 1.8 BukkitTask 没有 isCancelled()，由句柄自己记录取消状态。
                 return cancelled;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Scheduler.java:667", t);
                 return false;
             }
         }

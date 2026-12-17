@@ -56,7 +56,8 @@ public final class Messages {
                     input.close();
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/config/Messages.java:59", t);
             defaults = null;
         }
         prefix = config.getString("prefix",

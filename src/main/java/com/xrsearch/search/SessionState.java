@@ -101,7 +101,8 @@ abstract class SessionState {
         reservationKey = null;
         try {
             plugin.getStorage().releaseReservationAsync(owner, key, id);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SessionState.java:104", t);
             // 释放失败时依赖 TTL 过期兜底
         }
     }

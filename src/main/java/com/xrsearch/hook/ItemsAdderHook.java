@@ -92,7 +92,8 @@ public final class ItemsAdderHook {
             }
             Object id = getNamespacedId.invoke(custom);
             return id == null ? null : String.valueOf(id);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/ItemsAdderHook.java:95", t);
             return null;
         }
     }

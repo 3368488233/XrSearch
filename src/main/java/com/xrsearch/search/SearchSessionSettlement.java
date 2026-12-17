@@ -295,7 +295,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         if (close != null) {
             try {
                 close.cancel();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:298", t);
                 // 关闭任务可能已经自然执行
             }
             closeTask = null;
@@ -303,7 +304,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         if (task != null) {
             try {
                 task.cancel();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:306", t);
                 // 任务可能已经自然结束
             }
             task = null;
@@ -579,7 +581,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 // 导致方块已空气但 points.yml 仍保留点位。使用会话专用入口精确移除。
                 plugin.getSearchManager().unlinkPointAfterSession(point);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:582", t);
             // 忽略
         }
     }
@@ -706,7 +709,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                     player.getOpenInventory().getTopInventory().getHolder();
             return topHolder instanceof SearchHolder
                     && ((SearchHolder) topHolder).getSession() == this;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:709", t);
             return false;
         }
     }
@@ -718,7 +722,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             if (!closing) {
                 try {
                     viewing = isViewing();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:721", t);
                     // 玩家已下线或当前线程不能读取界面时忽略
                 }
             }
@@ -728,7 +733,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 closing = true;
                 try {
                     player.closeInventory();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:731", t);
                     // Folia 全局线程/玩家已下线时忽略，由服务端最终清理
                 }
             }
@@ -759,7 +765,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             }
             try {
                 releaseUnusedReservation();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:762", t);
                 // 占位会按 TTL 过期
             }
             if (!claimAwardedMarked && !claimCommitted) {
@@ -791,7 +798,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             staticUnknownItem = null;
             inventory = null;
             display = null;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:794", t);
             // 释放引用失败不影响会话已经进入终态
         }
     }

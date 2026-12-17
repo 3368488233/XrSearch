@@ -91,10 +91,11 @@ abstract class SearchSessionRenderer extends SessionState {
             int amount = Math.max(1, Math.min(99, percent));
             try {
                 item.setAmount(amount);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionRenderer.java:94", t);
                 try {
                     item.setAmount(Math.min(amount, 64));
-                } catch (Throwable ignoredAgain) {
+                } catch (Throwable tAgain) {
                     // 连数量都不支持时保留名称/Lore 中的百分比，至少不丢功能。
                 }
             }
@@ -252,7 +253,8 @@ abstract class SearchSessionRenderer extends SessionState {
         ItemStack display;
         try {
             display = item.clone();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionRenderer.java:255", t);
             // 少数第三方 ItemStack 实现的 clone 会失败；用最基础的构造器保留材质与数量。
             try {
                 display = new ItemStack(item.getType(), Math.max(1, item.getAmount()));
@@ -270,7 +272,8 @@ abstract class SearchSessionRenderer extends SessionState {
                 meta.setLore(lore);
                 display.setItemMeta(meta);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionRenderer.java:273", t);
             // 展示副本失败时保留可用的基础副本，发放流程继续。
         }
         return display;

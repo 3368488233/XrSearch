@@ -47,7 +47,8 @@ public final class PlaceholderHook {
         try {
             Class<?> api = Class.forName("me.clip.placeholderapi.PlaceholderAPI");
             setPlaceholders = api.getMethod("setPlaceholders", Player.class, String.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/PlaceholderHook.java:50", t);
             setPlaceholders = null;
         }
     }
@@ -74,7 +75,8 @@ public final class PlaceholderHook {
         try {
             Object value = setPlaceholders.invoke(null, player, text);
             return value == null ? text : String.valueOf(value);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/PlaceholderHook.java:77", t);
             return text;
         }
     }

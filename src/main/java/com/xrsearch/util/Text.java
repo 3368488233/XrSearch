@@ -49,7 +49,8 @@ public final class Text {
             int major = Integer.parseInt(parts[0]);
             int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
             return major > 1 || (major == 1 && minor >= 16);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/Text.java:52", t);
             return false;
         }
     }
@@ -266,7 +267,8 @@ public final class Text {
         }
         try {
             return Integer.parseInt(input.trim());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/Text.java:269", t);
             return defaultValue;
         }
     }
@@ -280,7 +282,8 @@ public final class Text {
             double value = Double.parseDouble(input.trim());
             // NaN/Infinity 会让后续 (long) 强转和金额比较出现不可预测结果，统一按非法值处理。
             return Double.isNaN(value) || Double.isInfinite(value) ? defaultValue : value;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/Text.java:283", t);
             return defaultValue;
         }
     }
@@ -292,7 +295,8 @@ public final class Text {
         }
         try {
             return Long.parseLong(input.trim());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/Text.java:295", t);
             return defaultValue;
         }
     }
@@ -351,7 +355,8 @@ public final class Text {
                 return defaultValue;
             }
             return Math.round(value * factor);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/Text.java:354", t);
             return defaultValue;
         }
     }

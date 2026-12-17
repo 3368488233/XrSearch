@@ -111,14 +111,16 @@ public final class ProgressDisplay {
             if (bossBarSetVisible != null) {
                 try {
                     bossBarSetVisible.invoke(bossBar, Boolean.TRUE);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:114", t);
                     // 低版本没有 setVisible 时忽略
                 }
             }
             if (bossBarShow != null) {
                 try {
                     bossBarShow.invoke(bossBar);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:121", t);
                     // 低版本没有 show 时忽略
                 }
             }
@@ -183,7 +185,8 @@ public final class ProgressDisplay {
         try {
             Bukkit.getLogger().warning("[XrSearch] BossBar 创建失败，已自动降级为动作栏显示: "
                     + (exception == null ? "未知原因" : exception.toString()));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:186", t);
             // 控制台不可用时不能影响搜刮
         }
     }
@@ -222,7 +225,8 @@ public final class ProgressDisplay {
             lastDisplayTotal = oldTotalExperience;
             earnedExperience = 0;
             xpSaved = true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:225", t);
             xpSaved = false;
         }
     }
@@ -264,7 +268,8 @@ public final class ProgressDisplay {
             if ("ACTIONBAR".equals(type)) {
                 Compat.sendActionBar(player, text);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:267", t);
             // 显示失败不影响搜刮流程
         }
     }
@@ -296,7 +301,8 @@ public final class ProgressDisplay {
                 if (bossBarRemoveAll != null) {
                     bossBarRemoveAll.invoke(bossBar);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:299", t);
                 // 忽略
             }
             bossBar = null;
@@ -315,12 +321,13 @@ public final class ProgressDisplay {
                 player.setTotalExperience(restore);
                 player.setLevel(targetLevel);
                 player.setExp(targetExp);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:318", t);
                 // 经验恢复失败时尽量回到原等级，至少不把玩家的经验条留在 100 级。
                 try {
                     player.setLevel(oldLevel);
                     player.setExp(oldExp);
-                } catch (Throwable ignored2) {
+                } catch (Throwable t2) {
                     // 忽略
                 }
             }
@@ -343,16 +350,19 @@ public final class ProgressDisplay {
                 bossBarRemoveAll = bossBarClass.getMethod("removeAll");
                 try {
                     bossBarSetVisible = bossBarClass.getMethod("setVisible", boolean.class);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:346", t);
                     bossBarSetVisible = null;
                 }
                 try {
                     bossBarShow = bossBarClass.getMethod("show");
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:351", t);
                     bossBarShow = null;
                 }
                 bossBarAddPlayer = bossBarClass.getMethod("addPlayer", Player.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/ProgressDisplay.java:355", t);
                 bossBarClass = null;
                 bossBarSetProgress = null;
                 bossBarSetTitle = null;

@@ -360,7 +360,8 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
                 closer.setDaemon(true);
                 closer.start();
                 closer.join(3000L);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/XrSearch.java:363", t);
                 // 失败关闭已记录
             }
             storageHealth.markDegraded(reason);
@@ -469,7 +470,8 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
             getLogger().warning("无法调度异步重载: " + failure.getMessage());
             try {
                 searchManager.endReload();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/XrSearch.java:472", t);
                 // 调度失败时恢复重载闸门已尽力完成。
             }
             if (callback != null) {
@@ -537,7 +539,8 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
             getLogger().warning("重载结果回调调度失败: " + refused.getMessage());
             try {
                 searchManager.endReload();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/XrSearch.java:540", t);
                 // 调度失败后尽量恢复访问。
             }
             if (callback != null) {

@@ -10,6 +10,7 @@
 - P0-04/P1-02：YAML 关服状态机与防抖合并写盘加固；新增 `YamlShutdownRaceTest`（10000 次双线程交错）与 `YamlWriteAmplificationTest`（1000 次写入落盘 ≤20 次）。
 - P0-05/P1-01：Folia 异步开始失败/退出清理与 AutoLink 分片预算加固；新增 `FoliaStartCleanupTest` 并扩展 `AutoLinkBudgetTest`。
 - P1-05：删除失败显式回报与冷却恢复；新增 `DeleteFailureReportingTest`。
+- P3-01：新增 `ExceptionLog` 限流告警，将全部 209 处 `catch (Throwable ignored)` 改为保留原容错行为并记录带上下文 warning；重复/未使用导入清理与质量检查（Checkstyle 0、SpotBugs 0）。
 - 版本号升至 1.5.44；本地完整验证与远端发布状态以 `VERIFICATION.md` 和 GitHub Release 为准（工作流文件推送仍受 token 缺少 `workflow` scope 限制）。
 
 ## 1.5.43 — 2026-12-17 二次整改（并发/IO/原子性）

@@ -90,7 +90,8 @@ abstract class CommandModuleSupport {
                 return null;
             }
             return Integer.valueOf((int) parsed);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/command/CommandModuleSupport.java:93", t);
             return null;
         }
     }
@@ -110,7 +111,8 @@ abstract class CommandModuleSupport {
                 return null;
             }
             return Double.valueOf(parsed);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/command/CommandModuleSupport.java:113", t);
             return null;
         }
     }

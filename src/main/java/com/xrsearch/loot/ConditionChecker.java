@@ -142,7 +142,8 @@ public final class ConditionChecker {
             try {
                 GameMode mode = GameMode.valueOf(value.toUpperCase(Locale.ROOT));
                 return Boolean.valueOf(player.getGameMode() == mode);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:145", t);
                 return null;
             }
         }
@@ -150,7 +151,8 @@ public final class ConditionChecker {
             String biome = "UNKNOWN";
             try {
                 biome = player.getLocation().getBlock().getBiome().name();
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:153", t);
                 // 1.15+ 部分版本可能抛异常
             }
             if (value.isEmpty()) {
@@ -171,7 +173,8 @@ public final class ConditionChecker {
             double balance;
             try {
                 balance = VaultHook.getBalance(player);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:174", t);
                 return null;
             }
             return checkNumber(balance, value);
@@ -211,7 +214,8 @@ public final class ConditionChecker {
                 double max = Double.parseDouble(text.substring(separator + 1).trim());
                 return Boolean.valueOf(actual >= min && actual <= max);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:214", t);
             return null;
         }
     }
@@ -267,7 +271,8 @@ public final class ConditionChecker {
             try {
                 leftNumber = Double.parseDouble(left);
                 rightNumber = Double.parseDouble(right);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:270", t);
                 if (operator.equals("==") || operator.equals("=")) {
                     return Boolean.valueOf(left.equalsIgnoreCase(right));
                 }
@@ -293,7 +298,8 @@ public final class ConditionChecker {
                 return Boolean.valueOf(leftNumber != rightNumber);
             }
             return Boolean.valueOf(leftNumber == rightNumber);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/ConditionChecker.java:296", t);
             return null;
         }
     }

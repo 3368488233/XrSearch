@@ -244,7 +244,8 @@ public final class BackupUtil {
                         parent.mkdirs();
                     }
                     Files.write(target.toPath(), entry.getValue());
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/BackupUtil.java:247", t);
                     // 回滚尽力而为；主流程已经记录警告并返回 false
                 }
             }
@@ -256,7 +257,8 @@ public final class BackupUtil {
                     if (target.isFile()) {
                         Files.delete(target.toPath());
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/BackupUtil.java:259", t);
                     // 同上
                 }
             }
@@ -277,7 +279,8 @@ public final class BackupUtil {
                 }
             }
             root.delete();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/BackupUtil.java:280", t);
             // 清理临时目录失败不影响恢复结果
         }
     }

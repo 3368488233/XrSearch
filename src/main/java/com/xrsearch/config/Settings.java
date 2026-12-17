@@ -350,7 +350,8 @@ public final class Settings {
         if (value != null) {
             try {
                 return Double.parseDouble(String.valueOf(value).trim());
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/config/Settings.java:353", t);
                 return fallback;
             }
         }
@@ -730,7 +731,8 @@ public final class Settings {
                 if (player.hasPermission(entry.getKey()) && entry.getValue() > multiplier) {
                     multiplier = entry.getValue();
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/config/Settings.java:733", t);
                 // 忽略非法权限节点
             }
         }

@@ -83,7 +83,8 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
                     if (neighborPoint != null) {
                         return neighborPoint;
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerPointLayer.java:86", t);
                     // 双箱子跨区块/跨 Folia 区域时邻块可能不可读；忽略这一侧，
                     // 不能因为邻块检查异常让玩家右键直接报错。
                 }
@@ -311,7 +312,8 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
             if (value instanceof Integer) {
                 worldMinY = ((Integer) value).intValue();
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerPointLayer.java:314", t);
             // 1.8 世界最低为 0
         }
         AutoLinkTask task = new AutoLinkTask(player, world, canonical,
@@ -518,7 +520,8 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
                                     }
                                 }
                             });
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerPointLayer.java:521", t);
                             // 玩家退出，未落盘点位由 logout 取消/下次重试
                         }
                     }
@@ -588,7 +591,8 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
             if (value instanceof Integer) {
                 worldMinY = (Integer) value;
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManagerPointLayer.java:591", t);
             // 1.17 及以下没有 getMinHeight，保持 0
         }
         int minY = Math.max(worldMinY, center.getY() - radius);

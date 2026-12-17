@@ -172,7 +172,8 @@ public final class Compat {
                     minorVersion = Integer.parseInt(parts[1]);
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:175", t);
             minorVersion = 8;
             versionText = "1.8.8";
         }
@@ -182,7 +183,8 @@ public final class Compat {
         try {
             Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
             folia = true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:185", t);
             folia = false;
         }
         // 版本号已确定，清掉可能早于 init 的缓存。
@@ -237,7 +239,8 @@ public final class Compat {
             if (legacy != null) {
                 player.playSound(player.getLocation(), legacy, volume, pitch);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:240", t);
             // 音效不是关键功能，失败就静默
         }
     }
@@ -303,7 +306,8 @@ public final class Compat {
     private static Sound valueOfSound(String name) {
         try {
             return Sound.valueOf(name);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:306", t);
             return null;
         }
     }
@@ -325,7 +329,8 @@ public final class Compat {
             try {
                 title5Method.invoke(player, title, subtitle, fadeIn, stay, fadeOut);
                 return;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:328", t);
                 // 方法存在但当前实现不兼容，继续尝试 2 参数版本
             }
         }
@@ -333,7 +338,8 @@ public final class Compat {
             try {
                 title2Method.invoke(player, title, subtitle);
                 return;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:336", t);
                 // 继续降级
             }
         }
@@ -350,20 +356,22 @@ public final class Compat {
         try {
             title5Method = Player.class.getMethod("sendTitle", String.class, String.class,
                     int.class, int.class, int.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:353", t);
             try {
                 title5Method = player.getClass().getMethod("sendTitle", String.class, String.class,
                         int.class, int.class, int.class);
-            } catch (Throwable ignored2) {
+            } catch (Throwable t2) {
                 title5Method = null;
             }
         }
         try {
             title2Method = Player.class.getMethod("sendTitle", String.class, String.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:363", t);
             try {
                 title2Method = player.getClass().getMethod("sendTitle", String.class, String.class);
-            } catch (Throwable ignored2) {
+            } catch (Throwable t2) {
                 title2Method = null;
             }
         }
@@ -398,7 +406,8 @@ public final class Compat {
             Object array = Array.newInstance(componentArrayClass.getComponentType(), 1);
             Array.set(array, 0, component);
             spigotSendMessage.invoke(spigot, actionBarEnum, array);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:401", t);
             // 1.8 没有动作栏，静默失败
         }
     }
@@ -409,12 +418,14 @@ public final class Compat {
         }
         try {
             actionBarMethod = Player.class.getMethod("sendActionBar", String.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:412", t);
             actionBarMethod = null;
         }
         try {
             spigotMethod = Player.class.getMethod("spigot");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:417", t);
             spigotMethod = null;
         }
         try {
@@ -425,7 +436,8 @@ public final class Compat {
             Class<?> textComponentClass = Class.forName("net.md_5.bungee.api.chat.TextComponent");
             textComponentConstructor = textComponentClass.getConstructor(String.class);
             componentArrayClass = Class.forName("[Lnet.md_5.bungee.api.chat.BaseComponent;");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:428", t);
             actionBarEnum = null;
             textComponentConstructor = null;
             componentArrayClass = null;
@@ -462,7 +474,8 @@ public final class Compat {
                         return;
                     }
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:465", t);
                 // 降级到 1.8 的 Effect
             }
         }
@@ -478,7 +491,8 @@ public final class Compat {
             if (effect != null) {
                 location.getWorld().playEffect(location, effect, 0);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:481", t);
             // 忽略
         }
     }
@@ -491,7 +505,8 @@ public final class Compat {
             particleClass = Class.forName("org.bukkit.Particle");
             particleSpawnMethod = World.class.getMethod("spawnParticle", particleClass, Location.class,
                     int.class, double.class, double.class, double.class, double.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:494", t);
             particleClass = null;
             particleSpawnMethod = null;
         }
@@ -506,14 +521,16 @@ public final class Compat {
             try {
                 Field field = particleClass.getField(candidate);
                 return field.get(null);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:509", t);
                 // 继续
             }
             try {
                 @SuppressWarnings({"unchecked", "rawtypes"})
                 Object value = Enum.valueOf((Class<Enum>) particleClass, candidate);
                 return value;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:516", t);
                 // 继续
             }
         }
@@ -563,7 +580,8 @@ public final class Compat {
         }
         try {
             return Effect.valueOf(mapped);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:566", t);
             return null;
         }
     }
@@ -583,7 +601,8 @@ public final class Compat {
         }
         try {
             return (ItemStack) mainHandGet.invoke(player.getInventory());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:586", t);
             return player.getItemInHand();
         }
     }
@@ -594,7 +613,8 @@ public final class Compat {
         }
         try {
             mainHandGet = player.getInventory().getClass().getMethod("getItemInMainHand");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:597", t);
             mainHandGet = null;
         }
         mainHandResolved = true;
@@ -607,7 +627,8 @@ public final class Compat {
         }
         try {
             targetBlockExactMethod = Player.class.getMethod("getTargetBlockExact", int.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:610", t);
             targetBlockExactMethod = null;
         }
         targetBlockResolved = true;
@@ -629,13 +650,15 @@ public final class Compat {
                 if (value instanceof Block) {
                     return (Block) value;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:632", t);
                 // 继续走旧 API
             }
         }
         try {
             return player.getTargetBlock(java.util.Collections.<Material>emptySet(), maxDistance);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:638", t);
             return null;
         }
     }
@@ -650,13 +673,15 @@ public final class Compat {
             try {
                 unbreakableSetMethod.invoke(meta, Boolean.valueOf(value));
                 return;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:653", t);
                 // 方法存在但实现不兼容时继续走 Spigot 接口
             }
         }
         try {
             meta.spigot().setUnbreakable(value);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:659", t);
             // 忽略
         }
     }
@@ -671,13 +696,14 @@ public final class Compat {
             try {
                 Object result = unbreakableGetMethod.invoke(meta);
                 return result instanceof Boolean && (Boolean) result;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:674", t);
                 // 方法存在但实现不兼容时继续走 Spigot 接口
             }
         }
         try {
             return meta.spigot().isUnbreakable();
-        } catch (Throwable ignored2) {
+        } catch (Throwable t2) {
             return false;
         }
     }
@@ -688,12 +714,14 @@ public final class Compat {
         }
         try {
             unbreakableSetMethod = ItemMeta.class.getMethod("setUnbreakable", boolean.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:691", t);
             unbreakableSetMethod = null;
         }
         try {
             unbreakableGetMethod = ItemMeta.class.getMethod("isUnbreakable");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:696", t);
             unbreakableGetMethod = null;
         }
         unbreakableResolved = true;
@@ -711,7 +739,8 @@ public final class Compat {
         try {
             Object result = customModelGet.invoke(meta);
             return result instanceof Integer ? (Integer) result : -1;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:714", t);
             return -1;
         }
     }
@@ -727,7 +756,8 @@ public final class Compat {
         }
         try {
             customModelSet.invoke(meta, Integer.valueOf(value));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:730", t);
             // 低版本没有这个功能
         }
     }
@@ -738,16 +768,18 @@ public final class Compat {
         }
         try {
             customModelSet = ItemMeta.class.getMethod("setCustomModelData", Integer.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:741", t);
             try {
                 customModelSet = ItemMeta.class.getMethod("setCustomModelData", int.class);
-            } catch (Throwable ignored2) {
+            } catch (Throwable t2) {
                 customModelSet = null;
             }
         }
         try {
             customModelGet = ItemMeta.class.getMethod("getCustomModelData");
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:750", t);
             customModelGet = null;
         }
         customModelResolved = true;
@@ -768,13 +800,14 @@ public final class Compat {
             try {
                 skullOwnerSetMethod.invoke(meta, Bukkit.getOfflinePlayer(owner));
                 return;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:771", t);
                 // 方法存在但实现不兼容时继续走旧 API
             }
         }
         try {
             meta.setOwner(owner);
-        } catch (Throwable ignored2) {
+        } catch (Throwable t2) {
             // 忽略
         }
     }
@@ -785,7 +818,8 @@ public final class Compat {
         }
         try {
             skullOwnerSetMethod = SkullMeta.class.getMethod("setOwningPlayer", org.bukkit.OfflinePlayer.class);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:788", t);
             skullOwnerSetMethod = null;
         }
         skullOwnerResolved = true;
@@ -798,7 +832,8 @@ public final class Compat {
         }
         try {
             return item.getType() == Material.AIR || item.getAmount() <= 0;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:801", t);
             return true;
         }
     }
@@ -841,7 +876,8 @@ public final class Compat {
             Object namespacedKey = minecraft.invoke(null, key.toLowerCase(Locale.ROOT));
             Method getByKey = Enchantment.class.getMethod("getByKey", keyClass);
             return (Enchantment) getByKey.invoke(null, namespacedKey);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:844", t);
             return null;
         }
     }
@@ -861,7 +897,8 @@ public final class Compat {
             try {
                 Class.forName("org.bukkit.boss.BossBar");
                 available = minorVersion >= 9;
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/compat/Compat.java:864", t);
                 available = false;
             }
             bossBarState = available ? 1 : 2;

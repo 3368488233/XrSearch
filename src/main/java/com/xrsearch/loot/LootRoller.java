@@ -205,10 +205,11 @@ public final class LootRoller {
             // CE 自定义物品可能有自己的堆叠上限，优先使用 ItemStack 的值；
             // 旧服务端没有该方法时再退回材质默认值。
             maxStack = Math.max(1, base.getMaxStackSize());
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootRoller.java:208", t);
             try {
                 maxStack = Math.max(1, base.getType().getMaxStackSize());
-            } catch (Throwable ignored2) {
+            } catch (Throwable t2) {
                 maxStack = 64;
             }
         }
@@ -234,7 +235,8 @@ public final class LootRoller {
             } catch (Throwable amountFailure) {
                 try {
                     item.setAmount(Math.min(64, stackSize));
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootRoller.java:237", t);
                     org.bukkit.Bukkit.getLogger().warning("战利品数量写入失败，已跳过本条: "
                             + entry.getId() + " x" + stackSize);
                     break;
@@ -333,13 +335,15 @@ public final class LootRoller {
             int max = 3;
             try {
                 max = Math.max(1, Math.min(3, enchantment.getMaxLevel()));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootRoller.java:336", t);
                 max = 3;
             }
             int level = 1 + ThreadLocalRandom.current().nextInt(max);
             try {
                 meta.addEnchant(enchantment, level, true);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootRoller.java:342", t);
                 // 忽略
             }
         }

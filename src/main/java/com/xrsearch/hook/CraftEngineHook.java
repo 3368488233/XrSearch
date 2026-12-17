@@ -114,7 +114,8 @@ public final class CraftEngineHook {
             buildItemMethod = itemDefinitionClass.getMethod("buildBukkitItem");
             try {
                 buildItemPlayerMethod = itemDefinitionClass.getMethod("buildBukkitItem", Player.class);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:117", t);
                 // 旧版 CE 没有带 Player 的重载，继续用无参构建
             }
 
@@ -142,7 +143,8 @@ public final class CraftEngineHook {
         try {
             Object result = isCustomBlockMethod.invoke(null, block);
             return result instanceof Boolean && (Boolean) result;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:145", t);
             return false;
         }
     }
@@ -171,7 +173,8 @@ public final class CraftEngineHook {
             }
             Object id = keyAsStringMethod.invoke(key);
             return id == null ? null : String.valueOf(id);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:174", t);
             return null;
         }
     }
@@ -184,7 +187,8 @@ public final class CraftEngineHook {
         try {
             Object result = removeBlockMethod.invoke(null, block);
             return result instanceof Boolean && (Boolean) result;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:187", t);
             return false;
         }
     }
@@ -240,12 +244,14 @@ public final class CraftEngineHook {
                     if (text != null) {
                         return String.valueOf(text);
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:243", t);
                     // 回退 String.valueOf
                 }
             }
             return String.valueOf(key);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:248", t);
             return null;
         }
     }
@@ -277,7 +283,8 @@ public final class CraftEngineHook {
             if (player != null && buildItemPlayerMethod != null) {
                 try {
                     built = buildItemPlayerMethod.invoke(definition, player);
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:280", t);
                     // 退回无参构建
                 }
             }
@@ -291,7 +298,8 @@ public final class CraftEngineHook {
             int stack = Math.max(1, Math.min(amount, Math.max(1, item.getMaxStackSize())));
             item.setAmount(stack);
             return item;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/CraftEngineHook.java:294", t);
             return null;
         }
     }

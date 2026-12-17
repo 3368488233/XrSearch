@@ -109,7 +109,8 @@ public final class YamlStorage implements Storage {
                 }
                 Map<String, Long> map = new ConcurrentHashMap<String, Long>(readRecords(records));
                 parsed.put(uuid, map);
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/YamlStorage.java:112", t);
                 incomplete = true;
             }
         }
@@ -388,7 +389,8 @@ public final class YamlStorage implements Storage {
                     performAsyncWrite();
                 }
             });
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/YamlStorage.java:391", t);
             // 关服阶段调度器拒绝任务时由 close() 最终快照兜底；保留 dirty 与回调。
             saveScheduled = false;
         }
@@ -572,7 +574,8 @@ public final class YamlStorage implements Storage {
             if (callback != null) {
                 try {
                     callback.accept(Boolean.valueOf(ok));
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/YamlStorage.java:575", t);
                     // 回调异常不能影响存储状态
                 }
             }
@@ -762,7 +765,8 @@ public final class YamlStorage implements Storage {
                     if (callback != null) {
                         try {
                             callback.accept(Boolean.valueOf(ok));
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/YamlStorage.java:765", t);
                             // 回调异常不影响 WAL 状态
                         }
                     }

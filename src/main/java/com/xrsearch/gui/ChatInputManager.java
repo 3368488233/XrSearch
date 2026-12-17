@@ -124,18 +124,21 @@ public class ChatInputManager implements Listener {
                         if (handleMessage(player, message)) {
                             try {
                                 setCancelled.invoke(event, true);
-                            } catch (Throwable ignored) {
+                            } catch (Throwable t) {
+                                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/gui/ChatInputManager.java:127", t);
                                 // 其它插件已取消时忽略
                             }
                         }
-                    } catch (Throwable ignored) {
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/gui/ChatInputManager.java:131", t);
                         // 反射失败时保留经典事件路径，不影响其它聊天
                     }
                 }
             }, (org.bukkit.plugin.Plugin) plugin);
             modernChatRegistered = true;
             return true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/gui/ChatInputManager.java:138", t);
             // 旧版本没有 AsyncChatEvent，经典事件已经足够；标志保持 false。
             modernChatRegistered = false;
             return false;

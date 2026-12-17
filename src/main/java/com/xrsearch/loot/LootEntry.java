@@ -159,7 +159,8 @@ public class LootEntry {
         }
         try {
             return Double.parseDouble(String.valueOf(value));
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootEntry.java:162", t);
             return defaultValue;
         }
     }

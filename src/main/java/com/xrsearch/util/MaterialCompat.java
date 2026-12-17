@@ -218,7 +218,8 @@ public final class MaterialCompat {
             namePart = raw.substring(0, colon);
             try {
                 data = Integer.parseInt(raw.substring(colon + 1));
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/MaterialCompat.java:221", t);
                 data = -1;
             }
         }
@@ -271,7 +272,8 @@ public final class MaterialCompat {
         if (colon > 0) {
             try {
                 return Short.parseShort(input.substring(colon + 1).trim());
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/util/MaterialCompat.java:274", t);
                 return 0;
             }
         }

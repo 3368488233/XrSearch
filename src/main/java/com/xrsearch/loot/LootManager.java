@@ -247,7 +247,8 @@ public class LootManager {
                     writeDefaultsMarker();
                     return;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootManager.java:250", t);
                 // 标记损坏时按首次安装处理，补齐缺失的示例表。
             }
         }
@@ -259,7 +260,8 @@ public class LootManager {
         File marker = new File(dataFolder, ".defaults-version");
         try {
             FileUtil.saveText(version, marker);
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootManager.java:262", t);
             // 标记失败不影响表加载，下次会再补齐缺失文件
         }
     }
@@ -348,13 +350,15 @@ public class LootManager {
                 text.append(Character.forDigit(value & 0xF, 16));
             }
             return text.toString();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootManager.java:351", t);
             return "";
         } finally {
             if (input != null) {
                 try {
                     input.close();
-                } catch (Throwable ignored) {
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootManager.java:357", t);
                     // 忽略
                 }
             }
@@ -676,7 +680,8 @@ public class LootManager {
                     if (callback != null) {
                         try {
                             callback.accept(Boolean.valueOf(ok));
-                        } catch (Throwable ignored) {
+                        } catch (Throwable t) {
+                            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/loot/LootManager.java:679", t);
                             // 回调异常不影响管理器状态
                         }
                     }

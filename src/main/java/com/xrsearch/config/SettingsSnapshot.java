@@ -232,7 +232,8 @@ public final class SettingsSnapshot {
                 if (player.hasPermission(entry.getKey()) && entry.getValue() > multiplier) {
                     multiplier = entry.getValue();
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/config/SettingsSnapshot.java:235", t);
                 // 非法权限节点不应打断搜刮，配置读取阶段已做长度限制。
             }
         }
