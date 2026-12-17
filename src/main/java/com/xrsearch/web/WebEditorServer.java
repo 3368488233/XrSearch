@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.loot.LootTable;
+import com.xrsearch.util.FileUtil;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.ByteArrayOutputStream;
@@ -20,6 +21,9 @@ import java.net.URLDecoder;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.Collection;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -113,10 +117,13 @@ public final class WebEditorServer {
             plugin.getLogger().info("网页编辑器已启动: http://" + bind + ":" + port
                     + "/" + (token.isEmpty() ? "" : "（token 已设置，访问时请附加 ?token=...）"));
             if (generatedToken && freshToken) {
-                plugin.getLogger().warning("本次临时访问地址（含 token，请勿发到公开频道）：" + url());
+                // 日志只写脱敏地址与不可逆指纹；完整 token 仅通过 /xrs editor 私聊发给管理员。
+                plugin.getLogger().warning("本次临时访问地址：http://" + bind + ":" + port
+                        + "/（token 已隐藏，指纹 " + tokenFingerprint(token) + "；请在游戏内执行 /xrs editor 查看完整地址）");
             }
         } catch (Throwable exception) {
-            plugin.getLogger().warning("网页编辑器启动失败（不影响游戏内功能）: " + exception.getMessage());
+            plugin.getLogger().warning("网页编辑器启动失败（不影响游戏内功能）: "
+                    + redact(exception.getMessage(), token));
             stop();
         }
     }
@@ -147,8 +154,9 @@ public final class WebEditorServer {
     }
 
     /**
-     * 返回可供玩家点击的访问地址；未启动时返回 null。
+     * 返回已启动的网页编辑器基地址（不含 token）；未启动时返回 null。
      * 优先使用 web-editor.public-url，方便反代/端口映射服。
+     * 公开日志、状态命令与测试只能使用本方法或 {@link #redactedUrl()}。
      */
     public String url() {
         if (server == null || port <= 0) {
@@ -166,17 +174,70 @@ public final class WebEditorServer {
             }
             base = "http://" + host + ":" + port + "/";
         }
-        base = base.trim();
-        if (token == null || token.isEmpty()) {
+        return base.trim();
+    }
+
+    /** 供 /xrs editor 命令私聊给有权限管理员的完整访问地址；不得写入日志或状态输出。 */
+    public String authenticatedUrl() {
+        String base = url();
+        if (base == null || token == null || token.isEmpty()) {
             return base;
         }
         String encoded;
         try {
             encoded = java.net.URLEncoder.encode(token, "UTF-8");
         } catch (Throwable ignored) {
-            encoded = token;
+            return base;
         }
         return base + (base.indexOf('?') >= 0 ? "&" : "?") + "token=" + encoded;
+    }
+
+    /** 脱敏地址：仅含基地址与 token 的不可逆指纹，可安全写入日志/状态命令。 */
+    public String redactedUrl() {
+        String base = url();
+        if (base == null) {
+            return null;
+        }
+        if (token == null || token.isEmpty()) {
+            return base;
+        }
+        return base + "（token 已隐藏，指纹 " + tokenFingerprint(token) + "）";
+    }
+
+    /** token 的 SHA-256 前 12 位十六进制指纹，只用于日志关联，不可反推 token。 */
+    static String tokenFingerprint(String value) {
+        if (value == null || value.isEmpty()) {
+            return "none";
+        }
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(UTF8));
+            StringBuilder builder = new StringBuilder(12);
+            for (int i = 0; i < 6; i++) {
+                builder.append(String.format("%02x", digest[i] & 0xff));
+            }
+            return builder.toString();
+        } catch (Throwable ignored) {
+            return "unknown";
+        }
+    }
+
+    /** 日志脱敏：抹掉明文 token 以及任意 token=... / X-Token 片段。 */
+    static String redact(String message, String secret) {
+        if (message == null) {
+            return "未知错误";
+        }
+        String value = message;
+        if (secret != null && !secret.isEmpty()) {
+            value = value.replace(secret, "[REDACTED]");
+            try {
+                value = value.replace(java.net.URLEncoder.encode(secret, "UTF-8"), "[REDACTED]");
+            } catch (Throwable ignored) {
+                // 极旧 JVM 不会发生
+            }
+        }
+        return value.replaceAll("(?i)([?&]token=)[^&\\s]+", "$1[REDACTED]")
+                .replaceAll("(?i)(X-Token\\s*[:=]\\s*)[^\\s,;]+", "$1[REDACTED]");
     }
 
     private boolean authorized(HttpExchange exchange) {
@@ -262,10 +323,12 @@ public final class WebEditorServer {
         return expectedHttp.equalsIgnoreCase(value) || expectedHttps.equalsIgnoreCase(value);
     }
 
+    private static final java.security.SecureRandom TOKEN_RANDOM = new java.security.SecureRandom();
+
     /** 生成 192 位 URL 安全随机 token；不依赖可预测的伪随机数。 */
     private static String randomToken() {
         byte[] bytes = new byte[24];
-        new java.security.SecureRandom().nextBytes(bytes);
+        TOKEN_RANDOM.nextBytes(bytes);
         return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
@@ -330,7 +393,7 @@ public final class WebEditorServer {
                 }
                 send(exchange, 404, "text/plain; charset=UTF-8", "Not Found");
             } catch (Throwable exception) {
-                plugin.getLogger().warning("网页编辑器请求失败: " + exception.getMessage());
+                plugin.getLogger().warning("网页编辑器请求失败: " + redact(exception.getMessage(), token));
                 try {
                     // 不把异常堆栈/本机路径回显给浏览器，避免泄露部署信息。
                     send(exchange, 500, "text/plain; charset=UTF-8", "服务器错误");
@@ -533,17 +596,26 @@ public final class WebEditorServer {
         try {
             validationFile = File.createTempFile("web-validate-", ".tmp", plugin.getDataFolder());
             Files.write(validationFile.toPath(), body.getBytes(UTF8));
-            LootTable.load(validationFile, expectedName);
+            LootTable candidate = LootTable.load(validationFile, expectedName);
+            validateCandidateReferences(candidate, expectedName);
         } catch (Throwable exception) {
             plugin.getLogger().warning("网页保存的战利品表校验失败: " + expectedName
                     + " - " + exception.getMessage());
             send(exchange, 400, "text/plain; charset=UTF-8",
-                    "配置校验失败，请检查 entries、display-name、reset-time 等字段");
+                    "配置校验失败，请检查 entries、collections、display-name、reset-time 等字段");
             return;
         } finally {
             if (validationFile != null && validationFile.exists() && !validationFile.delete()) {
                 validationFile.deleteOnExit();
             }
+        }
+        // 保存旧原文，任何后续失败都据此回滚正式文件与运行时状态。
+        final byte[] oldBytes;
+        try {
+            oldBytes = file.isFile() ? Files.readAllBytes(file.toPath()) : null;
+        } catch (Throwable exception) {
+            send(exchange, 500, "text/plain; charset=UTF-8", "保存失败：无法读取旧配置用于回滚");
+            return;
         }
         if (!plugin.getLootManager().saveRaw(table, expectedName, body)) {
             send(exchange, 409, "text/plain; charset=UTF-8", "保存失败：表已被重载或文件不可写");
@@ -551,10 +623,84 @@ public final class WebEditorServer {
         }
         // 文件已经原子写入；必须等内存表也重载完成再返回，否则网页紧接着读取会拿到旧内容。
         if (!reloadTablesAndWait()) {
-            send(exchange, 200, "text/plain; charset=UTF-8", "SAVED_PENDING");
+            rollbackSavedTable(expectedName, oldBytes);
+            send(exchange, 500, "text/plain; charset=UTF-8", "保存失败：重载失败，已回滚到旧配置");
             return;
         }
         send(exchange, 200, "text/plain; charset=UTF-8", "SAVED");
+    }
+
+    /** 全集语义校验：collections 必须指向当前存在的表，自引用允许，但不得形成循环引用。 */
+    private void validateCandidateReferences(LootTable candidate, String expectedName) {
+        for (String collection : candidate.getCollections()) {
+            if (collection == null || collection.trim().isEmpty()) {
+                throw new IllegalArgumentException("collections 含空表名");
+            }
+            if (collection.equalsIgnoreCase(expectedName)) {
+                continue;
+            }
+            if (!plugin.getLootManager().exists(collection)) {
+                throw new IllegalArgumentException("collections 引用了不存在的表: " + collection);
+            }
+        }
+        // 构造候选全集（候选表替换旧表）后检查跨表循环；自引用按既有语义放行。
+        Map<String, LootTable> graph = new LinkedHashMap<String, LootTable>();
+        for (LootTable existing : plugin.getLootManager().getTables()) {
+            graph.put(existing.getName().toLowerCase(java.util.Locale.ROOT), existing);
+        }
+        graph.put(expectedName.toLowerCase(java.util.Locale.ROOT), candidate);
+        for (String start : graph.keySet()) {
+            if (hasCollectionCycle(start, graph, new java.util.HashSet<String>(),
+                    new java.util.HashSet<String>())) {
+                throw new IllegalArgumentException("collections 存在循环引用: " + start);
+            }
+        }
+    }
+
+    private static boolean hasCollectionCycle(String name, Map<String, LootTable> graph,
+                                              java.util.Set<String> visiting,
+                                              java.util.Set<String> visited) {
+        String key = name.toLowerCase(java.util.Locale.ROOT);
+        if (visited.contains(key)) {
+            return false;
+        }
+        if (!visiting.add(key)) {
+            return true;
+        }
+        LootTable table = graph.get(key);
+        if (table != null) {
+            for (String reference : table.getCollections()) {
+                if (reference == null) {
+                    continue;
+                }
+                String target = reference.trim().toLowerCase(java.util.Locale.ROOT);
+                if (target.equals(key)) {
+                    continue;
+                }
+                if (graph.containsKey(target) && hasCollectionCycle(target, graph, visiting, visited)) {
+                    return true;
+                }
+            }
+        }
+        visiting.remove(key);
+        visited.add(key);
+        return false;
+    }
+
+    /** 重载失败后恢复旧文件，并尽力重新加载旧内容作为运行时状态。 */
+    private void rollbackSavedTable(String expectedName, byte[] oldBytes) {
+        if (oldBytes == null) {
+            return;
+        }
+        try {
+            File target = plugin.getLootManager().fileOf(expectedName);
+            FileUtil.saveText(new String(oldBytes, UTF8), target);
+            if (!reloadTablesAndWait()) {
+                plugin.getLogger().warning("网页保存回滚后的战利品表重载仍未完成: " + expectedName);
+            }
+        } catch (Throwable exception) {
+            plugin.getLogger().warning("网页保存回滚失败: " + expectedName + " - " + exception.getMessage());
+        }
     }
 
     /**

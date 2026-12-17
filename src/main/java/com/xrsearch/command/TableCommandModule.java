@@ -1,6 +1,7 @@
 package com.xrsearch.command;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -38,7 +39,7 @@ import com.xrsearch.hook.CraftEngineHook;
  * 主命令：/xrs；兼容别名：/xrsearch
  */
 class TableCommandModule extends CommandModuleSupport {
-    TableCommandModule(XrSearch plugin, XrCommand owner) {
+    TableCommandModule(XrSearchContext plugin, XrCommand owner) {
         super(plugin, owner);
     }
 
@@ -194,7 +195,7 @@ class TableCommandModule extends CommandModuleSupport {
     public void editor(CommandSender sender, String[] args, String sub) {
         Messages messages = plugin.getMessages();
         WebEditorServer editor = plugin.getWebEditor();
-        String url = editor == null ? null : editor.url();
+        String url = editor == null ? null : editor.authenticatedUrl();
         if (url == null) {
             messages.send(sender, "command.editor-disabled");
             return;

@@ -132,9 +132,16 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         cancelTaskSafely();
         // 先落冷却再关闭经验条/发奖励：即使进度条关闭或第三方奖励 API 抛异常，
         // 这次搜刮也已计入冷却，不会因为异常被玩家重复刷取。
-        markLootedSafely();
+        // 先等待冷却/领奖记录真正持久化成功，回调回到玩家区域后再发金币/经验/命令；
+        // 持久化失败时禁止发放额外奖励（物品已从界面取走，冷却由存储层重试/outbox 兜底）。
+        final Runnable awardAfterPersist = new Runnable() {
+            @Override
+            public void run() {
+                awardExtrasSafely();
+            }
+        };
+        markLootedSafely(awardAfterPersist);
         closeDisplaySafely(true);
-        awardExtrasSafely();
 
         try {
             Compat.playSound(player, finishSound, 1.0F, 1.0F);
@@ -275,14 +282,81 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
 
     /** 记录冷却；存储层异常不能影响界面清理。 */
     protected void markLootedSafely() {
-        if (point == null || !cooldownDone.compareAndSet(false, true)) {
+        markLootedSafely(null);
+    }
+
+    /**
+     * 记录冷却并在持久化成功后执行 afterPersist；afterPersist 始终回到玩家区域线程执行。
+     * 重复调用或写入失败不会执行奖励回调。
+     */
+    protected void markLootedSafely(final Runnable afterPersist) {
+        if (point == null) {
+            runOnPlayer(afterPersist);
             return;
+        }
+        if (!cooldownDone.compareAndSet(false, true)) {
+            return;
+        }
+        final String reservation = reservationId;
+        final boolean hasReservation = reservation != null
+                && reservationOwner != null && reservationKey != null;
+        if (hasReservation) {
+            reservationSubmitted = true;
+        }
+        final java.util.function.Consumer<Boolean> completion;
+        if (afterPersist == null && !hasReservation) {
+            completion = null;
+        } else {
+            completion = new java.util.function.Consumer<Boolean>() {
+                @Override
+                public void accept(Boolean ok) {
+                    if (!Boolean.TRUE.equals(ok)) {
+                        plugin.getLogger().warning("搜刮冷却持久化失败，已禁止发放本次额外奖励: 玩家="
+                                + (player == null ? "null" : player.getName()));
+                        return;
+                    }
+                    runOnPlayer(afterPersist);
+                }
+            };
         }
         try {
             // 使用会话创建时绑定的表，而不是 point 当前可能被重载/改绑后的表。
-            plugin.getSearchManager().markLooted(point, player, table);
+            if (hasReservation) {
+                plugin.getSearchManager().markLooted(point, player, table,
+                        reservation, reservationOwner, reservationKey, completion);
+            } else if (completion != null) {
+                plugin.getSearchManager().markLooted(point, player, table,
+                        null, null, null, completion);
+            } else {
+                plugin.getSearchManager().markLooted(point, player, table);
+            }
         } catch (Throwable exception) {
             plugin.getLogger().warning("记录搜刮冷却失败: " + exception.getMessage());
+        }
+    }
+
+    private void runOnPlayer(final Runnable action) {
+        if (action == null) {
+            return;
+        }
+        try {
+            Scheduler.runFor(player, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        action.run();
+                    } catch (Throwable exception) {
+                        plugin.getLogger().warning("搜刮结算回调异常: " + exception.getMessage());
+                    }
+                }
+            });
+        } catch (Throwable exception) {
+            // 调度器不可用时退回当前线程；奖励发放本身有异常保护。
+            try {
+                action.run();
+            } catch (Throwable inner) {
+                plugin.getLogger().warning("搜刮结算回调异常: " + inner.getMessage());
+            }
         }
     }
 
@@ -612,6 +686,11 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 plugin.getSearchManager().removeSession(player, self());
             } catch (Throwable exception) {
                 plugin.getLogger().warning("移除搜刮会话失败: " + exception.getMessage());
+            }
+            try {
+                releaseUnusedReservation();
+            } catch (Throwable ignored) {
+                // 占位会按 TTL 过期
             }
             releaseSessionReferences();
         }

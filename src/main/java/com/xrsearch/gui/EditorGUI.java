@@ -324,6 +324,13 @@ public final class EditorGUI {
     /** 表对象已被 reload/网页保存替换时，关闭旧界面，避免旧引用覆盖新配置 */
     private static boolean ensureCurrent(Player player, LootTable table) {
         XrSearch instance = plugin();
+        if (player != null && !GuiListener.hasEditPermission(player)) {
+            player.closeInventory();
+            if (instance != null) {
+                instance.getMessages().send(player, "general.no-permission");
+            }
+            return false;
+        }
         if (instance == null || !instance.getLootManager().isCurrent(table)) {
             if (player != null) {
                 player.closeInventory();

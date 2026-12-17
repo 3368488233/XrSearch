@@ -1,0 +1,83 @@
+2026-12-17 本地服务端矩阵冒烟（verification/run-server-matrix.sh）
+================ 服务端矩阵结果 ================
+PASS  Paper-1.8.8（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-188/matrix-1797502892.log）
+PASS  Paper-1.16.5（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-1165/matrix-1797502903.log）
+PASS  Folia-26.3（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-folia/matrix-1797502918.log）
+PASS  Paper-26.4（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-264/matrix-1797502937.log）
+PASS=4 FAIL=0
+
+==== Paper-1.8.8 ====
+[18:21:34 INFO]: [XrSearch] Loading XrSearch v1.5.42
+[18:21:36 INFO]: [XrSearch] Enabling XrSearch v1.5.42
+[18:21:36 INFO]: [XrSearch] 已加载 3 张战利品表。
+[18:21:36 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[18:21:36 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:21:36 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:21:36 INFO]: [XrSearch]   XrSearch v1.5.42 启动完成
+[18:21:36 INFO]: [XrSearch]   存储: H2
+[18:21:36 INFO]: Done (1.946s)! For help, type "help" or "?"
+[18:21:37 INFO]: [XrSearch] 已加载 3 张战利品表。
+[18:21:37 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:21:37 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:21:37 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 27 ms。
+[18:21:40 INFO]: 存储: H2
+[18:21:42 INFO]: Stopping the server
+[18:21:42 INFO]: [XrSearch] Disabling XrSearch v1.5.42
+[18:21:43 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+
+==== Paper-1.16.5 ====
+[18:21:49 INFO]: [XrSearch] Loading XrSearch v1.5.42
+[18:21:50 INFO]: [XrSearch] Enabling XrSearch v1.5.42
+[18:21:50 INFO]: [XrSearch] 已加载 3 张战利品表。
+[18:21:50 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[18:21:50 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:21:50 INFO]: [XrSearch]   XrSearch v1.5.42 启动完成
+[18:21:50 INFO]: [XrSearch]   存储: H2
+[18:21:50 INFO]: Done (2.141s)! For help, type "help"
+[18:21:51 INFO]: [XrSearch] 已加载 3 张战利品表。
+[18:21:51 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:21:51 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 54 ms。
+[18:21:54 INFO]: 存储: H2
+[18:21:56 INFO]: Stopping the server
+[18:21:56 INFO]: [XrSearch] Disabling XrSearch v1.5.42
+[18:21:56 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+
+==== Folia-26.3 ====
+[18:22:01 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[18:22:09 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.42
+[18:22:09 INFO]: [XrSearch] Enabling XrSearch v1.5.42
+[18:22:10 INFO]: [XrSearch] 已加载 6 张战利品表。
+[18:22:10 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[18:22:10 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:22:10 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:22:10 INFO]: [XrSearch]   XrSearch v1.5.42 启动完成
+[18:22:10 INFO]: [XrSearch]   存储: H2
+[18:22:10 INFO]: Done (10.408s)! For help, type "help"
+[18:22:11 INFO]: [XrSearch] 已加载 6 张战利品表。
+[18:22:11 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:22:11 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[18:22:11 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 48 ms。
+[18:22:14 INFO]: 存储: H2
+[18:22:16 INFO]: System chat: Stopping the server
+[18:22:16 INFO]: [XrSearch] Disabling XrSearch v1.5.42
+[18:22:16 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+
+==== Paper-26.4 ====
+[18:22:20 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[18:22:28 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.42
+[18:22:30 INFO]: [XrSearch] Enabling XrSearch v1.5.42
+[18:22:30 INFO]: [XrSearch] 已加载 5 张战利品表。
+[18:22:30 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[18:22:30 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:22:30 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[18:22:30 INFO]: [XrSearch]   XrSearch v1.5.42 启动完成
+[18:22:30 INFO]: [XrSearch]   存储: H2
+[18:22:31 INFO]: Done (11.919s)! For help, type "help"
+[18:22:31 INFO]: [XrSearch] 已加载 5 张战利品表。
+[18:22:31 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[18:22:31 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[18:22:31 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 35 ms。
+[18:22:34 INFO]: 存储: H2
+[18:22:36 INFO]: System chat: Stopping the server
+[18:22:36 INFO]: [XrSearch] Disabling XrSearch v1.5.42
+[18:22:36 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。

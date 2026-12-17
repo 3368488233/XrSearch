@@ -26,7 +26,8 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -54,6 +55,9 @@ public final class SqlStorage implements Storage {
     private final Logger logger;
     private final Dialect dialect;
     private final String table;
+    /** 本实例唯一标识，用于跨服占位审计；每次初始化生成即可。 */
+    private final String instanceServerId = java.util.UUID.randomUUID().toString();
+    private static final long RESERVATION_DEFAULT_TTL_MILLIS = 120000L;
     private final String h2File;
     private final String mysqlHost;
     private final int mysqlPort;
@@ -79,12 +83,19 @@ public final class SqlStorage implements Storage {
     /** 驱动由独立 ClassLoader 从内嵌 jar 加载，主类路径不暴露第三方驱动包名。 */
     private JdbcDriverLoader driverLoader;
     private Driver driver;
-    /** 冷却写入合并队列：搜刮热路径只入队，后台线程批量 MERGE/INSERT，避免每次开箱一次 JDBC 往返。 */
-    private final ConcurrentLinkedQueue<PendingWrite> pendingWrites =
-            new ConcurrentLinkedQueue<PendingWrite>();
-    /** 尚未落库的最新写入覆盖值；写入入队后立即参与读取，防止 1 秒合并窗口内重复开箱绕过冷却。 */
+    /** 有界写合并队列：固定容量，防止数据库长时间故障时内存无界增长；满时失败关闭。 */
+    private static final int MAX_PENDING_WRITES = 100000;
+    private final BlockingQueue<PendingWrite> pendingWrites =
+            new ArrayBlockingQueue<PendingWrite>(MAX_PENDING_WRITES);
+    /** 原子计数替代 ConcurrentLinkedQueue.size() 的 O(n) 扫描，并用于批次阈值与关闭等待。 */
+    private final AtomicInteger pendingCount = new AtomicInteger();
+    /** 尚未落库的最新写入覆盖值；有上限，超过后不再新增读取缓存，仍可通过重试/重新读取获取。 */
     private final ConcurrentHashMap<String, Long> pendingLatest =
             new ConcurrentHashMap<String, Long>();
+    /** 失败批次持久化重试日志（简单 outbox），重启后由 init 重新入队。 */
+    private final File outboxFile;
+    private final Object outboxLock = new Object();
+    private final AtomicBoolean queueFullWarned = new AtomicBoolean(false);
     /** 同一时间只排一个刷盘任务，避免并发写各自触发无意义的后台任务。 */
     private final AtomicBoolean flushTaskScheduled = new AtomicBoolean(false);
     /** 批量刷盘与删除/关服串行，保证 reset 不会被晚到的队列写回覆盖。 */
@@ -145,6 +156,7 @@ public final class SqlStorage implements Storage {
                        String overrideUrl, String overrideUser, String overridePassword) {
         this.plugin = plugin;
         this.dataFolder = dataFolder;
+        this.outboxFile = new File(dataFolder, "sql-retry-outbox.log");
         this.logger = logger;
         this.dialect = "H2".equalsIgnoreCase(type) ? Dialect.H2 : Dialect.MYSQL;
         String prefix = prefixRaw == null ? "xrsearch_" : prefixRaw.trim();
@@ -247,6 +259,11 @@ public final class SqlStorage implements Storage {
         } finally {
             closeQuietly(connection);
         }
+        if (available) {
+            // 启动清理崩溃残留的已过期占位（宽限期 0）；未过期的按 TTL 继续保护。
+            cleanupExpiredReservationsSync(System.currentTimeMillis(), 0L);
+            recoverOutbox();
+        }
     }
 
     /** 拼装 MySQL JDBC URL；抽成纯函数便于测试时区配置且不会包含 autoReconnect。 */
@@ -285,8 +302,8 @@ public final class SqlStorage implements Storage {
             fileName = "h2-2.2.224.jar";
             className = "org.h2.Driver";
         } else {
-            resource = "lib/mysql-connector-j-8.0.33.jar";
-            fileName = "mysql-connector-j-8.0.33.jar";
+            resource = "lib/mysql-connector-j-8.4.0.jar";
+            fileName = "mysql-connector-j-8.4.0.jar";
             className = "com.mysql.cj.jdbc.Driver";
         }
         JdbcDriverLoader candidate = new JdbcDriverLoader(plugin, resource, fileName, className);
@@ -312,6 +329,22 @@ public final class SqlStorage implements Storage {
                     + "point_key VARCHAR(255) NOT NULL, "
                     + "loot_time BIGINT NOT NULL, "
                     + "PRIMARY KEY (uuid, point_key))");
+            // 跨服原子占位表：主键保证同一目标同一时刻只有一个 operation_id 能成功插入；
+            // 过期记录由事务内先删后插接管，崩溃残留由启动清理（带宽限期）。
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + "_reservations ("
+                    + "owner_uuid VARCHAR(36) NOT NULL, "
+                    + "point_key VARCHAR(255) NOT NULL, "
+                    + "operation_id VARCHAR(64) NOT NULL, "
+                    + "server_id VARCHAR(128) NOT NULL, "
+                    + "expires_at BIGINT NOT NULL, "
+                    + "created_at BIGINT NOT NULL, "
+                    + "PRIMARY KEY (owner_uuid, point_key))");
+            // 迁移批次记录：同一批次与数据写入共用事务，用于幂等与审计。
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS " + table + "_migration_batches ("
+                    + "batch_id VARCHAR(64) NOT NULL PRIMARY KEY, "
+                    + "source VARCHAR(255) NOT NULL, "
+                    + "imported INT NOT NULL, "
+                    + "applied_at BIGINT NOT NULL)");
             if (dialect == Dialect.H2) {
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_" + table + "_time ON " + table + " (loot_time)");
             } else {
@@ -353,7 +386,12 @@ public final class SqlStorage implements Storage {
         }
     }
 
-    /** 第一次创建 H2 数据库时把旧版 data.yml 迁入；返回导入条数，失败抛给调用方记录。 */
+    /**
+     * 迁移 data.yml 到 SQL。整个过程在单个数据库事务中完成：
+     * 同键只保留最大 loot_time（旧 YAML 不会覆盖数据库里较新的冷却），
+     * 任一批次失败全量回滚，成功后在同一个事务中写迁移批次记录，重复执行结果幂等。
+     * 返回处理的 YAML 记录条数（合并时包括未覆盖较新值的记录），失败抛出 SQLException。
+     */
     private int migrateFromYaml(Connection connection, File legacy, boolean merge) throws SQLException {
         if (legacy == null || !legacy.isFile()) {
             return 0;
@@ -363,48 +401,307 @@ public final class SqlStorage implements Storage {
         if (players == null) {
             return 0;
         }
-        int count = 0;
+        // 先把 YAML 完整解析进内存，解析期间不开启事务/不占用连接。
+        LinkedHashMap<String, Long> rows = new LinkedHashMap<String, Long>();
+        for (String uuidText : players.getKeys(false)) {
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(uuidText);
+            } catch (Throwable ignored) {
+                continue;
+            }
+            ConfigurationSection records = players.getConfigurationSection(uuidText);
+            if (records == null) {
+                continue;
+            }
+            Map<String, Long> recordsMap = YamlStorage.readRecords(records);
+            for (Map.Entry<String, Long> record : recordsMap.entrySet()) {
+                rows.put(uuid.toString() + '\u0000' + record.getKey(), record.getValue());
+            }
+        }
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        boolean oldAutoCommit = connection.getAutoCommit();
+        PreparedStatement updateStatement = null;
+        PreparedStatement insertStatement = null;
+        PreparedStatement batchLog = null;
+        boolean committed = false;
+        try {
+            connection.setAutoCommit(false);
+            if (merge) {
+                updateStatement = timed(connection.prepareStatement(
+                        "UPDATE " + table + " SET loot_time = ? WHERE uuid = ? AND point_key = ? AND loot_time < ?"));
+                insertStatement = timed(connection.prepareStatement(
+                        "INSERT INTO " + table + " (uuid, point_key, loot_time) "
+                                + "SELECT ?, ?, ? FROM (SELECT 1) AS x WHERE NOT EXISTS "
+                                + "(SELECT 1 FROM " + table + " WHERE uuid = ? AND point_key = ?)"));
+                for (Map.Entry<String, Long> entry : rows.entrySet()) {
+                    String composite = entry.getKey();
+                    int sep = composite.indexOf('\u0000');
+                    String uuid = composite.substring(0, sep);
+                    String key = composite.substring(sep + 1);
+                    long time = entry.getValue().longValue();
+                    updateStatement.setLong(1, time);
+                    updateStatement.setString(2, uuid);
+                    updateStatement.setString(3, key);
+                    updateStatement.setLong(4, time);
+                    updateStatement.addBatch();
+                    insertStatement.setString(1, uuid);
+                    insertStatement.setString(2, key);
+                    insertStatement.setLong(3, time);
+                    insertStatement.setString(4, uuid);
+                    insertStatement.setString(5, key);
+                    insertStatement.addBatch();
+                }
+                updateStatement.executeBatch();
+                insertStatement.executeBatch();
+            } else {
+                insertStatement = timed(connection.prepareStatement(
+                        "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?)"));
+                for (Map.Entry<String, Long> entry : rows.entrySet()) {
+                    String composite = entry.getKey();
+                    int sep = composite.indexOf('\u0000');
+                    insertStatement.setString(1, composite.substring(0, sep));
+                    insertStatement.setString(2, composite.substring(sep + 1));
+                    insertStatement.setLong(3, entry.getValue().longValue());
+                    insertStatement.addBatch();
+                }
+                insertStatement.executeBatch();
+            }
+            batchLog = timed(connection.prepareStatement(
+                    "INSERT INTO " + table + "_migration_batches (batch_id, source, imported, applied_at) VALUES (?, ?, ?, ?)"));
+            batchLog.setString(1, java.util.UUID.randomUUID().toString());
+            batchLog.setString(2, legacy.getName());
+            batchLog.setInt(3, rows.size());
+            batchLog.setLong(4, System.currentTimeMillis());
+            batchLog.executeUpdate();
+            connection.commit();
+            committed = true;
+            logger.info("已从 data.yml " + (merge ? "合并" : "迁移") + " " + rows.size() + " 条冷却记录到 "
+                    + (dialect == Dialect.H2 ? "H2" : "MySQL") + "（事务已提交）。");
+            return rows.size();
+        } catch (SQLException exception) {
+            try {
+                connection.rollback();
+            } catch (Throwable rollbackFailure) {
+                logger.warning("迁移回滚失败: " + safeMessage(rollbackFailure));
+            }
+            throw exception;
+        } catch (Throwable exception) {
+            try {
+                connection.rollback();
+            } catch (Throwable rollbackFailure) {
+                logger.warning("迁移回滚失败: " + safeMessage(rollbackFailure));
+            }
+            throw new SQLException("迁移失败: " + safeMessage(exception), exception);
+        } finally {
+            closeQuietly(updateStatement);
+            closeQuietly(insertStatement);
+            closeQuietly(batchLog);
+            if (!committed) {
+                // 事务失败时连接可能处于未知状态，标记丢弃，不能把带未回滚事务的连接还给池。
+                try {
+                    connection.rollback();
+                } catch (Throwable ignored) {
+                    // 已回滚/连接断开
+                }
+            }
+            try {
+                connection.setAutoCommit(oldAutoCommit);
+            } catch (Throwable ignored) {
+                // 连接将关闭
+            }
+        }
+    }
+
+    @Override
+    public boolean supportsCrossServerReservations() {
+        return true;
+    }
+
+    @Override
+    public String serverId() {
+        return instanceServerId;
+    }
+
+    /**
+     * 原子占位（同步版本，仅供异步线程/测试调用）：事务内先清理该目标已过期占位再插入。
+     * 主键 (owner_uuid, point_key) 保证并发时只有一个 operation_id 成功；失败一律返回 false。
+     */
+    public boolean tryReserveSync(UUID owner, String pointKey, String serverId,
+                                  String operationId, long now, long ttlMillis) {
+        if (owner == null || pointKey == null || operationId == null || !available || closed) {
+            return false;
+        }
+        long expiresAt = now + Math.max(1000L, ttlMillis);
+        Connection connection = null;
+        PreparedStatement deleteExpired = null;
+        PreparedStatement insert = null;
+        try {
+            connection = open(false);
+            boolean oldAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+            try {
+                deleteExpired = timed(connection.prepareStatement(
+                        "DELETE FROM " + table + "_reservations WHERE owner_uuid = ? AND point_key = ? AND expires_at <= ?"));
+                deleteExpired.setString(1, owner.toString());
+                deleteExpired.setString(2, pointKey);
+                deleteExpired.setLong(3, now);
+                deleteExpired.executeUpdate();
+                insert = timed(connection.prepareStatement(
+                        "INSERT INTO " + table + "_reservations "
+                                + "(owner_uuid, point_key, operation_id, server_id, expires_at, created_at) "
+                                + "VALUES (?, ?, ?, ?, ?, ?)"));
+                insert.setString(1, owner.toString());
+                insert.setString(2, pointKey);
+                insert.setString(3, operationId);
+                insert.setString(4, serverId == null ? instanceServerId : serverId);
+                insert.setLong(5, expiresAt);
+                insert.setLong(6, now);
+                insert.executeUpdate();
+                connection.commit();
+                return true;
+            } catch (SQLException failure) {
+                try {
+                    connection.rollback();
+                } catch (Throwable ignored) {
+                    // 连接可能已断开
+                }
+                // 主键冲突/并发锁等待超时都表示别的实例已占位，属于正常竞争失败。
+                if (!isReservationConflict(failure)) {
+                    warnStorage("跨服占位失败", failure);
+                }
+                return false;
+            } finally {
+                closeQuietly(deleteExpired);
+                closeQuietly(insert);
+                try {
+                    connection.setAutoCommit(oldAutoCommit);
+                } catch (Throwable ignored) {
+                    // 连接池归还时会替换失效连接
+                }
+            }
+        } catch (Throwable failure) {
+            warnStorage("跨服占位异常", failure);
+            discard(connection);
+            connection = null;
+            return false;
+        } finally {
+            closeQuietly(connection);
+        }
+    }
+
+    private static boolean isReservationConflict(SQLException failure) {
+        String state = failure.getSQLState();
+        int code = failure.getErrorCode();
+        // H2: 23505 主键冲突 / 50200 锁超时 / 40001 死锁；MySQL: 23000 重复 / 1213 死锁
+        return "23505".equals(state) || "50200".equals(state) || "40001".equals(state)
+                || "23000".equals(state) || code == 1213 || code == 1062;
+    }
+
+    /** 释放 operationId 匹配的占位；同步版本供异步线程/测试使用。 */
+    public boolean releaseReservationSync(UUID owner, String pointKey, String operationId) {
+        if (owner == null || pointKey == null || operationId == null || !available || closed) {
+            return false;
+        }
+        Connection connection = null;
         PreparedStatement statement = null;
         try {
-            String sql;
-            if (dialect == Dialect.H2) {
-                sql = merge
-                        ? "MERGE INTO " + table + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"
-                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?)";
-            } else {
-                sql = merge
-                        ? "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
-                                + "ON DUPLICATE KEY UPDATE loot_time = VALUES(loot_time)"
-                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?)";
-            }
-            statement = timed(connection.prepareStatement(sql));
-            for (String uuidText : players.getKeys(false)) {
-                UUID uuid;
-                try {
-                    uuid = UUID.fromString(uuidText);
-                } catch (Throwable ignored) {
-                    continue;
-                }
-                ConfigurationSection records = players.getConfigurationSection(uuidText);
-                if (records == null) {
-                    continue;
-                }
-                Map<String, Long> recordsMap = YamlStorage.readRecords(records);
-                for (Map.Entry<String, Long> record : recordsMap.entrySet()) {
-                    statement.setString(1, uuid.toString());
-                    // readRecords 已处理旧版点号嵌套和新版 %2E 编码，迁移后 key 与运行时一致。
-                    statement.setString(2, record.getKey());
-                    statement.setLong(3, record.getValue());
-                    statement.addBatch();
-                    count++;
-                }
-            }
-            statement.executeBatch();
-            logger.info("已从 data.yml " + (merge ? "合并" : "迁移") + " " + count + " 条冷却记录到 "
-                    + (dialect == Dialect.H2 ? "H2" : "MySQL") + "。");
-            return count;
+            connection = open(false);
+            statement = timed(connection.prepareStatement(
+                    "DELETE FROM " + table + "_reservations WHERE owner_uuid = ? AND point_key = ? AND operation_id = ?"));
+            statement.setString(1, owner.toString());
+            statement.setString(2, pointKey);
+            statement.setString(3, operationId);
+            return statement.executeUpdate() > 0;
+        } catch (Throwable failure) {
+            warnStorage("释放跨服占位失败", failure);
+            discard(connection);
+            connection = null;
+            return false;
         } finally {
             closeQuietly(statement);
+            closeQuietly(connection);
+        }
+    }
+
+    /** 清理过期占位；graceMillis 内到期的记录先保留，避免清理正在结算中的占位。 */
+    public int cleanupExpiredReservationsSync(long now, long graceMillis) {
+        if (!available || closed) {
+            return 0;
+        }
+        Connection connection = null;
+        PreparedStatement statement = null;
+        try {
+            connection = open(false);
+            statement = timed(connection.prepareStatement(
+                    "DELETE FROM " + table + "_reservations WHERE expires_at <= ?"));
+            statement.setLong(1, now - Math.max(0L, graceMillis));
+            return statement.executeUpdate();
+        } catch (Throwable failure) {
+            warnStorage("清理过期占位失败", failure);
+            discard(connection);
+            connection = null;
+            return 0;
+        } finally {
+            closeQuietly(statement);
+            closeQuietly(connection);
+        }
+    }
+
+    @Override
+    public void tryReserveAsync(final UUID owner, final String pointKey, final String serverId,
+                                final String operationId, final long now, final long ttlMillis,
+                                final Consumer<Boolean> callback) {
+        if (callback == null) {
+            return;
+        }
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                boolean granted = tryReserveSync(owner, pointKey, serverId, operationId, now, ttlMillis);
+                try {
+                    callback.accept(granted);
+                } catch (Throwable ignored) {
+                    // 回调异常不影响异步线程
+                }
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable failure) {
+            callback.accept(false);
+        }
+    }
+
+    @Override
+    public void releaseReservationAsync(final UUID owner, final String pointKey, final String operationId) {
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                releaseReservationSync(owner, pointKey, operationId);
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable ignored) {
+            // 释放失败不阻塞主流程：占位会按 TTL 自动过期
+        }
+    }
+
+    @Override
+    public void cleanupExpiredReservationsAsync(final long now, final long graceMillis) {
+        Runnable task = new Runnable() {
+            @Override
+            public void run() {
+                cleanupExpiredReservationsSync(now, graceMillis);
+            }
+        };
+        try {
+            Scheduler.runAsync(task);
+        } catch (Throwable ignored) {
+            // 启动期无调度器时由下一次启动清理
         }
     }
 
@@ -439,26 +736,25 @@ public final class SqlStorage implements Storage {
         boolean success = false;
         try {
             // H2 也复用连接：默认单文件库每次冷却查询都新建连接会明显放大主线程开销。
-            synchronized (pool) {
-                while (!pool.isEmpty()) {
-                    Connection pooled = pool.removeFirst();
-                    try {
-                        if (pooled.isClosed()) {
-                            closePhysical(pooled);
-                            continue;
-                        }
-                        // 关闭 autoReconnect 后必须在取连接前校验：MySQL 每次都做轻量 ping，
-                        // 失效则关闭丢弃并继续取下一条，池空时在下方新建连接完成重连。
-                        // H2 是进程内连接，只需上面的 isClosed 判断，避免无谓开销。
-                        if (dialect == Dialect.H2 || pooled.isValid(1)) {
-                            success = true;
-                            return pooled;
-                        }
-                    } catch (SQLException ignored) {
-                        // 失效连接直接丢弃
-                    }
-                    closePhysical(pooled);
+            // 只把“出队”放在 pool 锁内；isValid() 可能触发 MySQL 网络 ping，必须在锁外执行，
+            // 否则一个慢校验会阻塞所有健康连接归还/借出。
+            while (true) {
+                Connection pooled;
+                synchronized (pool) {
+                    pooled = pool.pollFirst();
                 }
+                if (pooled == null) {
+                    break;
+                }
+                try {
+                    if (!pooled.isClosed() && (dialect == Dialect.H2 || pooled.isValid(1))) {
+                        success = true;
+                        return pooled;
+                    }
+                } catch (SQLException ignored) {
+                    // 失效连接直接丢弃
+                }
+                closePhysical(pooled);
             }
             Driver activeDriver = driver;
             if (activeDriver == null) {
@@ -509,7 +805,7 @@ public final class SqlStorage implements Storage {
             flushTimer = Scheduler.runTimerAsync(new Runnable() {
                 @Override
                 public void run() {
-                    if (!pendingWrites.isEmpty()) {
+                    if (pendingCount.get() > 0) {
                         requestFlush();
                     }
                 }
@@ -554,7 +850,7 @@ public final class SqlStorage implements Storage {
 
     /** 入队后请求后台刷盘；满 100 条或 1 秒定时任务都会触发。 */
     private void requestFlush() {
-        if (pendingWrites.isEmpty() || closed) {
+        if (pendingCount.get() <= 0 || closed) {
             return;
         }
         if (!flushTaskScheduled.compareAndSet(false, true)) {
@@ -598,7 +894,12 @@ public final class SqlStorage implements Storage {
         try {
             Scheduler.runAsync(task);
         } catch (Throwable failure) {
-            task.run();
+            // 异步调度失败时失败关闭：返回 ERROR，让冷却逻辑按存储故障处理，绝不在调用线程查库。
+            try {
+                callback.accept(Storage.ERROR);
+            } catch (Throwable ignored) {
+                // 回调异常不影响调用方
+            }
         }
     }
 
@@ -611,9 +912,20 @@ public final class SqlStorage implements Storage {
         if (flushTimer == null) {
             startFlushTimer();
         }
-        pendingWrites.add(new PendingWrite(uuid, pointKey, time, callback));
-        pendingLatest.put(pendingKey(uuid, pointKey), Long.valueOf(time));
-        if (pendingWrites.size() >= BATCH_SIZE) {
+        PendingWrite pending = new PendingWrite(uuid, pointKey, time, callback);
+        if (!pendingWrites.offer(pending)) {
+            // 有界队列已满：失败关闭并交给上层内存兜底，不阻塞调用线程也不无限吃内存。
+            if (queueFullWarned.compareAndSet(false, true)) {
+                logger.warning("冷却写入队列已满（上限 " + MAX_PENDING_WRITES + "），新写入失败关闭并进入短期兜底。");
+            }
+            notifyAsyncFalse(callback);
+            return;
+        }
+        pendingCount.incrementAndGet();
+        if (pendingLatest.size() < MAX_PENDING_WRITES) {
+            pendingLatest.put(pendingKey(uuid, pointKey), Long.valueOf(time));
+        }
+        if (pendingCount.get() >= BATCH_SIZE) {
             requestFlush();
         }
     }
@@ -628,13 +940,17 @@ public final class SqlStorage implements Storage {
     /** 同步刷盘（关服用）：与后台刷盘共用 flushMonitor，确保不会漏掉正在执行的批次。 */
     public void flushPendingWrites() {
         synchronized (flushMonitor) {
-            while (!pendingWrites.isEmpty()) {
-                drainPendingWrites();
+            while (pendingCount.get() > 0) {
+                if (!drainPendingWrites()) {
+                    // 数据库仍不可用：结束本轮同步等待，队列与 outbox 保留供下次重试。
+                    break;
+                }
             }
         }
     }
 
-    private void drainPendingWrites() {
+    /** @return 本轮是否全部批次成功（失败批次会保留重试并写入 outbox） */
+    private boolean drainPendingWrites() {
         while (true) {
             List<PendingWrite> chunk = new ArrayList<PendingWrite>(BATCH_SIZE);
             while (chunk.size() < BATCH_SIZE) {
@@ -642,16 +958,19 @@ public final class SqlStorage implements Storage {
                 if (write == null) {
                     break;
                 }
+                pendingCount.decrementAndGet();
                 chunk.add(write);
             }
             if (chunk.isEmpty()) {
-                return;
+                return true;
             }
-            executeWriteBatch(chunk);
+            if (!executeWriteBatch(chunk)) {
+                return false;
+            }
         }
     }
 
-    private void executeWriteBatch(List<PendingWrite> chunk) {
+    private boolean executeWriteBatch(List<PendingWrite> chunk) {
         LinkedHashMap<String, MergedWrite> merged = new LinkedHashMap<String, MergedWrite>();
         for (PendingWrite write : chunk) {
             String key = pendingKey(write.uuid, write.pointKey);
@@ -669,9 +988,12 @@ public final class SqlStorage implements Storage {
         boolean ok = false;
         Connection connection = null;
         PreparedStatement statement = null;
+        boolean oldAutoCommit = true;
         try {
             if (available && !closed) {
                 connection = open(false);
+                oldAutoCommit = connection.getAutoCommit();
+                connection.setAutoCommit(false);
                 String sql = dialect == Dialect.H2
                         ? "MERGE INTO " + table + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"
                         : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
@@ -684,23 +1006,158 @@ public final class SqlStorage implements Storage {
                     statement.addBatch();
                 }
                 statement.executeBatch();
+                connection.commit();
                 batchFlushCount.incrementAndGet();
                 ok = true;
             }
         } catch (Throwable exception) {
             warnStorage("批量写入 " + dialect + " 冷却记录失败", exception);
+            if (connection != null) {
+                try {
+                    connection.rollback();
+                } catch (Throwable ignored) {
+                    // 连接可能已断开
+                }
+            }
             discard(connection);
             connection = null;
         } finally {
             closeQuietly(statement);
+            if (connection != null) {
+                try {
+                    connection.setAutoCommit(oldAutoCommit);
+                } catch (Throwable ignored) {
+                    // 归还前恢复失败时交由池校验
+                }
+            }
             closeQuietly(connection);
         }
-        for (Map.Entry<String, MergedWrite> entry : merged.entrySet()) {
-            MergedWrite item = entry.getValue();
-            // 仅当没有更新的同键写入覆盖时才移除内存覆盖值，避免吞掉后入队的写。
-            pendingLatest.remove(entry.getKey(), Long.valueOf(item.time));
-            for (Consumer<Boolean> callback : item.callbacks) {
-                notifyCallback(callback, ok);
+        if (ok) {
+            synchronized (outboxLock) {
+                // 成功后同步刷新 outbox：仍有积压时重写当前队列内容，全部完成则删除。
+                rewriteOutboxLocked();
+            }
+            for (Map.Entry<String, MergedWrite> entry : merged.entrySet()) {
+                MergedWrite item = entry.getValue();
+                // 仅当没有更新的同键写入覆盖时才移除内存覆盖值，避免吞掉后入队的写。
+                pendingLatest.remove(entry.getKey(), Long.valueOf(item.time));
+                for (Consumer<Boolean> callback : item.callbacks) {
+                    notifyCallback(callback, true);
+                }
+            }
+        } else {
+            // 失败批次不能丢：重新入队并写 outbox 供重启恢复；回调保持未决，等真正落库后再返回。
+            synchronized (outboxLock) {
+                appendOutboxLocked(chunk);
+            }
+            for (PendingWrite write : chunk) {
+                if (!pendingWrites.offer(write)) {
+                    // 极端情况下队列已满，至少保留 outbox 持久化副本；写失败的调用方仍按失败关闭处理。
+                    if (write.callback != null) {
+                        notifyCallback(write.callback, false);
+                    }
+                } else {
+                    pendingCount.incrementAndGet();
+                }
+            }
+        }
+        return ok;
+    }
+
+    /** 失败批次追加到 outbox 文件（每行 uuid、URL 编码键、时间）。调用方须持有 outboxLock。 */
+    private void appendOutboxLocked(List<PendingWrite> chunk) {
+        try {
+            File parent = outboxFile.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                logger.warning("无法创建 SQL 重试 outbox 目录: " + parent.getAbsolutePath());
+                return;
+            }
+            StringBuilder builder = new StringBuilder();
+            for (PendingWrite write : chunk) {
+                builder.append(write.uuid).append('\t')
+                        .append(java.net.URLEncoder.encode(write.pointKey, "UTF-8")).append('\t')
+                        .append(write.time).append('\n');
+            }
+            java.nio.file.Files.write(outboxFile.toPath(), builder.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Throwable failure) {
+            logger.warning("写入 SQL 重试 outbox 失败: " + failure.getMessage());
+        }
+    }
+
+    /** 用当前队列快照重写 outbox；队列为空时删除文件。调用方须持有 outboxLock。 */
+    private void rewriteOutboxLocked() {
+        try {
+            if (pendingCount.get() <= 0) {
+                if (outboxFile.exists() && !outboxFile.delete()) {
+                    outboxFile.deleteOnExit();
+                }
+                return;
+            }
+            StringBuilder builder = new StringBuilder();
+            for (PendingWrite write : pendingWrites) {
+                builder.append(write.uuid).append('\t')
+                        .append(java.net.URLEncoder.encode(write.pointKey, "UTF-8")).append('\t')
+                        .append(write.time).append('\n');
+            }
+            File parent = outboxFile.getParentFile();
+            if (parent != null && !parent.isDirectory()) {
+                parent.mkdirs();
+            }
+            java.nio.file.Files.write(outboxFile.toPath(), builder.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Throwable failure) {
+            logger.warning("刷新 SQL 重试 outbox 失败: " + failure.getMessage());
+        }
+    }
+
+    /** 重启恢复：读取上次失败批次 outbox 并重新入队（回调为空，仅恢复冷却数据）。 */
+    private void recoverOutbox() {
+        synchronized (outboxLock) {
+            if (!outboxFile.isFile()) {
+                return;
+            }
+            int recovered = 0;
+            try {
+                List<String> lines = java.nio.file.Files.readAllLines(outboxFile.toPath(),
+                        java.nio.charset.StandardCharsets.UTF_8);
+                for (String line : lines) {
+                    if (line == null || line.trim().isEmpty()) {
+                        continue;
+                    }
+                    String[] parts = line.split("\t");
+                    if (parts.length != 3) {
+                        continue;
+                    }
+                    UUID uuid;
+                    long time;
+                    try {
+                        uuid = UUID.fromString(parts[0]);
+                        time = Long.parseLong(parts[2]);
+                    } catch (Throwable ignored) {
+                        continue;
+                    }
+                    String pointKey;
+                    try {
+                        pointKey = java.net.URLDecoder.decode(parts[1], "UTF-8");
+                    } catch (Throwable ignored) {
+                        continue;
+                    }
+                    if (pendingWrites.offer(new PendingWrite(uuid, pointKey, time, null))) {
+                        pendingCount.incrementAndGet();
+                        if (pendingLatest.size() < MAX_PENDING_WRITES) {
+                            pendingLatest.put(pendingKey(uuid, pointKey), Long.valueOf(time));
+                        }
+                        recovered++;
+                    }
+                }
+                if (recovered > 0) {
+                    logger.info("已从 outbox 恢复 " + recovered + " 条未落库冷却记录，稍后异步重试。");
+                    requestFlush();
+                } else if (!outboxFile.delete()) {
+                    outboxFile.deleteOnExit();
+                }
+            } catch (Throwable failure) {
+                logger.warning("读取 SQL 重试 outbox 失败: " + failure.getMessage());
             }
         }
     }
@@ -884,7 +1341,7 @@ public final class SqlStorage implements Storage {
 
     /** 删除/重置前丢弃仍在队列中的旧写入，防止后台批量刷盘把已清除的冷却又写回来。 */
     private void prunePending(UUID uuid, Collection<String> pointKeys, boolean allPlayers) {
-        if (pendingWrites.isEmpty() && pendingLatest.isEmpty()) {
+        if (pendingCount.get() <= 0 && pendingLatest.isEmpty()) {
             return;
         }
         final Set<String> keys = new HashSet<String>();
@@ -902,6 +1359,7 @@ public final class SqlStorage implements Storage {
             if ((allPlayers || (uuid != null && uuid.equals(write.uuid)))
                     && keys.contains(write.pointKey)) {
                 if (pendingWrites.remove(write)) {
+                    pendingCount.decrementAndGet();
                     pendingLatest.remove(pendingKey(write.uuid, write.pointKey),
                             Long.valueOf(write.time));
                     notifyCallback(write.callback, true);
@@ -919,6 +1377,9 @@ public final class SqlStorage implements Storage {
             for (String key : keys) {
                 pendingLatest.remove(pendingKey(uuid, key));
             }
+        }
+        synchronized (outboxLock) {
+            rewriteOutboxLocked();
         }
     }
 
@@ -997,6 +1458,7 @@ public final class SqlStorage implements Storage {
                 if (write == null) {
                     break;
                 }
+                pendingCount.decrementAndGet();
                 pendingLatest.remove(pendingKey(write.uuid, write.pointKey), Long.valueOf(write.time));
                 notifyCallback(write.callback, true);
             }
@@ -1145,8 +1607,6 @@ public final class SqlStorage implements Storage {
         if (connection == null) {
             return;
         }
-        synchronized (pool) {
-        }
         closePhysical(connection);
         permits.release();
     }
@@ -1162,8 +1622,7 @@ public final class SqlStorage implements Storage {
             if (!closed && available && pool.size() < poolSize) {
                 pool.addLast(connection);
                 pooled = true;
-            } else {
-                }
+            }
         }
         if (!pooled) {
             closePhysical(connection);

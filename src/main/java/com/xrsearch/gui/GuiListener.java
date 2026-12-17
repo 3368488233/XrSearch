@@ -1,6 +1,7 @@
 package com.xrsearch.gui;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.loot.LootEntry;
 import com.xrsearch.loot.LootTable;
@@ -29,10 +30,16 @@ import com.xrsearch.hook.CraftEngineHook;
  */
 public class GuiListener implements Listener {
 
-    private final XrSearch plugin;
+    private final XrSearchContext plugin;
+    private final ChatInputManager chatInput;
 
     public GuiListener(XrSearch plugin) {
+        this((XrSearchContext) plugin, plugin.getChatInput());
+    }
+
+    public GuiListener(XrSearchContext plugin, ChatInputManager chatInput) {
         this.plugin = plugin;
+        this.chatInput = chatInput;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -50,6 +57,13 @@ public class GuiListener implements Listener {
             return;
         }
         Player player = (Player) event.getWhoClicked();
+        // 权限必须在每次点击时重新校验：玩家可能在打开编辑器后被撤权，
+        // 也可能由第三方插件直接构造 EditorHolder 绕过 /xrs edit 入口。
+        if (!player.isOnline() || !hasEditPermission(player)) {
+            player.closeInventory();
+            plugin.getMessages().send(player, "general.no-permission");
+            return;
+        }
         EditorHolder editor = (EditorHolder) holder;
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) {
@@ -90,6 +104,12 @@ public class GuiListener implements Listener {
         if (holder instanceof EditorHolder) {
             event.setCancelled(true);
         }
+    }
+
+    /** 编辑权限：xrsearch.command.edit 或管理员总权限。GUI 每次操作与聊天输入回调都会重新检查。 */
+    static boolean hasEditPermission(Player player) {
+        return player != null && (player.hasPermission("xrsearch.command.edit")
+                || player.hasPermission("xrsearch.admin"));
     }
 
     // ============================================================
@@ -182,7 +202,7 @@ public class GuiListener implements Listener {
     private void handleSettings(final Player player, final LootTable table, int slot) {
         switch (slot) {
             case 10:
-                input(player, "editor.input-time", new Consumer<String>() {
+                input(player, table, "editor.input-time", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         long millis = Text.parseDuration(value, Long.MIN_VALUE);
@@ -221,7 +241,7 @@ public class GuiListener implements Listener {
                 EditorGUI.openSettings(player, table);
                 return;
             case 14:
-                input(player, "editor.input-rolls", new Consumer<String>() {
+                input(player, table, "editor.input-rolls", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         int[] range = ItemUtil.parseRange(value, table.getMinRolls(), table.getMaxRolls());
@@ -237,7 +257,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 15:
-                input(player, "editor.input-searchtime", new Consumer<String>() {
+                input(player, table, "editor.input-searchtime", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         double seconds = Text.parseDouble(value, -999);
@@ -255,7 +275,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 16:
-                input(player, "editor.input-cost", new Consumer<String>() {
+                input(player, table, "editor.input-cost", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         double amount = Text.parseDouble(value, -1);
@@ -273,7 +293,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 20:
-                input(player, "editor.input-money", new Consumer<String>() {
+                input(player, table, "editor.input-money", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         double amount = Text.parseDouble(value, -1);
@@ -291,7 +311,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 21:
-                input(player, "editor.input-exp", new Consumer<String>() {
+                input(player, table, "editor.input-exp", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         int amount = Text.parseInt(value, -1);
@@ -309,7 +329,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 22:
-                input(player, "editor.input-permission", new Consumer<String>() {
+                input(player, table, "editor.input-permission", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         String permission = value.equalsIgnoreCase("none") ? "" : value.trim();
@@ -352,7 +372,7 @@ public class GuiListener implements Listener {
         }
         builder.append(Text.color("&7输入内容添加；输入 &cremove:序号 &7删除；输入 &cclear &7清空"));
         player.sendMessage(builder.toString());
-        plugin.getChatInput().request(player, Text.color("&e请输入："), new Consumer<String>() {
+        plugin.getChatInput().request(player, table, Text.color("&e请输入："), new Consumer<String>() {
             @Override
             public void accept(String value) {
                 String clean = value == null ? "" : value.trim();
@@ -436,7 +456,7 @@ public class GuiListener implements Listener {
         }
         switch (slot) {
             case 10:
-                input(player, "editor.input-weight", new Consumer<String>() {
+                input(player, table, "editor.input-weight", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         double weight = Text.parseDouble(value, -1);
@@ -452,7 +472,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 11:
-                input(player, "editor.input-chance", new Consumer<String>() {
+                input(player, table, "editor.input-chance", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         double chance = Text.parseDouble(value, -1);
@@ -468,7 +488,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 12:
-                input(player, "editor.input-amount", new Consumer<String>() {
+                input(player, table, "editor.input-amount", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         int[] range = ItemUtil.parseRange(value, entry.getMinAmount(), entry.getMaxAmount());
@@ -490,7 +510,7 @@ public class GuiListener implements Listener {
                 EditorGUI.openEntry(player, table, index);
                 return;
             case 15:
-                input(player, "editor.input-name", new Consumer<String>() {
+                input(player, table, "editor.input-name", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         entry.setDisplayName(value.equalsIgnoreCase("none") ? "" : value);
@@ -500,7 +520,7 @@ public class GuiListener implements Listener {
                 });
                 return;
             case 16:
-                input(player, "editor.input-lore", new Consumer<String>() {
+                input(player, table, "editor.input-lore", new Consumer<String>() {
                     @Override
                     public void accept(String value) {
                         List<String> lore = new ArrayList<String>();
@@ -531,8 +551,8 @@ public class GuiListener implements Listener {
     //  工具
     // ============================================================
 
-    private void input(Player player, String path, Consumer<String> callback) {
-        plugin.getChatInput().request(player, plugin.getMessages().get(path), callback);
+    private void input(Player player, LootTable table, String path, Consumer<String> callback) {
+        chatInput.request(player, table, plugin.getMessages().get(path), callback);
     }
 
     private void save(Player player, LootTable table) {

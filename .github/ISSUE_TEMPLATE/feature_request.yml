@@ -1,0 +1,21 @@
+name: 功能建议
+description: 提出与搜刮/战利品系统相关的改进建议
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+    validations:
+      required: true
+  - type: input
+    id: compatibility
+    attributes:
+      label: 期望兼容的服务端版本
+      placeholder: 例如 1.8.8 ～ 1.21.4

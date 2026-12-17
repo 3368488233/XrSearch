@@ -58,6 +58,39 @@ abstract class SessionState {
      */
     protected SlotProgress slotProgress;
     protected boolean slotProgressEnabled;
+    /** 跨服冷却占位凭据：仅 SQL 模式、非 bypass 时非空。 */
+    protected String reservationId;
+    protected java.util.UUID reservationOwner;
+    protected String reservationKey;
+    /** 占位凭据是否已随领奖记录持久化提交；未提交时结束会话必须归还占位。 */
+    protected boolean reservationSubmitted;
+
+    /** 会话成功打开后接收开箱前的跨服占位，领奖提交成功前不得释放。 */
+    protected void assignReservation(String reservationId, java.util.UUID reservationOwner, String reservationKey) {
+        this.reservationId = reservationId;
+        this.reservationOwner = reservationOwner;
+        this.reservationKey = reservationKey;
+        this.reservationSubmitted = false;
+    }
+
+    /** 结束会话时若占位从未随领奖提交，则立即释放，避免其他子服被无谓阻塞到 TTL。 */
+    protected void releaseUnusedReservation() {
+        if (reservationSubmitted || reservationId == null
+                || reservationOwner == null || reservationKey == null) {
+            return;
+        }
+        String id = reservationId;
+        java.util.UUID owner = reservationOwner;
+        String key = reservationKey;
+        reservationId = null;
+        reservationOwner = null;
+        reservationKey = null;
+        try {
+            plugin.getStorage().releaseReservationAsync(owner, key, id);
+        } catch (Throwable ignored) {
+            // 释放失败时依赖 TTL 过期兜底
+        }
+    }
 
     /**
      * 待揭示物品与品质按原顺序保存，用只前进的下标消费。

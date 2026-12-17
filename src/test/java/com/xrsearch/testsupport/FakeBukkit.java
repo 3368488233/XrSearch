@@ -204,7 +204,7 @@ public final class FakeBukkit {
                     return args != null && args.length > 0 && args[0] != null
                             ? FakeBukkit.world(String.valueOf(args[0])) : FakeBukkit.world("world");
                 }
-                if ("getPlayer".equals(name)) {
+                if ("getPlayer".equals(name) || "getPlayerExact".equals(name)) {
                     if (args == null || args.length == 0 || args[0] == null) return null;
                     if (args[0] instanceof UUID) return players.get(args[0]);
                     if (args[0] instanceof String) {

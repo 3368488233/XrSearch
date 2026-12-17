@@ -282,8 +282,10 @@ public class SearchSession extends SearchSessionSettlement {
             if (exception instanceof VirtualMachineError) {
                 throw (VirtualMachineError) exception;
             }
-            if (exception instanceof ThreadDeath) {
-                throw (ThreadDeath) exception;
+            // ThreadDeath 在 JDK 20+ 被标记为 deprecated for removal，改用类名判断避免编译告警，
+            // 同时保持原语义：线程强制终止错误必须继续向上抛出，不能被吞掉。
+            if ("java.lang.ThreadDeath".equals(exception.getClass().getName())) {
+                throw (Error) exception;
             }
             if (settings.debug) {
                 plugin.getLogger().warning("搜刮会话 tick 异常: " + exception);

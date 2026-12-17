@@ -1,0 +1,24 @@
+XrSearch 第三方组件与许可声明
+================================
+
+本项目 XrSearch 以 GNU General Public License v3.0（见根目录 LICENSE）发布。
+
+内嵌运行时依赖（位于本 JAR 的 lib/ 目录，由独立 ClassLoader 加载）：
+
+1. H2 Database Engine 2.2.224
+   - 文件：lib/h2.jar
+   - 项目：https://h2database.com/
+   - 许可：Mozilla Public License 2.0 或 Eclipse Public License 1.0 双许可
+   - 许可全文：licenses/LICENSE-H2.txt
+   - 来源：https://repo1.maven.org/maven2/com/h2database/h2/2.2.224/h2-2.2.224.jar
+
+2. MySQL Connector/J 8.4.0
+   - 文件：lib/mysql-connector-j-8.4.0.jar
+   - 项目：https://dev.mysql.com/downloads/connector/j/
+   - 许可：GNU General Public License v2.0 with Universal FOSS Exception（许可信息见 licenses/LICENSE-MYSQL-CONNECTOR-J.txt）
+   - 许可全文：licenses/LICENSE-MYSQL-CONNECTOR-J.txt
+   - 来源：https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar
+
+构建期使用但未打包进发布 JAR 的依赖：
+- Spigot-API 1.8.8-R0.1（仅编译期，GPLv3 / 详见 Spigot 项目）
+- JUnit Jupiter 5.10.2（仅测试期，Eclipse Public License 2.0）

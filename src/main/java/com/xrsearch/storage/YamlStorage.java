@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * YAML 存储。
@@ -37,6 +38,7 @@ public final class YamlStorage implements Storage {
     private final Object groupLock = new Object();
     private File file;
     private volatile boolean dirty = false;
+    private volatile boolean lastWriteFailed = false;
     private volatile boolean closed = false;
     private volatile Scheduler.TaskHandle saveTask;
     /** data.yml 损坏时未知冷却按“存储错误”失败关闭，不能把丢失的记录当成 0 冷却。 */
@@ -328,10 +330,12 @@ public final class YamlStorage implements Storage {
             }
         };
         // 写文件放到异步线程，避免卡主线程；Folia 走 AsyncScheduler。
+        // 调度失败时保留 dirty，绝不退回调用线程写盘；关服 close() 会同步 saveNow。
         try {
             Scheduler.runAsync(writer);
-        } catch (Throwable ignored) {
-            writer.run();
+        } catch (Throwable failure) {
+            dirty = true;
+            scheduleSave();
         }
     }
 
@@ -354,19 +358,81 @@ public final class YamlStorage implements Storage {
         }
     }
 
-    /** 同步写盘，只在关服时使用 */
-    public synchronized void saveNow() {
+    /** 同步写盘（关服/异步落盘失败兜底），返回是否真正写成功。 */
+    public synchronized boolean saveNow() {
         if (saveTask != null) {
             saveTask.cancel();
             saveTask = null;
         }
         if (file == null) {
-            return;
+            return false;
         }
         long snapshotMutationVersion = mutationVersion.get();
         Map<UUID, Map<String, Long>> snapshot = snapshot();
         dirty = false;
-        write(snapshot, file, ++version, snapshotMutationVersion);
+        return write(snapshot, file, ++version, snapshotMutationVersion);
+    }
+
+    /**
+     * YAML 写入也必须在真正落盘后才回调成功：不能先把内存改动当成功返回，
+     * 否则只读磁盘/磁盘满时上层会以为冷却已经持久化。写盘在异步线程执行。
+     */
+    @Override
+    public void setLastLootAsync(final UUID uuid, final String pointKey, final long time,
+                                 final Consumer<Boolean> callback) {
+        boolean accepted = false;
+        try {
+            if (!closed && uuid != null && pointKey != null) {
+                Map<String, Long> map = data.get(uuid);
+                if (map == null) {
+                    synchronized (groupLock) {
+                        map = data.get(uuid);
+                        if (map == null) {
+                            map = new ConcurrentHashMap<String, Long>();
+                            data.put(uuid, map);
+                        }
+                    }
+                }
+                map.put(pointKey, time);
+                mutationVersion.incrementAndGet();
+                dirty = true;
+                accepted = true;
+            }
+        } catch (Throwable ignored) {
+            accepted = false;
+        }
+        final boolean canWrite = accepted;
+        Runnable writer = new Runnable() {
+            @Override
+            public void run() {
+                boolean ok = false;
+                if (canWrite) {
+                    try {
+                        ok = saveNow();
+                    } catch (Throwable failure) {
+                        ok = false;
+                    }
+                }
+                if (callback != null) {
+                    try {
+                        callback.accept(ok);
+                    } catch (Throwable ignored) {
+                        // 回调异常不影响存储状态
+                    }
+                }
+            }
+        };
+        try {
+            Scheduler.runAsync(writer);
+        } catch (Throwable failure) {
+            // 调度器拒绝：失败关闭，保留 dirty；不能谎报成功。
+            dirty = true;
+            lastWriteFailed = true;
+            scheduleSave();
+            if (callback != null) {
+                callback.accept(false);
+            }
+        }
     }
 
     /** 是否存在真实冷却记录；data 里可能残留空 UUID 分组，不能只看外层 Map 是否为空。 */
@@ -390,14 +456,14 @@ public final class YamlStorage implements Storage {
         return snapshot;
     }
 
-    private void write(Map<UUID, Map<String, Long>> snapshot, File target, long writeVersion,
+    private boolean write(Map<UUID, Map<String, Long>> snapshot, File target, long writeVersion,
                        long snapshotMutationVersion) {
         boolean failed = false;
         boolean needAnotherWrite = false;
         synchronized (fileWriteLock) {
             // 旧的异步快照不能覆盖关服时同步写入的新数据
             if (writeVersion < writtenVersion) {
-                return;
+                return true;
             }
             try {
                 YamlConfiguration configuration = new YamlConfiguration();
@@ -412,6 +478,7 @@ public final class YamlStorage implements Storage {
                 }
                 FileUtil.saveYaml(configuration, target);
                 writtenVersion = writeVersion;
+                lastWriteFailed = false;
                 // 快照生成后只要又有写入，dirty 就必须重新置位；否则 save() 清掉的 dirty
                 // 会把这批新记录藏到下一次关服/手动保存。
                 if (mutationVersion.get() != snapshotMutationVersion) {
@@ -421,6 +488,7 @@ public final class YamlStorage implements Storage {
             } catch (Throwable exception) {
                 logger.warning("保存 data.yml 失败: " + exception.getMessage());
                 dirty = true;
+                lastWriteFailed = true;
                 failed = true;
             }
         }
@@ -430,6 +498,7 @@ public final class YamlStorage implements Storage {
         } else if (needAnotherWrite) {
             save();
         }
+        return !failed;
     }
 
     /**

@@ -103,6 +103,15 @@ public final class TestFixtures {
         void configure(LootManager lootManager);
     }
 
+    /** 给测试宿主挂载已启动的网页编辑器实例，供命令权限/脱敏测试使用。 */
+    public static void attachWebEditor(XrSearchContext plugin, com.xrsearch.web.WebEditorServer server) {
+        try {
+            setField(plugin.getClass(), plugin, "webEditor", server);
+        } catch (Throwable failure) {
+            throw new IllegalStateException("无法挂载测试网页编辑器", failure);
+        }
+    }
+
     /** 使用 H2 内存库创建测试插件（验证 SQL 存储 + 搜刮管理器协作）。 */
     public static XrSearchContext createPluginWithH2(Path dataFolder, SettingsSnapshot snapshot) {
         XrSearchContext plugin = createPlugin(dataFolder, snapshot);
@@ -137,6 +146,7 @@ public final class TestFixtures {
                 new PluginDescriptionFile("XrSearch", "1.5.42", "com.xrsearch.XrSearch");
         private Storage storage;
         private SearchManager searchManager;
+        private com.xrsearch.web.WebEditorServer webEditor;
 
         TestHost(File dataFolder, SettingsSnapshot settings) {
             this.dataFolder = dataFolder;
@@ -152,6 +162,7 @@ public final class TestFixtures {
         @Override public LootManager getLootManager() { return lootManager; }
         @Override public Storage getStorage() { return storage; }
         @Override public SearchManager getSearchManager() { return searchManager; }
+        @Override public com.xrsearch.web.WebEditorServer getWebEditor() { return webEditor; }
         @Override public java.util.logging.Logger getLogger() { return logger; }
         @Override public File getDataFolder() { return dataFolder; }
         @Override public PluginDescriptionFile getDescription() { return description; }

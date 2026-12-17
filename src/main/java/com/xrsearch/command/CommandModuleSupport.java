@@ -1,6 +1,7 @@
 package com.xrsearch.command;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -35,10 +36,10 @@ import java.util.Locale;
  * 主命令：/xrs；兼容别名：/xrsearch
  */
 abstract class CommandModuleSupport {
-    protected final XrSearch plugin;
+    protected final XrSearchContext plugin;
     protected final XrCommand owner;
 
-    CommandModuleSupport(XrSearch plugin, XrCommand owner) {
+    CommandModuleSupport(XrSearchContext plugin, XrCommand owner) {
         this.plugin = plugin;
         this.owner = owner;
     }
@@ -67,11 +68,60 @@ abstract class CommandModuleSupport {
     }
 
     protected double parseDouble(String text, double defaultValue) {
-        try {
-            return Double.parseDouble(text);
-        } catch (Throwable ignored) {
-            return defaultValue;
+        Double value = strictDouble(text, -Double.MAX_VALUE, Double.MAX_VALUE);
+        return value == null ? defaultValue : value.doubleValue();
+    }
+
+    /**
+     * 严格整数解析：只接受普通十进制整数（允许正负号），拒绝空串、NaN、小数、十六进制、
+     * 溢出以及超出 [min,max] 的越界值。失败返回 null，调用方必须拒绝命令而不是回退默认值。
+     */
+    protected Integer strictInt(String text, int min, int max) {
+        if (text == null) {
+            return null;
         }
+        String value = text.trim();
+        if (!value.matches("[+-]?\\d{1,10}")) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(value);
+            if (parsed < min || parsed > max) {
+                return null;
+            }
+            return Integer.valueOf((int) parsed);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 严格浮点解析：拒绝 NaN/Infinity/十六进制浮点/尾随字符，并检查 [min,max]。 */
+    protected Double strictDouble(String text, double min, double max) {
+        if (text == null) {
+            return null;
+        }
+        String value = text.trim();
+        if (!value.matches("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?")) {
+            return null;
+        }
+        try {
+            double parsed = Double.parseDouble(value);
+            if (Double.isNaN(parsed) || Double.isInfinite(parsed) || parsed < min || parsed > max) {
+                return null;
+            }
+            return Double.valueOf(parsed);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 严格解析失败时统一发送 invalid-number 并返回 null。 */
+    protected Integer requireInt(CommandSender sender, String text, int min, int max) {
+        Integer value = strictInt(text, min, max);
+        if (value == null) {
+            plugin.getMessages().send(sender, "general.invalid-number", "input", String.valueOf(text));
+        }
+        return value;
     }
 
     /** Folia 下把命令反馈投递回发送者所在区域线程；控制台发送不需要切换。 */

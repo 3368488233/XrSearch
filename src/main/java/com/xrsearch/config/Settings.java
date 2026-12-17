@@ -625,8 +625,12 @@ public final class Settings {
             storageType = "MYSQL";
         }
         if (!"YAML".equals(storageType) && !"H2".equals(storageType) && !"MYSQL".equals(storageType)) {
-            plugin.getLogger().warning("storage.type 只支持 YAML/H2/MYSQL（MARIADB 会按 MYSQL 处理），已回退为 H2：" + storageType);
-            storageType = "H2";
+            // 非法存储类型不能静默回退 H2：那会在管理员不知情时创建/迁移错误的数据文件。
+            // 抛出异常由启动/重载入口统一拒绝并保留旧配置。
+            String message = "storage.type 配置非法: " + storageType
+                    + "（只支持 YAML/H2/MYSQL，MARIADB 会按 MYSQL 处理）";
+            plugin.getLogger().severe(message);
+            throw new IllegalArgumentException(message);
         }
         h2File = text(config, "storage.h2.file", "xrsearch");
         if (!h2File.matches("[A-Za-z0-9_-]{1,64}")) {

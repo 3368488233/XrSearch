@@ -1,6 +1,7 @@
 package com.xrsearch.command;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -42,7 +43,7 @@ import com.xrsearch.web.WebEditorServer;
  * 主命令：/xrs；兼容别名：/xrsearch
  */
 class AdminCommandModule extends CommandModuleSupport {
-    AdminCommandModule(XrSearch plugin, XrCommand owner) {
+    AdminCommandModule(XrSearchContext plugin, XrCommand owner) {
         super(plugin, owner);
     }
 
@@ -82,27 +83,52 @@ class AdminCommandModule extends CommandModuleSupport {
     }
 
 
-    public void migrate(CommandSender sender, String[] args, String sub) {
+    public void migrate(final CommandSender sender, String[] args, String sub) {
         if (plugin.isStorageDegraded()) {
             sender.sendMessage(Text.color("&c当前处于 YAML 降级状态，无法回迁。请先恢复数据库并重启，再执行 /xrs migrate。"));
             return;
         }
-        int migrated = plugin.migrateYamlToDatabase();
-        if (migrated < 0) {
-            sender.sendMessage(Text.color("&c回迁失败：当前不是可用的 SQL 存储，或 data.yml 不存在/不可读。"));
-        } else {
-            sender.sendMessage(Text.color("&a已从 data.yml 合并 &e" + migrated + " &a条冷却记录到数据库。"));
-        }
+        // 回迁包含完整 data.yml 解析与 JDBC 批量写入，绝不能在主线程同步执行。
+        Scheduler.runAsync(new Runnable() {
+            @Override
+            public void run() {
+                final int migrated = plugin.migrateYamlToDatabase();
+                Runnable feedback = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (migrated < 0) {
+                            sender.sendMessage(Text.color("&c回迁失败：当前不是可用的 SQL 存储，或 data.yml 不存在/不可读。"));
+                        } else {
+                            sender.sendMessage(Text.color("&a已从 data.yml 合并 &e" + migrated + " &a条冷却记录到数据库。"));
+                        }
+                    }
+                };
+                try {
+                    Scheduler.run(feedback);
+                } catch (Throwable refused) {
+                    // 调度失败必须失败关闭：异步线程不能直接触碰主线程状态，也不谎报成功。
+                    plugin.getLogger().warning("命令反馈调度失败（已放弃主线程回调）: " + refused.getMessage());
+                }
+            }
+        });
         return;
     }
 
 
     public void compat(CommandSender sender, String[] args, String sub) {
         if (args.length >= 2 && args[1].equalsIgnoreCase("backup-list")) {
+            if (!canManageBackups(sender)) {
+                plugin.getMessages().send(sender, "general.no-permission");
+                return;
+            }
             handleBackup(sender, new String[]{"backup", "list"});
             return;
         }
         if (args.length >= 3 && args[1].equalsIgnoreCase("rollback")) {
+            if (!canManageBackups(sender)) {
+                plugin.getMessages().send(sender, "general.no-permission");
+                return;
+            }
             handleBackup(sender, new String[]{"backup", "restore", args[2]});
             return;
         }
@@ -117,35 +143,69 @@ class AdminCommandModule extends CommandModuleSupport {
     }
 
 
-    public void clean(CommandSender sender, String[] args, String sub) {
-        Messages messages = plugin.getMessages();
-        long cleanBefore = System.currentTimeMillis() - 30L * 24L * 3600L * 1000L;
+    public void clean(final CommandSender sender, String[] args, String sub) {
+        final long cleanBefore = System.currentTimeMillis() - 30L * 24L * 3600L * 1000L;
         // 一次性/超长冷却点位的旧记录不能被“清理过期数据”误删，先做保守保护。
-        int cleaned = plugin.getStorage().clean(cleanBefore,
-                plugin.getSearchManager().preserveKeysForClean(cleanBefore));
-        int invalid = plugin.getSearchManager().cleanInvalid();
-        messages.send(sender, "command.cleaned", "count", String.valueOf(cleaned));
-        if (invalid > 0) {
-            messages.send(sender, "command.cleaned-invalid", "count", String.valueOf(invalid));
-        }
+        final java.util.Set<String> preserve =
+                plugin.getSearchManager().preserveKeysForClean(cleanBefore);
+        // SQL 清理涉及 SELECT DISTINCT + 批量 DELETE，必须离开主线程。
+        Scheduler.runAsync(new Runnable() {
+            @Override
+            public void run() {
+                final int cleaned = plugin.getStorage().clean(cleanBefore, preserve);
+                Runnable finish = new Runnable() {
+                    @Override
+                    public void run() {
+                        // cleanInvalid 会修改点位/虚拟映射并写盘，回到主/全局线程执行。
+                        final int invalid = plugin.getSearchManager().cleanInvalid();
+                        plugin.getMessages().send(sender, "command.cleaned", "count", String.valueOf(cleaned));
+                        if (invalid > 0) {
+                            plugin.getMessages().send(sender, "command.cleaned-invalid", "count", String.valueOf(invalid));
+                        }
+                    }
+                };
+                try {
+                    Scheduler.run(finish);
+                } catch (Throwable refused) {
+                    plugin.getLogger().warning("清理结果回调调度失败（已放弃主线程回调）: " + refused.getMessage());
+                }
+            }
+        });
         return;
     }
 
 
-    /** 备份、列出或恢复 config/loot/points；数据库需停服备份。 */
-    private void handleBackup(CommandSender sender, String[] args) {
-        Messages messages = plugin.getMessages();
+    /** 备份管理独立权限：仅有 info/status 权限的主体不得通过兼容子命令读取或恢复备份。 */
+    private static boolean canManageBackups(CommandSender sender) {
+        return sender != null && (sender.hasPermission("xrsearch.command.backup")
+                || sender.hasPermission("xrsearch.admin"));
+    }
+
+    /** 备份、列出或恢复 config/loot/points；文件 IO 全部在异步线程执行，恢复后的重载回到主线程。 */
+    private void handleBackup(final CommandSender sender, String[] args) {
+        final Messages messages = plugin.getMessages();
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "create";
         if (action.equals("list")) {
-            List<String> backups = BackupUtil.list(plugin);
-            messages.sendRaw(sender, "command.backup-list-header", "count", String.valueOf(backups.size()));
-            if (backups.isEmpty()) {
-                messages.sendRaw(sender, "command.backup-empty");
-                return;
-            }
-            for (String name : backups) {
-                messages.sendRaw(sender, "command.backup-list-line", "name", name);
-            }
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    final List<String> backups = BackupUtil.list(plugin);
+                    Runnable feedback = new Runnable() {
+                        @Override
+                        public void run() {
+                            messages.sendRaw(sender, "command.backup-list-header", "count", String.valueOf(backups.size()));
+                            if (backups.isEmpty()) {
+                                messages.sendRaw(sender, "command.backup-empty");
+                                return;
+                            }
+                            for (String name : backups) {
+                                messages.sendRaw(sender, "command.backup-list-line", "name", name);
+                            }
+                        }
+                    };
+                    scheduleFeedback(feedback);
+                }
+            });
             return;
         }
         if (action.equals("restore") || action.equals("rollback")) {
@@ -159,39 +219,75 @@ class AdminCommandModule extends CommandModuleSupport {
             }
             final CommandSender backupSender = sender;
             final String backupName = args[2];
-            Runnable restoreTask = new Runnable() {
+            Scheduler.runAsync(new Runnable() {
                 @Override
                 public void run() {
-                    if (!BackupUtil.restore(plugin, backupName)) {
-                        sendToSender(backupSender, "command.backup-not-found", "name", backupName);
-                        return;
-                    }
-                    boolean reloaded = plugin.reloadAllChecked();
-                    if (reloaded) {
-                        sendToSender(backupSender, "command.backup-restored", "name", backupName);
-                    } else {
-                        sendToSender(backupSender, "command.backup-restored-reload-failed", "name", backupName);
+                    final boolean restored = BackupUtil.restore(plugin, backupName);
+                    Runnable finish = new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!restored) {
+                                sendToSender(backupSender, "command.backup-not-found", "name", backupName);
+                                return;
+                            }
+                            // 配置/网页监听器/区域任务的替换必须在主（Folia 全局）线程完成。
+                            boolean reloaded = plugin.reloadAllChecked();
+                            if (reloaded) {
+                                sendToSender(backupSender, "command.backup-restored", "name", backupName);
+                            } else {
+                                sendToSender(backupSender, "command.backup-restored-reload-failed", "name", backupName);
+                            }
+                        }
+                    };
+                    try {
+                        Scheduler.run(finish);
+                    } catch (Throwable refused) {
+                        plugin.getLogger().warning("恢复后重载回调调度失败（已放弃主线程回调）: " + refused.getMessage());
                     }
                 }
-            };
-            if (Compat.isFolia()) {
-                // 恢复会替换全局配置、网页监听器与区域任务，必须回全局线程执行；
-                // 完成提示再投递回玩家区域线程。
-                Scheduler.run(restoreTask);
-            } else {
-                restoreTask.run();
-            }
+            });
             return;
         }
         if (!action.equals("create")) {
             messages.send(sender, "general.unknown-command");
             return;
         }
+        Scheduler.runAsync(new Runnable() {
+            @Override
+            public void run() {
+                final String name;
+                final String error;
+                try {
+                    name = BackupUtil.create(plugin);
+                    error = null;
+                } catch (Throwable exception) {
+                    scheduleFeedback(new Runnable() {
+                        @Override
+                        public void run() {
+                            messages.send(sender, "command.backup-failed", "error", exception.getMessage());
+                        }
+                    });
+                    return;
+                }
+                scheduleFeedback(new Runnable() {
+                    @Override
+                    public void run() {
+                        messages.send(sender, "command.backup-created", "name", name);
+                    }
+                });
+            }
+        });
+    }
+
+    /** 异步任务完成后把反馈切回主线程；调度器已关闭时直接执行。 */
+    private void scheduleFeedback(final Runnable feedback) {
         try {
-            String name = BackupUtil.create(plugin);
-            messages.send(sender, "command.backup-created", "name", name);
-        } catch (Throwable exception) {
-            messages.send(sender, "command.backup-failed", "error", exception.getMessage());
+            Scheduler.run(feedback);
+        } catch (Throwable refused) {
+            // 失败关闭：绝不从异步线程直接执行主线程反馈。
+            if (plugin != null) {
+                plugin.getLogger().warning("命令反馈调度失败（已放弃主线程回调）: " + refused.getMessage());
+            }
         }
     }
 
@@ -253,6 +349,6 @@ class AdminCommandModule extends CommandModuleSupport {
         WebEditorServer web = plugin.getWebEditor();
         sender.sendMessage(Text.color("&7网页编辑器: &f"
                 + (web != null && web.isRunning() ? "运行中" : "未运行")
-                + " &8| &7地址: &f" + (web != null && web.isRunning() ? web.url() : "无")));
+                + " &8| &7地址: &f" + (web != null && web.isRunning() ? web.redactedUrl() : "无")));
     }
 }

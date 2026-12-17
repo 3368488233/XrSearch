@@ -75,27 +75,38 @@ public class SearchManager extends SearchManagerPointLayer {
         if (tableName == null || tableName.trim().isEmpty()) {
             return false;
         }
-        reloadGate.writeLock().lock();
         // 成功时故意把写锁交给调用方，由 endTableDelete() 释放；
-        // 失败/异常时必须在 finally 里释放，否则一次拒绝就会永久锁住重载与删表。
-        boolean handedOver = false;
+        // 拒绝或异常时立即释放，否则一次拒绝就会永久锁住重载与删表。
+        lockTableDeleteGate();
+        boolean allowed;
         try {
-            if (reloading || hasActiveSessionForTable(tableName)) {
-                return false;
-            }
-            handedOver = true;
-            return true;
-        } finally {
-            if (!handedOver) {
-                reloadGate.writeLock().unlock();
-            }
+            allowed = !reloading && !hasActiveSessionForTable(tableName);
+        } catch (RuntimeException failure) {
+            unlockTableDeleteGate();
+            throw failure;
+        } catch (Error failure) {
+            unlockTableDeleteGate();
+            throw failure;
         }
+        if (allowed) {
+            return true;
+        }
+        unlockTableDeleteGate();
+        return false;
+    }
+
+    private void lockTableDeleteGate() {
+        reloadGate.writeLock().lock();
+    }
+
+    private void unlockTableDeleteGate() {
+        reloadGate.writeLock().unlock();
     }
 
     /** 结束删表独占闸门；未持有写锁时安全返回。 */
     public void endTableDelete() {
         if (reloadGate.writeLock().isHeldByCurrentThread()) {
-            reloadGate.writeLock().unlock();
+            unlockTableDeleteGate();
         }
     }
 
@@ -312,11 +323,13 @@ public class SearchManager extends SearchManagerPointLayer {
         return tryStart(player, point, tables, table, cost, playerId, handedOff);
     }
 
+    /** 跨服占位最短 TTL：覆盖一次正常开箱与结算，崩溃后最多等待该时间自动释放。 */
+    private static final long RESERVATION_TTL_MIN_MILLIS = 120000L;
+
     /**
-     * 占锁后进入异步冷却查询：remaining 的计算不再在主线程直接查库。
-     * SQL 存储的异步冷却接口内部通过 Scheduler.runAsync 查询；回调再用
-     * Scheduler.runFor(player, ...) 切回玩家区域继续扣费/抽奖/session.open。
-     * YAML 默认同步回调在同一线程直接继续，保持原有测试与玩家体验不变。
+     * 占锁后进入冷却/跨服占位流程：
+     * SQL 存储先在后台事务中原子占位（同一目标全服唯一 operationId），占位成功后再异步读取冷却；
+     * 读库与占位的回调都通过 Scheduler.runFor(player, ...) 切回玩家区域继续扣费/抽奖/session.open。
      */
     private boolean tryStart(final Player player, final SearchPoint point, final List<LootTable> tables,
                              final LootTable table, final double cost, final UUID playerId,
@@ -331,20 +344,77 @@ public class SearchManager extends SearchManagerPointLayer {
             return false;
         }
         final long now = System.currentTimeMillis();
-        // 预览或 reset-time=0 的表没有冷却，不需要查库；直接同步走原流程。
+        final UUID cooldownUuid = table.isGlobal() ? GLOBAL_UUID : playerId;
+        // 预览或 reset-time=0 的表没有冷却，不需要查库/占位；直接同步走原流程。
         if (point.isPreview() || table.getResetMillis() == 0) {
-            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now);
+            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now, null);
         }
         handedOff[0] = true;
+        if (storage.supportsCrossServerReservations()
+                && !player.hasPermission("xrsearch.bypass")) {
+            final String operationId = UUID.randomUUID().toString();
+            final long ttlMillis = Math.max(RESERVATION_TTL_MIN_MILLIS,
+                    Math.max(0L, table.effectiveSearchMillis(settings)) + RESERVATION_TTL_MIN_MILLIS);
+            plugin.getMessages().send(player, "search.loading");
+            final Thread caller = Thread.currentThread();
+            final boolean[] syncDone = {false};
+            final boolean[] syncResult = {false};
+            try {
+                storage.tryReserveAsync(cooldownUuid, point.key(), storage.serverId(),
+                        operationId, now, ttlMillis, new Consumer<Boolean>() {
+                            @Override
+                            public void accept(final Boolean granted) {
+                                final Runnable continuation = new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        boolean started = false;
+                                        if (!Boolean.TRUE.equals(granted)) {
+                                            handleReservationDenied(player, point, playerId);
+                                        } else {
+                                            started = readLastLootAndContinue(player, point, tables, table,
+                                                    cost, playerId, cooldownUuid, now, operationId);
+                                        }
+                                        if (Thread.currentThread() == caller) {
+                                            syncResult[0] = started;
+                                        }
+                                    }
+                                };
+                                if (Thread.currentThread() == caller) {
+                                    continuation.run();
+                                    syncDone[0] = true;
+                                } else {
+                                    try {
+                                        Scheduler.runFor(player, continuation);
+                                    } catch (Throwable failure) {
+                                        storage.releaseReservationAsync(cooldownUuid, point.key(), operationId);
+                                        cleanupDispatchFailure(player, point, playerId, failure);
+                                    }
+                                }
+                            }
+                        });
+            } catch (Throwable failure) {
+                cleanupDispatchFailure(player, point, playerId, failure);
+                return false;
+            }
+            return syncDone[0] ? syncResult[0] : true;
+        }
+        return readLastLootAndContinue(player, point, tables, table, cost, playerId,
+                cooldownUuid, now, null);
+    }
+
+    /** 异步冷却查询并在回调里切回玩家区域；reservationId 为 null 表示未启用跨服占位。 */
+    private boolean readLastLootAndContinue(final Player player, final SearchPoint point,
+                                            final List<LootTable> tables, final LootTable table,
+                                            final double cost, final UUID playerId,
+                                            final UUID cooldownUuid, final long now,
+                                            final String reservationId) {
         if (storage.isCooldownAsync()) {
             // 异步查库期间给玩家反馈，同时 sessions.starting 已冻结重复交互入口。
             plugin.getMessages().send(player, "search.loading");
         }
         final Thread caller = Thread.currentThread();
-        final UUID cooldownUuid = table.isGlobal() ? GLOBAL_UUID : playerId;
         final boolean[] syncHandled = {false};
         final boolean[] syncResult = {false};
-        // 拿到点位锁后再检查冷却：这是本流程唯一的冷却查询；异步读取避免主线程 JDBC 阻塞。
         readLastLootAsync(cooldownUuid, point.key(), new Consumer<Long>() {
             @Override
             public void accept(final Long resolved) {
@@ -352,7 +422,8 @@ public class SearchManager extends SearchManagerPointLayer {
                 final Runnable continuation = new Runnable() {
                     @Override
                     public void run() {
-                        boolean result = completeTryStart(player, point, tables, table, cost, playerId, last, now);
+                        boolean result = completeTryStart(player, point, tables, table, cost, playerId,
+                                last, now, reservationId);
                         if (Thread.currentThread() == caller) {
                             syncResult[0] = result;
                         }
@@ -365,20 +436,39 @@ public class SearchManager extends SearchManagerPointLayer {
                     try {
                         Scheduler.runFor(player, continuation);
                     } catch (Throwable failure) {
+                        if (reservationId != null) {
+                            storage.releaseReservationAsync(cooldownUuid, point.key(), reservationId);
+                        }
                         cleanupDispatchFailure(player, point, playerId, failure);
                     }
                 }
             }
         });
-        // 同步回调（YAML）返回真实开箱结果；异步回调返回“请求已受理”，后续由回调结算。
         return syncHandled[0] ? syncResult[0] : true;
+    }
+
+    /** 跨服占位竞争失败：释放点位锁与 starting 标记，提示 busy。 */
+    private void handleReservationDenied(Player player, SearchPoint point, UUID playerId) {
+        releasePointLock(point.key(), playerId);
+        sessions.clearStarting(playerId);
+        try {
+            if (player != null && player.isOnline()) {
+                plugin.getMessages().send(player, "search.busy");
+                Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
+            }
+        } catch (Throwable ignored) {
+            // 玩家已离线
+        }
     }
 
     /** 异步回调切回玩家区域后的实际开箱流程：重新校验快照，再扣费/抽奖/打开会话。 */
     private boolean completeTryStart(final Player player, final SearchPoint initialPoint,
                                      final List<LootTable> tables, final LootTable table,
                                      final double cost, final UUID playerId,
-                                     final long last, final long now) {
+                                     final long last, final long now,
+                                     final String reservationId) {
+        final UUID reservationOwner = table.isGlobal() ? GLOBAL_UUID : playerId;
+        boolean reservationTransferred = false;
         final boolean inlineLockHeld = reloadGate.getReadHoldCount() > 0;
         if (!inlineLockHeld) {
             reloadGate.readLock().lock();
@@ -474,6 +564,10 @@ public class SearchManager extends SearchManagerPointLayer {
                     plugin.getMessages().send(player, "search.paid", "cost", String.valueOf(cost));
                 }
                 session = new SearchSession(plugin, player, point, table, result, cost);
+                if (reservationId != null) {
+                    session.assignReservation(reservationId, reservationOwner, point.key());
+                    reservationTransferred = true;
+                }
                 // 正常路径下这里必为空；一旦已有会话，绝不能用 put 覆盖。
                 // 覆盖会让旧会话失去 map 引用，却仍持有界面/点位锁和结算责任。
                 SearchSession previous = sessions.putIfAbsent(playerId, session);
@@ -544,6 +638,13 @@ public class SearchManager extends SearchManagerPointLayer {
             }
             return false;
         } finally {
+            if (reservationId != null && !reservationTransferred) {
+                try {
+                    storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
+                } catch (Throwable ignored) {
+                    // 占位按 TTL 过期
+                }
+            }
             if (!inlineLockHeld) {
                 reloadGate.readLock().unlock();
             }

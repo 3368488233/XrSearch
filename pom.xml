@@ -31,6 +31,8 @@
         <maven.compiler.source>1.8</maven.compiler.source>
         <maven.compiler.target>1.8</maven.compiler.target>
         <junit.version>5.10.2</junit.version>
+        <!-- P2-15：统一可复现时间戳；SOURCE_DATE_EPOCH 环境变量由下方 profile 覆盖。 -->
+        <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
     </properties>
 
     <dependencies>
@@ -66,13 +68,30 @@
                 <directory>src/main/resources</directory>
                 <filtering>false</filtering>
             </resource>
+            <!-- P1-11：发布 JAR 内嵌本项目及内嵌驱动许可证文本与第三方声明。 -->
+            <resource>
+                <directory>${project.basedir}</directory>
+                <targetPath>.</targetPath>
+                <includes>
+                    <include>LICENSE</include>
+                    <include>THIRD_PARTY_NOTICES</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/licenses</directory>
+                <targetPath>licenses</targetPath>
+                <includes>
+                    <include>LICENSE-H2.txt</include>
+                    <include>LICENSE-MYSQL-CONNECTOR-J.txt</include>
+                </includes>
+            </resource>
             <!-- 驱动以独立 jar 内嵌，不展开 com/mysql、org/h2 类。 -->
             <resource>
                 <directory>${project.basedir}/lib</directory>
                 <targetPath>lib</targetPath>
                 <includes>
                     <include>h2.jar</include>
-                    <include>mysql-connector-j-8.0.33.jar</include>
+                    <include>mysql-connector-j-8.4.0.jar</include>
                 </includes>
             </resource>
         </resources>
@@ -86,7 +105,8 @@
                     <target>1.8</target>
                     <encoding>UTF-8</encoding>
                     <compilerArgs>
-                        <arg>-Xlint:all</arg>
+                        <arg>-Xlint:all,-options,-deprecation</arg>
+                        <arg>-Werror</arg>
                     </compilerArgs>
                 </configuration>
             </plugin>
@@ -202,4 +222,98 @@
             </plugin>
         </plugins>
     </build>
+    <profiles>
+        <!-- P2-15：支持通过 SOURCE_DATE_EPOCH 覆盖统一时间戳。 -->
+        <profile>
+            <id>source-date-epoch</id>
+            <activation>
+                <property>
+                    <name>env.SOURCE_DATE_EPOCH</name>
+                </property>
+            </activation>
+            <properties>
+                <project.build.outputTimestamp>${env.SOURCE_DATE_EPOCH}</project.build.outputTimestamp>
+            </properties>
+        </profile>
+        <!-- P3-16：静态质量检查（编译 lint 已在上方启用 -Xlint:all -Werror）。 -->
+        <profile>
+            <id>quality</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-checkstyle-plugin</artifactId>
+                        <version>3.1.2</version>
+                        <dependencies>
+                            <dependency>
+                                <groupId>com.puppycrawl.tools</groupId>
+                                <artifactId>checkstyle</artifactId>
+                                <version>8.29</version>
+                            </dependency>
+                        </dependencies>
+                        <configuration>
+                            <configLocation>${project.basedir}/config/checkstyle/checkstyle.xml</configLocation>
+                            <encoding>UTF-8</encoding>
+                            <consoleOutput>true</consoleOutput>
+                            <failOnViolation>true</failOnViolation>
+                            <includeTestSourceDirectory>false</includeTestSourceDirectory>
+                            <violationSeverity>error</violationSeverity>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>checkstyle</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <!-- P2-12：依赖漏洞扫描（OSV.dev），发现已知漏洞时 verify 失败。 -->
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <version>3.1.1</version>
+                        <executions>
+                            <execution>
+                                <id>dependency-vuln-scan</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>exec</goal>
+                                </goals>
+                                <configuration>
+                                    <executable>python3</executable>
+                                    <arguments>
+                                        <argument>${project.basedir}/verification/dependency-vuln-scan.py</argument>
+                                        <argument>--report</argument>
+                                        <argument>target/dependency-vulnerability-report.txt</argument>
+                                    </arguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.github.spotbugs</groupId>
+                        <artifactId>spotbugs-maven-plugin</artifactId>
+                        <version>4.8.6.6</version>
+                        <configuration>
+                            <effort>Max</effort>
+                            <threshold>High</threshold>
+                            <failOnError>true</failOnError>
+                            <xmlOutput>true</xmlOutput>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>spotbugs</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

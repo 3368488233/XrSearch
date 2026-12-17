@@ -119,7 +119,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
             previous.setTable(table);
             previous.setTier(tier);
             points.put(previous.key(), previous);
-            saveNow();
+            save();
             return previous;
         }
 
@@ -129,7 +129,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         removeCooldownsQuietly(java.util.Collections.singleton(point.key()), "清理重新绑定前旧冷却");
         clearFallbackForPoint(point.key());
         points.put(point.key(), point);
-        saveNow();
+        save();
         return point;
     }
 
@@ -185,7 +185,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         // 存储删除失败不能阻止 points.yml 落盘；旧冷却留在数据库时最多让该点
         // 暂时不可搜，管理员可用 /xrs reset 清理，不能把已经解绑的点重新写回来。
         removeCooldownsQuietly(java.util.Collections.singleton(key), "删除点位冷却");
-        saveNow();
+        save();
         return true;
     }
 
@@ -270,7 +270,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         removeCooldownsQuietly(virtualRemoved, "删除被移除虚拟点冷却");
         removeCooldownsQuietly(virtualCooldownCleared, "删除主表变化虚拟点冷却");
         if (count > 0) {
-            saveNow();
+            save();
         }
         return count;
     }
@@ -378,7 +378,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         }
         // 批量绑定只在最后写一次 points.yml
         if (count > 0) {
-            saveNow();
+            save();
         }
         return count;
     }
@@ -446,7 +446,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
             }
         }
         if (changed > 0 || virtualChanged) {
-            saveNow();
+            save();
         }
         return changed;
     }
@@ -530,7 +530,7 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         clearFallbackForPoints(virtualRemoved);
         removeCooldownsQuietly(virtualRemoved, "清理失效虚拟点冷却");
         if (count > 0 || virtualChanged) {
-            saveNow();
+            save();
         }
         return count;
     }

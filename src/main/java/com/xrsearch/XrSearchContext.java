@@ -44,4 +44,31 @@ public interface XrSearchContext {
     PluginDescriptionFile getDescription();
 
     void closeEditorViews();
+
+    /** 网页编辑器实例；未启用/测试宿主默认无。 */
+    default com.xrsearch.web.WebEditorServer getWebEditor() {
+        return null;
+    }
+
+    /** 聊天输入管理器；未启用时返回 null。 */
+    default com.xrsearch.gui.ChatInputManager getChatInput() {
+        return null;
+    }
+
+    /** 存储状态摘要，供 /xrs status 展示。 */
+    default String getStorageStatus() {
+        return "YAML";
+    }
+
+    default boolean isStorageDegraded() {
+        return false;
+    }
+
+    default boolean reloadAllChecked() {
+        return true;
+    }
+
+    default int migrateYamlToDatabase() {
+        return -1;
+    }
 }

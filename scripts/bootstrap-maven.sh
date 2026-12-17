@@ -6,10 +6,10 @@ BASE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$BASE"
 bash build.sh --libs-only
 MVN="${MVN:-mvn}"
-"$MVN" -q install:install-file \
+"$MVN" -q org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
   -Dfile="$BASE/lib/spigot-api-1.8.8-R0.1-20160221.082514-43-shaded.jar" \
   -DgroupId=org.spigotmc -DartifactId=spigot-api -Dversion=1.8.8-R0.1 -Dpackaging=jar -DgeneratePom=true
-"$MVN" -q install:install-file \
+"$MVN" -q org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file \
   -Dfile="$BASE/lib/h2.jar" \
   -DgroupId=com.h2database -DartifactId=h2 -Dversion=2.2.224 -Dpackaging=jar
 echo "Maven 本地依赖已安装：org.spigotmc:spigot-api:1.8.8-R0.1、com.h2database:h2:2.2.224"

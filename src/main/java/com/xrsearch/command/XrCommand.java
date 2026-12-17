@@ -1,6 +1,7 @@
 package com.xrsearch.command;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -37,7 +38,7 @@ import com.xrsearch.util.BackupUtil;
  */
 public final class XrCommand implements CommandExecutor, TabCompleter {
 
-    private final XrSearch plugin;
+    private final XrSearchContext plugin;
     /** 子命令注册表：键为小写子命令名/别名，值携带权限与处理函数。 */
     private final java.util.Map<String, SubCommandEntry> subcommands = new java.util.HashMap<String, SubCommandEntry>();
 
@@ -135,7 +136,7 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
     };
 
 
-    public XrCommand(XrSearch plugin) {
+    public XrCommand(XrSearchContext plugin) {
         this.plugin = plugin;
         TableCommandModule table = new TableCommandModule(plugin, this);
         PlayerCommandModule player = new PlayerCommandModule(plugin, this);

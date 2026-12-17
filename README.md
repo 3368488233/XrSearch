@@ -24,12 +24,12 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 
 下表只列有仓库内验证证据的环境；完整记录与日志见 [VERIFICATION.md](VERIFICATION.md) 与 `verification/logs/`。
 
-| 服务端 | 版本 | 本轮验证证据（2026-12-16） |
+| 服务端 | 版本 | 仓库内实机验证证据 |
 | --- | --- | --- |
-| Spigot / Paper | 1.8.8 | 编译基准；实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动通过 |
-| Paper | 1.16.5 | 实机启动、同上 4 条命令、1.13+ 扁平化模式通过 |
-| Folia | 26.3 | 实机启动、区域线程执行命令、H2 与点位加载通过 |
-| Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动通过 |
+| Paper（Spigot API 1.8.8 编译基准） | 1.8.8 | 实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动；2026-12-17 复验 `xrs reload`/`xrs status`/关服通过 |
+| Paper | 1.16.5 | 实机启动、同上 4 条命令、1.13+ 扁平化模式；2026-12-17 复验重载与关服通过 |
+| Folia | 26.3 | 实机启动、区域线程执行命令、H2 与点位加载；2026-12-17 复验重载与关服通过（Java 25） |
+| Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动；2026-12-17 复验重载与关服通过（Java 25） |
 | 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
 
 说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21 的构建与 `mvn -B verify` 已在本地矩阵验证；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
@@ -62,11 +62,9 @@ mvn clean package
 
 ### CI 与发布
 
-GitHub Actions 已启用并通过：
+当前远端仓库的 `.github/workflows/ci.yml` 与 `release.yml` 仍是旧版；本次整改后的工作流更新稿（固定 Action 完整 SHA、测试矩阵、静态检查、OSV 依赖漏洞扫描、服务端冒烟、Release 验证门槛）因推送凭据缺少 `workflow` scope 无法推送到 GitHub，暂存在本地整改提交中。获得具备 `workflow` scope 的凭据后执行 `git push origin master` 即可推送并触发 Actions。
 
-- `.github/workflows/ci.yml`：JDK 8 / 17 / 21 矩阵，依次执行 `./build.sh`、`./scripts/bootstrap-maven.sh`、`mvn -B verify`
-- `.github/workflows/release.yml`：推送 `v*` 标签时构建 jar 并创建 GitHub Release
-- 最近一次矩阵结果见 [Actions 运行记录](https://github.com/3368488233/XrSearch/actions/runs/49808518477)：`build (8)`、`build (17)`、`build (21)` 全部 success
+在推送前，本仓库不声明 GitHub Actions 已执行或已通过。本地等价验证命令：
 
 本地等价验证命令：
 

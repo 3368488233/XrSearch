@@ -12,8 +12,6 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.function.Consumer;
-import java.util.function.Consumer;
-import org.bukkit.plugin.Plugin;
 import java.util.logging.Level;
 
 /**
@@ -553,10 +551,9 @@ public final class Scheduler {
                     warnFoliaFailure("异步任务调度", failure);
                 }
             }
-            // Folia 的 AsyncScheduler 不可用时不能调用 Bukkit 异步调度器；
-            // 数据写入不能在无提示的情况下丢失，退回当前线程执行（写入本身是原子的）。
-            task.run();
-            return;
+            // Folia 的 AsyncScheduler 不可用时不能调用 Bukkit 异步调度器，更不能退回当前线程
+            // （主/区域线程做 IO 会直接卡 tick）。明确抛错让调用方失败关闭/保留重试。
+            throw new IllegalStateException("Folia AsyncScheduler 不可用，拒绝在调用线程执行异步任务");
         }
         Bukkit.getScheduler().runTaskAsynchronously(plugin, task);
     }
@@ -577,9 +574,7 @@ public final class Scheduler {
                     warnFoliaFailure("异步延迟任务调度", failure);
                 }
             }
-            // 与 runAsync 一致：没有 AsyncScheduler 时只能退回当前线程，不能调用 Bukkit 调度器。
-            task.run();
-            return;
+            throw new IllegalStateException("Folia AsyncScheduler 不可用，拒绝在调用线程执行延迟异步任务");
         }
         long ticks = Math.max(1L, (delay + 49L) / 50L);
         Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, task, ticks);
@@ -602,7 +597,7 @@ public final class Scheduler {
                     warnFoliaFailure("异步循环任务调度", failure);
                 }
             }
-            return new TaskHandle(null, true);
+            throw new IllegalStateException("Folia AsyncScheduler 不可用，无法启动异步循环任务");
         }
         long delayTicks = Math.max(1L, (delay + 49L) / 50L);
         long periodTicks = Math.max(1L, (period + 49L) / 50L);

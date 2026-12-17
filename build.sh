@@ -17,9 +17,9 @@ SPIGOT_URL="https://hub.spigotmc.org/nexus/content/repositories/snapshots/org/sp
 H2_NAME="h2.jar"
 H2_SHA="b9d8f19358ada82a4f6eb5b174c6cfe320a375b5a9cb5a4fe456d623e6e55497"
 H2_URL="https://repo1.maven.org/maven2/com/h2database/h2/2.2.224/h2-2.2.224.jar"
-MYSQL_NAME="mysql-connector-j-8.0.33.jar"
-MYSQL_SHA="e2a3b2fc726a1ac64e998585db86b30fa8bf3f706195b78bb77c5f99bf877bd9"
-MYSQL_URL="https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.0.33/mysql-connector-j-8.0.33.jar"
+MYSQL_NAME="mysql-connector-j-8.4.0.jar"
+MYSQL_SHA="d77962877d010777cff997015da90ee689f0f4bb76848340e1488f2b83332af5"
+MYSQL_URL="https://repo1.maven.org/maven2/com/mysql/mysql-connector-j/8.4.0/mysql-connector-j-8.4.0.jar"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -101,11 +101,15 @@ cp src/main/resources/plugin.yml src/main/resources/config.yml src/main/resource
 mkdir -p "$BASE/.build/stage/loot" "$BASE/.build/stage/web"
 cp src/main/resources/loot/*.yml "$BASE/.build/stage/loot/"
 cp src/main/resources/web/*.html "$BASE/.build/stage/web/"
+# P1-11：两种构建均内嵌项目许可证、第三方声明及内嵌驱动许可文本。
+cp "$BASE/LICENSE" "$BASE/THIRD_PARTY_NOTICES" "$BASE/.build/stage/"
+mkdir -p "$BASE/.build/stage/licenses"
+cp "$BASE/licenses/LICENSE-H2.txt" "$BASE/licenses/LICENSE-MYSQL-CONNECTOR-J.txt" "$BASE/.build/stage/licenses/"
 
 # 驱动不展开进主类路径：以独立 jar 内嵌到 lib/，运行时由 JdbcDriverLoader
 # 释放到 plugins/XrSearch/lib/ 并用独立 ClassLoader 加载，避免版本冲突。
 mkdir -p "$BASE/.build/stage/lib"
-for PAIR in "h2.jar:h2.jar" "mysql-connector-j-8.0.33.jar:mysql-connector-j-8.0.33.jar"; do
+for PAIR in "h2.jar:h2.jar" "mysql-connector-j-8.4.0.jar:mysql-connector-j-8.4.0.jar"; do
   SRC_NAME="${PAIR%%:*}"
   DEST_NAME="${PAIR##*:}"
   cp "$LIB_DIR/${SRC_NAME}" "$BASE/.build/stage/lib/${DEST_NAME}"
@@ -119,7 +123,34 @@ artifactId=XrSearch
 version=${VERSION}
 PROPS
 
+# P2-15：统一所有文件时间戳；如提供 SOURCE_DATE_EPOCH 则使用之，否则用固定默认值。
+EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
+find "$BASE/.build/stage" -exec touch -h -d "@$EPOCH" {} +
 cd "$BASE/.build/stage"
 "$JAR" cf "$BASE/target/XrSearch-${VERSION}.jar" .
+# jar 工具创建的 MANIFEST 条目时间取当前时钟；用固定时间戳重写 zip 条目，保证两次构建字节一致。
+if command -v python3 >/dev/null 2>&1; then
+python3 - "$BASE/target/XrSearch-${VERSION}.jar" "$EPOCH" <<'PY_REPRO'
+import sys, zipfile, os, time, io
+path, epoch = sys.argv[1], int(sys.argv[2])
+t = time.localtime(epoch)[:6]
+t = (max(1980, t[0]), t[1], t[2], t[3], t[4], t[5])
+tmp = path + ".repro"
+with zipfile.ZipFile(path, "r") as src, zipfile.ZipFile(tmp, "w") as dst:
+    names = sorted(src.namelist())
+    for name in names:
+        data = src.read(name)
+        info = zipfile.ZipInfo(name, date_time=t)
+        info.compress_type = zipfile.ZIP_DEFLATED
+        if name.endswith("/"):
+            info.external_attr = (0o40755 << 16) | 0x10
+        else:
+            info.external_attr = 0o100644 << 16
+        info.create_system = 3
+        dst.writestr(info, data)
+os.replace(tmp, path)
+PY_REPRO
+fi
+touch -d "@$EPOCH" "$BASE/target/XrSearch-${VERSION}.jar"
 echo "构建完成: $BASE/target/XrSearch-${VERSION}.jar"
 ls -lh "$BASE/target/XrSearch-${VERSION}.jar"

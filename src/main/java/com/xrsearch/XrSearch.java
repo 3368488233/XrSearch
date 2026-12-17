@@ -71,9 +71,19 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         return instance;
     }
 
+    private static synchronized void setInstance(XrSearch plugin) {
+        instance = plugin;
+    }
+
+    private static synchronized void clearInstance(XrSearch plugin) {
+        if (instance == plugin) {
+            instance = null;
+        }
+    }
+
     @Override
     public void onEnable() {
-        instance = this;
+        setInstance(this);
         long startTime = System.currentTimeMillis();
 
         try {
@@ -204,18 +214,14 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
     @Override
     public void onDisable() {
         shutdownComponents();
-        if (instance == this) {
-            instance = null;
-        }
+        clearInstance(this);
         getLogger().info("XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。");
     }
 
     /** 关服与启动失败回滚共用；所有步骤幂等，重复调用不会二次写盘/二次关闭。 */
     private void rollbackEnable() {
         shutdownComponents();
-        if (instance == this) {
-            instance = null;
-        }
+        clearInstance(this);
     }
 
     private void shutdownComponents() {
@@ -245,11 +251,11 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
                 if (!searchManager.awaitPendingWrites(5000L)) {
                     java.io.File recovery = searchManager.dumpEmergencyPoints();
                     if (recovery != null) {
-                        getLogger().warning("关服等待 points.yml 异步写入超时（5 秒），"
+                        getLogger().warning("关服等待 points.yml 落盘未成功（超时或写盘失败），"
                                 + "已将待写点位数据应急保存到 " + recovery.getAbsolutePath()
                                 + "；下次启动会提示恢复，请勿直接删除该文件。");
                     } else {
-                        getLogger().warning("关服等待 points.yml 异步写入超时（5 秒），且应急保存也失败；"
+                        getLogger().warning("关服 points.yml 落盘未成功且应急保存也失败；"
                                 + "请检查插件目录权限与磁盘空间。");
                     }
                 }

@@ -1,6 +1,7 @@
 package com.xrsearch.command;
 
 import com.xrsearch.XrSearch;
+import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.config.Messages;
@@ -44,7 +45,7 @@ import com.xrsearch.hook.CraftEngineHook;
  * 主命令：/xrs；兼容别名：/xrsearch
  */
 class PlayerCommandModule extends CommandModuleSupport {
-    PlayerCommandModule(XrSearch plugin, XrCommand owner) {
+    PlayerCommandModule(XrSearchContext plugin, XrCommand owner) {
         super(plugin, owner);
     }
 
@@ -87,7 +88,17 @@ class PlayerCommandModule extends CommandModuleSupport {
             return;
         }
         final Player player = (Player) sender;
-        final double radius = args.length >= 2 ? Math.max(1.0D, parseDouble(args[1], 6.0D)) : 6.0D;
+        final double radius;
+        if (args.length >= 2) {
+            Double parsedRadius = strictDouble(args[1], 1.0D, 256.0D);
+            if (parsedRadius == null) {
+                messages.send(sender, "general.invalid-number", "input", args[1]);
+                return;
+            }
+            radius = parsedRadius.doubleValue();
+        } else {
+            radius = 6.0D;
+        }
         // Folia 的命令在全局线程执行；点位坐标、玩家位置与方块读取都必须回到玩家区域线程。
         runOnPlayerThread(player, new Runnable() {
             @Override
@@ -137,9 +148,22 @@ class PlayerCommandModule extends CommandModuleSupport {
             messages.send(sender, "command.not-found", "table", args[1]);
             return;
         }
-        int x = Text.parseInt(args[2], 0);
-        int y = Text.parseInt(args[3], 64);
-        int z = Text.parseInt(args[4], 0);
+        final int coordLimit = 30000000;
+        Integer parsedX = requireInt(sender, args[2], -coordLimit, coordLimit);
+        if (parsedX == null) {
+            return;
+        }
+        Integer parsedY = requireInt(sender, args[3], -64, 320);
+        if (parsedY == null) {
+            return;
+        }
+        Integer parsedZ = requireInt(sender, args[4], -coordLimit, coordLimit);
+        if (parsedZ == null) {
+            return;
+        }
+        int x = parsedX.intValue();
+        int y = parsedY.intValue();
+        int z = parsedZ.intValue();
         org.bukkit.World world = args.length >= 6 ? Bukkit.getWorld(args[5])
                 : (sender instanceof Player ? ((Player) sender).getWorld()
                 : (Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0)));
@@ -300,8 +324,16 @@ class PlayerCommandModule extends CommandModuleSupport {
             messages.send(sender, "command.link-failed");
             return;
         }
-        int radius = args.length > 2 ? Text.parseInt(args[2], 10) : 10;
-        final int safeRadius = Math.max(1, Math.min(32, radius));
+        final int safeRadius;
+        if (args.length > 2) {
+            Integer parsedRadius = requireInt(sender, args[2], 1, 32);
+            if (parsedRadius == null) {
+                return;
+            }
+            safeRadius = parsedRadius.intValue();
+        } else {
+            safeRadius = 10;
+        }
         final Player player = (Player) sender;
         messages.send(sender, "command.auto-start", "radius", String.valueOf(safeRadius));
         runOnPlayerThread(player, new Runnable() {
@@ -428,8 +460,16 @@ class PlayerCommandModule extends CommandModuleSupport {
             return;
         }
         // 单次命令最多发 100 次，避免管理员误输大数字导致主线程长时间抽奖/掉物。
-        final int times = args.length > 3
-                ? Math.max(1, Math.min(100, Text.parseInt(args[3], 1))) : 1;
+        final int times;
+        if (args.length > 3) {
+            Integer parsedTimes = requireInt(sender, args[3], 1, 100);
+            if (parsedTimes == null) {
+                return;
+            }
+            times = parsedTimes.intValue();
+        } else {
+            times = 1;
+        }
         final Player giveTarget = target;
         final LootTable giveTable = table;
         Runnable giveTask = new Runnable() {

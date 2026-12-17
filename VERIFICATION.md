@@ -2,6 +2,26 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-17 整改复验
+
+- 全量测试：`mvn -B clean verify` → **169 tests, 0 failures, 0 errors, 0 skipped**，BUILD SUCCESS
+  （基线 `124c152` 为 132 tests / 24 个测试类；附件所称“既有 406 个测试”与仓库实际不符，本轮未删除或跳过任何既有测试，新增 13 个测试类共 37 tests）。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，Checkstyle 0 violations、SpotBugs BugInstance size 0、
+  编译 `-Xlint:all -Werror` 零告警；OSV 依赖扫描 4 个组件（spigot-api 1.8.8、junit-jupiter 5.10.2、h2 2.2.224、mysql-connector-j 8.4.0）0 个已知漏洞。
+- JaCoCo 行覆盖率（`target/site/jacoco/jacoco.csv`）：loot 76.6%（1270/1659）、search 66.3%（2055/3100）、storage 69.1%（1003/1452），均超过 60% 门槛。
+- 服务端矩阵（`bash verification/run-server-matrix.sh`，日志摘录见 `verification/logs/server-matrix-2026-12-17.txt`）：
+  Paper 1.8.8（Java 8）、Paper 1.16.5（Java 11）、Folia 26.3（Java 25）、Paper 26.4 RC2（Java 25）
+  全部通过启动、`xrs reload`、`xrs status`、停服与日志扫描（无 ERROR/SEVERE、无线程访问/调度异常）。
+  未在本机执行：Spigot 单独服务端与 Purpur 实机；1.12.2～1.21.x 其他小版本仍不作为已验证声明。
+- 许可证：`bash verification/check-release-licenses.sh` 检查 build.sh 与 Maven 两种构建 JAR，均含 `LICENSE`、`THIRD_PARTY_NOTICES`、
+  `licenses/LICENSE-H2.txt`、`licenses/LICENSE-MYSQL-CONNECTOR-J.txt` 且两种构建对应文本字节一致。
+- 可复现构建：两个干净目录同源码同 `SOURCE_DATE_EPOCH=1767225600`，build.sh 两次构建 JAR SHA-256 均为
+  `da52da2a09e4d973cb71021161c2ed27839e578fc9e177ad6d8152f62c983ce7`；Maven 两次构建均为
+  `8030695a483e61d2cc39b2d447e7794e6e8fa743201fd8e842f8649922c7d18e`（两种工具链产物字节不同，各自内部可复现）。
+- 回归测试类：CommandPermissionTest、GuiPermissionTest、ThreadAffinityTest、CrossServerCooldownConcurrencyTest、
+  StorageFailureRecoveryTest、MigrationMonotonicityTest、PointsShutdownFailureTest、WebTokenRedactionTest、
+  BackupRestoreAtomicityTest、WebSaveRollbackTest、CommandInputValidationTest、SqlStorageConcurrencyTest、LicenseComplianceTest。
+
 ## 2026-12-16 实机启动与命令冒烟
 
 被测产物：`target/XrSearch-1.5.42.jar`（本轮最终源码构建）。
@@ -21,15 +41,14 @@
 
 ## GitHub Actions 持续集成
 
-- 2026-12-16 推送 `.github/workflows/ci.yml` 与 `release.yml` 后，`CI` 工作流在 GitHub 上实际运行并成功：
-  `build (8)`、`build (17)`、`build (21)` 三个矩阵任务均为 completed/success。
-- 运行记录：https://github.com/3368488233/XrSearch/actions/runs/49808518477 （提交 `0b048b3`）。
+- 远端 `.github/workflows` 当前仍为旧版；本次整改的工作流更新稿（JDK 8/17/21 矩阵、quality 静态检查与 OSV 依赖扫描、Paper/Purpur/Folia 冒烟、Release 验证门槛）
+  因推送凭据缺少 `workflow` scope 无法推送，保留在本地整改提交中。未取得 Actions 页面运行结论前，本文件不声明任何远端运行结果。
+- 本地等价验证已在“2026-12-17 整改复验”记录。
 
 ## 自动化测试与覆盖率
 
-本地使用 JDK 8、17、21 分别执行 `mvn -B verify`，结果均通过；JaCoCo 覆盖率门槛为
-`loot` / `search` / `storage` 三包行覆盖率 ≥ 60%。具体用例数与覆盖率以当次构建日志和
-`target/site/jacoco/jacoco.csv` 为准（构建产物不入库）。
+本地实际执行的完整测试、静态检查、依赖漏洞扫描与覆盖率结果记录在下方“2026-12-17 整改复验”章节；
+JaCoCo 覆盖率门槛为 `loot` / `search` / `storage` 三包行覆盖率 ≥ 60%，构建产物不入库。
 
 WebEditorServer 通过真实本机 `HttpServer` 测试覆盖路由、鉴权、限流 429、Host/Origin 校验、
 战利品表读写校验与错误分支，不再只测纯工具函数。

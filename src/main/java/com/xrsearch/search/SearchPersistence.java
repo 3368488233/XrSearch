@@ -41,6 +41,8 @@ final class SearchPersistence {
     private final Object fileWriteLock = new Object();
     private volatile Scheduler.TaskHandle saveTask;
     private volatile boolean saveDirty = false;
+    /** 最近一次写盘是否失败；awaitPending 必须把它算作未完成，避免关服跳过应急备份。 */
+    private volatile boolean lastWriteFailed = false;
     /** 已交给异步线程、但尚未写完的快照数；重载前必须等它们落盘或同步重写。 */
     private final AtomicInteger pendingWrites = new AtomicInteger();
 
@@ -379,28 +381,35 @@ final class SearchPersistence {
                     writeSnapshotAsync();
                 }
             }, 20L);
-        } catch (Throwable ignored) {
-            // 插件正在关闭、调度器已拒绝任务时，直接走异步/同步兜底
+        } catch (Throwable failure) {
+            // 调度器拒绝任务时绝不能在调用线程（主/区域线程）直接写盘；
+            // 保持 saveDirty=true，由后续重试或关服时的 saveNow()/dumpEmergency() 兜底。
             saveTask = null;
-            writeSnapshotAsync();
+            saveDirty = true;
+            lastWriteFailed = true;
+            logger.warning("无法调度 points.yml 延迟保存: " + failure.getMessage());
         }
     }
 
     /** 重载前落盘尚未保存的改动；没有脏数据时不能覆盖管理员刚编辑的 points.yml。 */
     synchronized void flushIfDirty() {
-        if (saveDirty || pendingWrites.get() > 0) {
+        if (saveDirty || pendingWrites.get() > 0 || lastWriteFailed) {
             saveNow();
         }
     }
 
-    /** 管理命令/关服用：立即同步写盘。 */
-    synchronized void saveNow() {
+    /**
+     * 管理命令/关服用：立即同步写盘。
+     *
+     * @return 是否真正落盘成功；失败时 saveDirty 保持 true，供关闭流程触发应急备份
+     */
+    synchronized boolean saveNow() {
         saveDirty = false;
         if (saveTask != null) {
             saveTask.cancel();
             saveTask = null;
         }
-        writePoints(snapshotPoints(), points.virtualSnapshot(), file, ++saveVersion);
+        return writePoints(snapshotPoints(), points.virtualSnapshot(), file, ++saveVersion);
     }
 
     /** 在锁内取快照并启动异步写。 */
@@ -425,26 +434,33 @@ final class SearchPersistence {
         };
         try {
             Scheduler.runAsync(writer);
-        } catch (Throwable ignored) {
-            writer.run();
+        } catch (Throwable failure) {
+            // 调度器拒绝异步任务（常见于关服阶段）时不能在调用线程（主线程/区域线程）直接写盘；
+            // 保留脏标记与错误状态，由 saveNow()/dumpEmergency() 在关闭流程里同步兜底。
+            pendingWrites.decrementAndGet();
+            saveDirty = true;
+            lastWriteFailed = true;
+            logger.warning("无法调度 points.yml 异步写盘: " + failure.getMessage());
         }
     }
 
-    private void writePoints(List<PointSnapshot> list,
+    private boolean writePoints(List<PointSnapshot> list,
                              Map<String, String> virtualSnapshot,
                              File target, long writeVersion) {
         boolean failed = false;
         boolean needAnotherWrite = false;
         synchronized (fileWriteLock) {
             if (writeVersion < writtenVersion) {
-                return;
+                return true;
             }
             try {
                 FileUtil.saveYaml(buildYaml(list, virtualSnapshot), target);
                 writtenVersion = writeVersion;
+                lastWriteFailed = false;
                 needAnotherWrite = saveDirty;
             } catch (Throwable exception) {
                 saveDirty = true;
+                lastWriteFailed = true;
                 failed = true;
                 logger.warning("保存 points.yml 失败: " + exception.getMessage());
             }
@@ -465,6 +481,7 @@ final class SearchPersistence {
                 // 关服阶段由 saveNow 同步兜底
             }
         }
+        return !failed;
     }
 
     /** 写盘失败后的延迟重试；调度器拒绝（关服）时由 saveNow 兜底。 */
@@ -487,7 +504,17 @@ final class SearchPersistence {
         }
     }
 
-    /** 等待异步写盘完成（关服用）。返回是否在超时前完成。 */
+
+    /** 是否存在排队中、脏或最近失败的点位写入。 */
+    boolean hasPendingOrFailedWrite() {
+        return pendingWrites.get() > 0 || saveDirty || lastWriteFailed;
+    }
+
+    /**
+     * 等待异步写盘完成（关服用）。
+     * 只有队列排空、没有未落盘脏数据、且最近一次写盘没有失败时才返回 true；
+     * 写盘失败时 saveDirty 会保持 true，调用方必须据此写出应急点位文件。
+     */
     boolean awaitPending(long timeoutMillis) {
         long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMillis);
         while (pendingWrites.get() > 0) {
@@ -498,9 +525,9 @@ final class SearchPersistence {
                 Thread.sleep(10L);
             } catch (InterruptedException interrupted) {
                 Thread.interrupted();
-                return pendingWrites.get() == 0;
+                return pendingWrites.get() == 0 && !saveDirty && !lastWriteFailed;
             }
         }
-        return true;
+        return !saveDirty && !lastWriteFailed;
     }
 }

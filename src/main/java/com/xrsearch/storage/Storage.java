@@ -80,6 +80,61 @@ public interface Storage {
         return getLastLoot(uuid, pointKey);
     }
 
+
+    /**
+     * 是否支持跨服务器原子占位。SQL 存储返回 true；单机 YAML 返回 false（仅靠 JVM 点位锁）。
+     * 新方法均提供 default 实现，外部自定义 Storage 无需改动即可编译。
+     */
+    default boolean supportsCrossServerReservations() {
+        return false;
+    }
+
+    /** 当前实例标识，写入占位记录用于崩溃恢复排查。 */
+    default String serverId() {
+        return "local";
+    }
+
+    /**
+     * 奖励发放前原子占位：同一个 (owner, pointKey) 在 ttlMillis 内只允许一个 operationId 成功。
+     * SQL 实现在数据库事务中完成；失败必须回调 false（失败关闭），不得在主线程直接阻塞 JDBC。
+     */
+    default void tryReserveAsync(UUID owner, String pointKey, String serverId,
+                                 String operationId, long now, long ttlMillis,
+                                 Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(true);
+        }
+    }
+
+    /** 释放尚未结算的占位（取消/失败时调用），仅删除 operationId 匹配的占位，避免误删新操作。 */
+    default void releaseReservationAsync(UUID owner, String pointKey, String operationId) {
+        // 单机/自定义实现无需跨服占位，默认空操作
+    }
+
+    /**
+     * 原子提交冷却记录并清理占位：SQL 批量写入成功后再删除占位；失败时占位保留到过期，防止重复领奖。
+     * 默认实现退化为 setLastLootAsync + releaseReservationAsync。
+     */
+    default void commitLootAsync(UUID owner, String pointKey, long time, String operationId,
+                                 Consumer<Boolean> callback) {
+        setLastLootAsync(owner, pointKey, time, new Consumer<Boolean>() {
+            @Override
+            public void accept(Boolean ok) {
+                if (Boolean.TRUE.equals(ok) && operationId != null) {
+                    releaseReservationAsync(owner, pointKey, operationId);
+                }
+                if (callback != null) {
+                    callback.accept(Boolean.TRUE.equals(ok));
+                }
+            }
+        });
+    }
+
+    /** 清理启动/运行期残留的过期占位；graceMillis 内的记录先保留，避免误删正在结算的操作。 */
+    default void cleanupExpiredReservationsAsync(long now, long graceMillis) {
+        // 默认无占位表
+    }
+
     /** 该存储的冷却读取/写入是否天然异步（SQL 为 true；纯内存 YAML 为 false）。 */
     default boolean isCooldownAsync() {
         return false;

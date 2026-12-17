@@ -143,8 +143,13 @@ abstract class SearchManagerDataLayer {
     }
 
     /** 管理命令/关服用：立即同步写盘。 */
-    public void saveNow() {
-        persistence.saveNow();
+    public boolean saveNow() {
+        return persistence.saveNow();
+    }
+
+    /** 仅当 points 文件已成功落盘时返回 true；供关闭流程/测试检查。 */
+    public boolean hasUnsavedPoints() {
+        return persistence.hasPendingOrFailedWrite();
     }
 
     /** 关服时等待异步写盘完成；超时返回 false，由调用方记录。 */
@@ -182,23 +187,76 @@ abstract class SearchManagerDataLayer {
         }
     }
 
+    private Consumer<Boolean> onceConsumer(final Consumer<Boolean> completion) {
+        if (completion == null) {
+            return null;
+        }
+        final java.util.concurrent.atomic.AtomicBoolean done =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        return new Consumer<Boolean>() {
+            @Override
+            public void accept(Boolean value) {
+                if (done.compareAndSet(false, true)) {
+                    completion.accept(value);
+                }
+            }
+        };
+    }
+
+    private void notifyCompletion(Consumer<Boolean> completion, boolean ok) {
+        if (completion == null) {
+            return;
+        }
+        try {
+            completion.accept(Boolean.valueOf(ok));
+        } catch (Throwable exception) {
+            plugin.getLogger().warning("冷却写入完成回调异常: " + exception.getMessage());
+        }
+    }
+
     /**
      * 写冷却：走 Storage 异步接口，SQL 实现只入队（非阻塞），YAML 默认实现同步回调。
      * 失败时保留内存兜底，供 remaining()/tryStart 失败关闭。
      */
     protected void storeLastLoot(final UUID uuid, final String pointKey, final long time) {
+        storeLastLoot(uuid, pointKey, time, null);
+    }
+
+    /**
+     * 写冷却；带 reservationId 时走 commitLootAsync，只有数据库真正提交成功后才释放跨服占位。
+     * 失败时底层批次会保留重试/outbox，此处只更新短期内存兜底供失败关闭读取使用。
+     */
+    protected void storeLastLoot(final UUID uuid, final String pointKey, final long time,
+                                 final String reservationId) {
+        storeLastLoot(uuid, pointKey, time, reservationId, null);
+    }
+
+    protected void storeLastLoot(final UUID uuid, final String pointKey, final long time,
+                                 final String reservationId, final Consumer<Boolean> completion) {
+        final Consumer<Boolean> callback = new Consumer<Boolean>() {
+            @Override
+            public void accept(Boolean result) {
+                boolean ok = Boolean.TRUE.equals(result);
+                handleStoreResult(uuid, pointKey, time, ok, null);
+                notifyCompletion(completion, ok);
+            }
+        };
         try {
-            storage.setLastLootAsync(uuid, pointKey, time, new Consumer<Boolean>() {
-                @Override
-                public void accept(Boolean result) {
-                    handleStoreResult(uuid, pointKey, time, Boolean.TRUE.equals(result),
-                            null);
-                }
-            });
+            if (reservationId != null) {
+                storage.commitLootAsync(uuid, pointKey, time, reservationId, callback);
+            } else {
+                storage.setLastLootAsync(uuid, pointKey, time, callback);
+            }
         } catch (Throwable exception) {
-            // Storage 是插件可替换边界；自定义实现抛异常时不能把整个开箱/收尾流程带崩，
-            // 按写入失败处理并保留内存兜底，后续读取仍能失败关闭。
+            if (reservationId != null) {
+                try {
+                    storage.releaseReservationAsync(uuid, pointKey, reservationId);
+                } catch (Throwable ignored) {
+                    // 占位按 TTL 过期
+                }
+            }
             handleStoreResult(uuid, pointKey, time, false, exception);
+            notifyCompletion(completion, false);
         }
     }
 
@@ -472,21 +530,42 @@ abstract class SearchManagerDataLayer {
      * 外部 API 仍可调用上面的两参数版本，按当前绑定解析。
      */
     public void markLooted(SearchPoint point, Player player, LootTable sessionTable) {
+        markLooted(point, player, sessionTable, null, null, null, null);
+    }
+
+    /** 带跨服占位凭据的结算入口；所有 storeLastLoot 调用都携带同一 reservationId。 */
+    public void markLooted(SearchPoint point, Player player, LootTable sessionTable,
+                           final String reservationId, final UUID reservationOwner,
+                           final String reservationKey) {
+        markLooted(point, player, sessionTable, reservationId, reservationOwner, reservationKey, null);
+    }
+
+    /**
+     * 结算入口（带持久化完成回调）：回调仅在数据库/文件真正写入成功后收到 true，
+     * 调用方据此决定是否发放额外奖励，避免“写盘失败但仍发奖”。
+     */
+    public void markLooted(SearchPoint point, Player player, LootTable sessionTable,
+                           final String reservationId, final UUID reservationOwner,
+                           final String reservationKey, final Consumer<Boolean> completion) {
+        final Consumer<Boolean> once = onceConsumer(completion);
         if (point == null || point.isPreview()) {
+            notifyCompletion(once, true);
             return;
         }
         LootTable table = sessionTable != null
                 ? sessionTable : plugin.getLootManager().getTable(point.getPrimaryTable());
         if (table == null || table.getResetMillis() == 0) {
+            notifyCompletion(once, true);
             return;
         }
         if (player == null && !table.isGlobal()) {
             // 个人冷却没有玩家 UUID 时不能写入；全局点仍可继续记 GLOBAL_UUID。
+            notifyCompletion(once, false);
             return;
         }
         long now = System.currentTimeMillis();
         if (point.isVirtual()) {
-            storeLastLoot(table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key(), now);
+            storeLastLoot(table.isGlobal() ? GLOBAL_UUID : player.getUniqueId(), point.key(), now, reservationId, once);
             // 虚拟点不在 points.yml 里；只有映射新增/变化时才需要写点位文件。
             // 每次虚拟点都全量写 1 万点会制造无意义的磁盘 IO。
             // 映射必须保存完整多表 spec，不能只写主表：CE/IA 自动绑定支持逗号多表，
@@ -517,10 +596,10 @@ abstract class SearchManagerDataLayer {
             // 一次性搜刮点：写入哨兵值，之后 remaining 返回“永久”
             if (table.isGlobal()) {
                 point.setGlobalResetAt(Long.MAX_VALUE);
-                storeLastLoot(GLOBAL_UUID, point.key(), now);
+                storeLastLoot(GLOBAL_UUID, point.key(), now, reservationId, once);
                 save();
             } else {
-                storeLastLoot(player.getUniqueId(), point.key(), now);
+                storeLastLoot(player.getUniqueId(), point.key(), now, reservationId, once);
             }
             return;
         }
@@ -538,10 +617,10 @@ abstract class SearchManagerDataLayer {
             point.setGlobalResetAt(next);
             // 除 points.yml 的“下次可搜时间”外，再落一条全服记录；
             // 主要覆盖 Folia 重载时旧会话在新点位加载后才结束的窗口。
-            storeLastLoot(GLOBAL_UUID, point.key(), now);
+            storeLastLoot(GLOBAL_UUID, point.key(), now, reservationId, once);
             save();
         } else {
-            storeLastLoot(player.getUniqueId(), point.key(), now);
+            storeLastLoot(player.getUniqueId(), point.key(), now, reservationId, once);
         }
     }
 
@@ -601,7 +680,7 @@ abstract class SearchManagerDataLayer {
         }
         // 没有点位内存变化时不需要重写 points.yml；存储删除已经独立完成。
         if (pointsChanged) {
-            saveNow();
+            save();
         }
         return count;
     }
@@ -640,7 +719,7 @@ abstract class SearchManagerDataLayer {
             }
         }
         if (pointsChanged) {
-            saveNow();
+            save();
         }
         return count;
     }
