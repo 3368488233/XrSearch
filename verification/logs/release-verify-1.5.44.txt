@@ -1,9 +1,14 @@
-# 1.5.44 GitHub Release 核验
+# 1.5.44 GitHub Release 核验（新版门禁 Release 工作流实际运行产物）
 release: https://github.com/3368488233/XrSearch/releases/tag/v1.5.44 (id=486477591)
-tag v1.5.44 -> annotated tag -> commit 与推送后的 master HEAD 及 GitHub Release 正文源提交一致（可用 git rev-list -n 1 v1.5.44 复核）
-assets:
-  XrSearch-1.5.44.jar (5449892 bytes)
-  XrSearch-1.5.44-SHA256.txt: 84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e  XrSearch-1.5.44.jar
-  XrSearch-1.5.44-build.log
-  XrSearch-1.5.44-verify.log
-download verify: downloaded XrSearch-1.5.44.jar sha256=84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e -> OK
+workflow run: https://github.com/3368488233/XrSearch/actions/runs/50081236375
+  event=push tag=v1.5.44 | head_sha=cb8ca659107c184fc0a83eab23f17e28a294ad5b | status=completed | conclusion=success
+  jobs: 发布门禁：JDK 矩阵测试 (8) success；发布门禁：JDK 矩阵测试 (17) success；发布门禁：JDK 矩阵测试 (21) success；发布门禁：JDK 矩阵测试 (25) success；发布门禁：质量 / OSV / 许可证 success；发布 GitHub Release success
+tag: annotated tag 11996a6c66e82fd477de1489f4d0e68b9ff0173f -> commit cb8ca659107c184fc0a83eab23f17e28a294ad5b
+Release 正文源提交: cb8ca659107c184fc0a83eab23f17e28a294ad5b（与 tag 解引用一致，由 Release 工作流自动写入 release-notes.md）
+build: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" ./build.sh（Release 工作流内执行：JDK17 Maven 依赖预热 + build.sh）
+assets（GitHub Releases API /repos/3368488233/XrSearch/releases/tags/v1.5.44 实测）:
+  XrSearch-1.5.44.jar (5449894 bytes) sha256=86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9
+  XrSearch-1.5.44-SHA256.txt (86 bytes): 86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9  XrSearch-1.5.44.jar
+  XrSearch-1.5.44-build.log (185 bytes, Release 工作流构建输出)
+  XrSearch-1.5.44-verify.log (228282 bytes, 上一轮保留的本地验证日志资产；当前源码与上一提交相比仅文档/验证日志变更，且本轮 Release 门禁 JDK 8/17/21/25 verify 与 quality 已实际重跑通过)
+download verify: 从 GitHub Release 下载 XrSearch-1.5.44.jar 与 XrSearch-1.5.44-SHA256.txt 后执行 sha256sum -c -> XrSearch-1.5.44.jar: OK；API asset digest 同为 sha256:86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9

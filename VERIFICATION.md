@@ -12,6 +12,7 @@
 - 修复前失败证据：`prefix-00-baseline-ed7cc80-compile-failure-1.5.44.log` 为修复前源码基线 `ed7cc80` 拷入最终测试后的真实编译失败日志（缺少 ClaimJournal/StagedLoad/recoverPendingClaims 等新 API）；另在临时 worktree 对最终代码 `1d696f0` 逐项定向回退行为后运行对应定向测试，得到 10 份真实断言失败日志 `verification/logs/prefix-01..10-*.log`（覆盖删除失败伪成功、Folia 退出 starting 清理、重载 stage 快照、领取 WAL 恢复、主线程禁 JDBC、YAML 写放大合并、关服 saveNow 拒绝、GUI 主线程写盘、重载旧表引用拒绝、auto 取消回滚）。
 - 仍存在的环境边界（如实记录）：未使用官方 Mojang 图形客户端，真实玩家链路由独立协议客户端 mineflayer 完成；mineflayer 不支持 26.3/26.4 协议，因此 Folia 26.3 开始期间退出重进与 Paper 26.4 玩家开箱仍由自动化测试/控制台矩阵覆盖，未取得真人客户端视频；MySQL 实库构造/删除/读写由 Paper 1.16.5 真实 bot 与 Paper 26.4 控制台共同验证，MariaDB 测试实例使用本地 `--skip-grant-tables` 无密码模式（仅测试用途）。
 
+- 门禁 Release 实际通过：移动 tag `v1.5.44` → `cb8ca659107c184fc0a83eab23f17e28a294ad5b`（快进 master 的文档/验证日志提交，源码与 1.5.44 代码提交 `b56a23b` 一致）后触发 Release run `50081236375`（https://github.com/3368488233/XrSearch/actions/runs/50081236375）；JDK 8/17/21/25 矩阵测试、质量/OSV/许可证、发布 GitHub Release 共 6 个 job 的 conclusion 均为 success。Release 正文源提交更新为 `cb8ca65`；资产 `XrSearch-1.5.44.jar`（5,449,894 字节，SHA-256 `86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9`）、`XrSearch-1.5.44-SHA256.txt`、`XrSearch-1.5.44-build.log` 由工作流用 `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./build.sh` 生成并覆盖上传；从 Release 下载 JAR 与清单执行 `sha256sum -c` 得 `XrSearch-1.5.44.jar: OK`。详见 `verification/logs/release-verify-1.5.44.txt`。
 ## 2026-12-17 1.5.44 剩余验收项闭环复验
 
 - 构建环境：Linux x86_64，Maven 3.9.16，JDK 8（`/home/user/tools/jdk8`）、JDK 17（`/home/user/tools/jdk17`）、JDK 21（`/home/user/tools/jdk-21.0.13+9`）、JDK 25（`/home/user/tools/jdk-25.0.5+8`）。

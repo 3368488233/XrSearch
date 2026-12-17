@@ -67,7 +67,7 @@ mvn clean package
 - `.github/workflows/ci.yml`：JDK 8 / 17 / 21 / 25 构建与 `mvn -B verify` 测试矩阵，JDK 17 矩阵任务运行 `mvn -B -Pquality verify`（编译 lint / Checkstyle / SpotBugs / OSV 漏洞扫描 / JaCoCo 覆盖率门槛），并保留 Paper / Purpur / Folia 服务端冒烟；顶层 `permissions: contents: read`，所有 Action 固定 40 位 commit SHA。
 - `.github/workflows/release.yml`：仅由 `v*` tag 触发；`test`（JDK 8/17/21/25）与 `quality`（Checkstyle/SpotBugs/OSV/JaCoCo/许可证）两个门禁 job 均通过后，`release` job（`needs: [test, quality]`）才获得 `contents: write`，用 `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./build.sh` 构建并上传 JAR、SHA-256、构建日志、源提交/版本/构建命令元数据，再下载远端资产核对校验和。
 
-远端 Actions 实测：CI run `50078279068`（head `1d696f0`）已完成，JDK 8/17/21/25、quality、server-matrix 共 6 个 job 的 conclusion 均为 success；此前暴露的 `release.yml` 步骤名冒号 YAML 解析错误与 PaperMC API 缺 `User-Agent` 导致的 403 已分别修复并纳入该通过 run。Release 工作流已生效：`v1.5.44` tag 指向包含新版工作流的提交后触发门禁发布；最终 tag、Release run 与下载校验记录见 `verification/logs/release-verify-1.5.44.txt` 与 `verification/logs/github-actions-1.5.44.txt`。
+远端 Actions 实测：CI run `50078279068`（head `1d696f0`）已完成，JDK 8/17/21/25、quality、server-matrix 共 6 个 job 的 conclusion 均为 success；此前暴露的 `release.yml` 步骤名冒号 YAML 解析错误与 PaperMC API 缺 `User-Agent` 导致的 403 已分别修复并纳入该通过 run。Release 工作流已实际触发并通过：`v1.5.44` tag（解引用 `cb8ca65`）触发 Release run `50081236375`，`test`（JDK 8/17/21/25）、`quality`（Checkstyle/SpotBugs/OSV/JaCoCo/许可证）与 `release` 共 6 个 job 的 conclusion 均为 success，`release` job 自动更新 Release 正文源提交为 `cb8ca65` 并覆盖上传 `XrSearch-1.5.44.jar`（SHA-256 `86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9`）；下载后 `sha256sum -c` 通过。记录见 `verification/logs/release-verify-1.5.44.txt` 与 `verification/logs/github-actions-1.5.44.txt`。
 
 本地等价验证命令：
 

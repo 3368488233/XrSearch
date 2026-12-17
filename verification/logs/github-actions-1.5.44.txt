@@ -19,5 +19,14 @@
     JDK 21 build + verify: completed success
     JDK 25 build + verify: completed success
     服务端矩阵冒烟（Paper / Purpur / Folia）: completed success
-Release 工作流（v* tag 触发，needs: [test, quality]）：
-  待最终文档提交后移动 v1.5.44 tag 触发，运行记录将在 release-verify-1.5.44.txt 中补充。
+Release run 50081236375（tag v1.5.44 指向 cb8ca659107c184fc0a83eab23f17e28a294ad5b 后触发）：
+  head_sha=cb8ca659107c184fc0a83eab23f17e28a294ad5b event=push tag=v1.5.44 status=completed conclusion=success
+  https://github.com/3368488233/XrSearch/actions/runs/50081236375
+  jobs（GitHub Actions API /actions/runs/50081236375/jobs 实测）：
+    发布门禁：JDK 矩阵测试 (8): completed success
+    发布门禁：JDK 矩阵测试 (17): completed success
+    发布门禁：JDK 矩阵测试 (21): completed success
+    发布门禁：JDK 矩阵测试 (25): completed success
+    发布门禁：质量 / OSV / 许可证: completed success
+    发布 GitHub Release: completed success
+  Release 正文源提交、资产 SHA-256 与下载校验见 release-verify-1.5.44.txt。
