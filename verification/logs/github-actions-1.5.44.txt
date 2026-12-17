@@ -1,0 +1,10 @@
+# 2026-12-17 1.5.44 远端 GitHub Actions 实际运行记录（旧版工作流，因 token 缺少 workflow scope 未能更新）
+Release run 50072318404 | workflow=Release | head=v1.5.44 | head_sha=2e773d0a | event=push | status=completed | conclusion=success
+  https://github.com/3368488233/XrSearch/actions/runs/50072318404
+  ！这是远端旧版 release.yml（非门禁版）运行结果，不等于新版 needs: [test, quality] 门禁通过。
+CI run 50072304419 | workflow=CI | head=master | head_sha=2e773d0a | event=push | status=completed | conclusion=success
+  https://github.com/3368488233/XrSearch/actions/runs/50072304419
+  ！这是远端旧版 ci.yml（JDK 8/17/21 mvn -B verify，无 quality/OSV）运行结果。
+本地工作流更新稿提交 498613e（workflow-updates 分支）推送被拒绝：
+  refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope
+  完整日志：verification/logs/github-workflow-push-blocked-1.5.44.txt

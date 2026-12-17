@@ -67,7 +67,7 @@ mvn clean package
 - `.github/workflows/ci.yml`：JDK 8 / 17 / 21 / 25 构建与 `mvn -B verify` 测试矩阵，JDK 17 矩阵任务运行 `mvn -B -Pquality verify`（编译 lint / Checkstyle / SpotBugs / OSV 漏洞扫描 / JaCoCo 覆盖率门槛），并保留 Paper / Purpur / Folia 服务端冒烟；顶层 `permissions: contents: read`，所有 Action 固定 40 位 commit SHA。
 - `.github/workflows/release.yml`：仅由 `v*` tag 触发；`test`（JDK 8/17/21/25）与 `quality`（Checkstyle/SpotBugs/OSV/JaCoCo/许可证）两个门禁 job 均通过后，`release` job（`needs: [test, quality]`）才获得 `contents: write`，构建并上传 JAR、SHA-256、构建日志、源提交/版本/构建命令元数据，再下载远端资产核对校验和。
 
-说明：当前推送凭据缺少 GitHub `workflow` scope，包含工作流修改的提交被远端拒绝，因此 `workflow-updates` 尚未推送到 `master`；远端 `master` 仍是旧版工作流。需由具备 `workflow` 权限的账号推送工作流分支（或在 GitHub 网页更新 `.github/workflows`）后才会生效。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
+说明：当前推送凭据缺少 GitHub `workflow` scope，包含工作流修改的提交被远端拒绝，因此 `workflow-updates` 尚未推送到 `master`；远端 `master` 仍是旧版工作流。需由具备 `workflow` 权限的账号推送工作流分支（或在 GitHub 网页更新 `.github/workflows`）后才会生效。远端实际运行记录（均为旧版工作流，不能替代新版质量门）：CI run `50072304419`（head `2e773d0a`，JDK 8/17/21 `mvn -B verify`，success）与 Release run `50072318404`（tag v1.5.44，旧版非门禁发布，success）；详见 `verification/logs/github-actions-1.5.44.txt`。本仓库不把未在 Actions 页面核实的质量/OSV 门禁结果写成“已通过”；本地等价验证命令如下。
 
 本地等价验证命令：
 

@@ -1,0 +1,3 @@
+To https://github.com/3368488233/XrSearch.git
+ ! [remote rejected] HEAD -> workflow-updates-1.5.44 (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)
+error: failed to push some refs to 'https://github.com/3368488233/XrSearch.git'
