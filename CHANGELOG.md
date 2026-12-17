@@ -13,7 +13,7 @@
 - P3-01：新增 `ExceptionLog` 限流告警，将全部 209 处 `catch (Throwable ignored)` 改为保留原容错行为并记录带上下文 warning；重复/未使用导入清理与质量检查（Checkstyle 0、SpotBugs 0）。
 - 版本号升至 1.5.44；本地完整验证与远端发布状态以 `VERIFICATION.md` 和 GitHub Release 为准。
 - 远端闭环（第二轮）：通过已登录 GitHub 网页会话将新版 `ci.yml`/`release.yml` 提交到 `master`（`12560ae`→`6110186`→`cc8b2bf`→`1d696f0`，修复 YAML 冒号与 PaperMC API User-Agent 403）；GitHub Actions CI run `50078279068` 的 JDK 8/17/21/25、quality、server-matrix 共 6 个 job 均为 success；`v1.5.44` tag（`cb8ca65`）触发门禁 Release run `50081236375`（JDK 8/17/21/25 测试、质量/OSV/许可证、发布 job 均为 success），自动更新 Release 正文源提交并上传 JAR（SHA-256 `86cd42ba...`），下载 `sha256sum -c` 通过。
-- 实机与实库：mineflayer 协议客户端 `XrBot` 连接 Paper 1.16.5 实测右键开箱、GUI 搜刮拾取、冷却拒绝、`/xrs reset` 后再次拾取；并接入本机 MariaDB 10.11.20 实库验证 MySQL 写入冷却行、冷却读取、重置删除 1 行与再次写入；Paper 26.4 + MariaDB 实库完成启动、`/xrs reload`、`/xrs points`、`/xrs reset all`。日志见 `verification/logs/real-player-*`、`mysql-real-*`。
+- 实机与实库：mineflayer 协议客户端 `XrBot` 连接 Paper 1.16.5 实测右键开箱、GUI 搜刮拾取、冷却拒绝、`/xrs reset` 后再次拾取；并接入本机 MariaDB 10.11.20 实库验证 MySQL 写入冷却行、冷却读取、重置删除 1 行与再次写入；Paper 26.4 + MariaDB 实库完成启动、`/xrs reload`、`/xrs points`、`/xrs reset all`。通过 ViaVersion/ViaBackwards/ViaRewind 协议翻译让 1.16.5 协议客户端接入 Folia 26.3：实测正常开箱拾取（apple/arrow）与“开始期间退出 60ms 后同账号重进”立即开箱拾取成功（applex6、arrowx10、breadx1），会话:0、无 ThreadAccess；Paper 26.4 RC2 因 ViaVersion 5.13.2 兼容报错未能接入协议客户端，已如实留档。日志见 `verification/logs/real-player-*`、`mysql-real-*`、`paper-26.4-viaversion-client-incompat-1.5.44.log`。
 - 修复前失败证据：保留 `ed7cc80` 基线编译失败日志，并新增 10 份定向代码回退（变异）日志（`verification/logs/prefix-01..10-*.log`），每份均记录真实 `AssertionFailedError` 与 `BUILD FAILURE`。
 
 ## 1.5.43 — 2026-12-17 二次整改（并发/IO/原子性）

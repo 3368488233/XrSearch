@@ -1,0 +1,395 @@
+# 1.5.44 真实协议客户端（mineflayer，XrBot，客户端协议 1.16.5 经 ViaVersion/ViaBackwards/ViaRewind 翻译）连接 Folia 26.3 实机开箱拾取日志
+# 服务端：Folia 26.3.build.8-stable（Java 25），ViaVersion 5.13.2 + ViaBackwards 5.13.2 + ViaRewind 4.2.1 仅用于让 1.16.5 协议客户端接入 26.3 服务端，XrSearch 1.5.44 H2；点位 world:0:70:-2 civilian。
+# 流程：右键点位箱子 -> 打开“民用物资箱”63 格搜刮 GUI -> 点击揭示并领取 apple/arrow 到背包 -> 冷却拒绝（4分54秒）。
+
+2026-12-17T15:05:11.254Z LOGIN XrBot version 1.16.5
+2026-12-17T15:05:11.533Z MESSAGE XrBot joined the game
+2026-12-17T15:05:11.547Z SPAWN {"x":0.5,"y":70,"z":0.5}
+2026-12-17T15:05:13.048Z TARGET_BLOCK chest {"x":0,"y":70,"z":-2}
+2026-12-17T15:05:13.049Z ACTIVATE_BLOCK
+2026-12-17T15:05:13.127Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:13.127Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:13.151Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:13.153Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:13.264Z WINDOW_OPEN slots 63 title {"json":{"color":"white","text":"民用物资箱"},"text":"民用物资箱","color":"white"}
+2026-12-17T15:05:14.466Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:14.865Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:15.052Z SENT_LINK
+2026-12-17T15:05:15.148Z MESSAGE [XrSearch] 你没有权限执行这个操作。
+2026-12-17T15:05:15.148Z CHAT XrSearch 你没有权限执行这个操作。
+2026-12-17T15:05:15.265Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:15.666Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:16.066Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:16.468Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:16.552Z SENT_STATUS
+2026-12-17T15:05:16.648Z MESSAGE [XrSearch] 你没有权限执行这个操作。
+2026-12-17T15:05:16.648Z CHAT XrSearch 你没有权限执行这个操作。
+2026-12-17T15:05:16.866Z CLICK_SLOT 3 apple x2
+2026-12-17T15:05:17.268Z CLICK_SLOT 11 arrow x10
+2026-12-17T15:05:17.669Z CLICK_SLOT 11 arrow x10
+2026-12-17T15:05:18.068Z CLICK_SLOT 11 arrow x10
+2026-12-17T15:05:18.469Z CLICK_SLOT 14 apple x1
+2026-12-17T15:05:18.869Z CLICK_SLOT 14 apple x1
+2026-12-17T15:05:19.197Z EVENT_WINDOW_CLOSE
+2026-12-17T15:05:19.268Z WINDOW_CLOSED
+2026-12-17T15:05:19.467Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:19.865Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:20.265Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:20.666Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:21.066Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:21.468Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:21.601Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:21.601Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:21.647Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:21.648Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:21.698Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分54秒 后可以再次搜刮。
+2026-12-17T15:05:21.698Z CHAT XrSearch 这个容器已经被搜刮过了，4分54秒 后可以再次搜刮。
+2026-12-17T15:05:21.868Z CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-17T15:05:22.268Z CLICK_PROMISE_ERR 11 Server didn't respond to transaction for clicking on slot 11 on window with id 1.
+2026-12-17T15:05:22.669Z CLICK_PROMISE_ERR 11 Server didn't respond to transaction for clicking on slot 11 on window with id 1.
+2026-12-17T15:05:23.068Z CLICK_PROMISE_ERR 11 Server didn't respond to transaction for clicking on slot 11 on window with id 1.
+2026-12-17T15:05:23.468Z CLICK_PROMISE_ERR 14 Server didn't respond to transaction for clicking on slot 14 on window with id 1.
+2026-12-17T15:05:23.869Z CLICK_PROMISE_ERR 14 Server didn't respond to transaction for clicking on slot 14 on window with id 1.
+2026-12-17T15:05:24.149Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:24.149Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:24.199Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:24.199Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:24.248Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分52秒 后可以再次搜刮。
+2026-12-17T15:05:24.248Z CHAT XrSearch 这个容器已经被搜刮过了，4分52秒 后可以再次搜刮。
+2026-12-17T15:05:26.599Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:26.599Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:26.648Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-17T15:05:26.648Z CHAT XrSearch 正在读取容器状态...
+2026-12-17T15:05:26.698Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分49秒 后可以再次搜刮。
+2026-12-17T15:05:26.699Z CHAT XrSearch 这个容器已经被搜刮过了，4分49秒 后可以再次搜刮。
+2026-12-17T15:05:28.574Z SUMMARY {"opened":1,"clicks":12,"inventory":["applex3","arrowx10"]}
+2026-12-17T15:05:28.578Z END disconnect.quitting
+
+===== Folia 26.3 服务端日志（真实输出） =====
+
+Starting org.bukkit.craftbukkit.Main
+2026-12-17T15:04:29.040611549Z ServerMain WARN Advanced terminal features are not available in this environment
+[23:04:29 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[23:04:29 INFO]: [bootstrap] Loading Folia 26.3-8-ver/26.3.x@7337820 (2026-11-15T16:28:55Z) for Minecraft 26.3
+[23:04:29 INFO]: [PluginInitializerManager] Initializing plugins...
+[23:04:29 INFO]: [PluginInitializerManager] Initialized 4 plugins
+[23:04:29 INFO]: [PluginInitializerManager] Bukkit plugins (4):
+ - ViaBackwards (5.13.2), ViaRewind (4.2.1), ViaVersion (5.13.2), XrSearch (1.5.44)
+[23:04:33 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[23:04:33 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[23:04:33 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 509.6ms
+[23:04:35 INFO]: Loaded 1866 advancements
+[23:04:35 INFO]: Starting minecraft server version 26.3
+[23:04:35 INFO]: Loading properties
+[23:04:35 INFO]: This server is running Folia version 26.3-8-ver/26.3.x@7337820 (2026-11-15T16:28:55Z) (Implementing API version 26.3.build.8-stable)
+[23:04:35 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[23:04:35 INFO]: Server Ping Player Sample Count: 12
+[23:04:35 INFO]: Using 4 threads for Netty based IO
+[23:04:36 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true for Linux platform with feature flag: flags		: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology nonstop_tsc cpuid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pdcm pcid sse4_1 sse4_2 x2apic movbe popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm 3dnowprefetch cpuid_fault ssbd ibrs ibpb stibp ibrs_enhanced fsgsbase tsc_adjust bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves avx_vnni avx512_bf16 wbnoinvd arat avx512vbmi umip pku ospke waitpkg avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid bus_lock_detect cldemote movdiri movdir64b fsrm md_clear serialize tsxldtrk amx_bf16 avx512_fp16 amx_tile amx_int8 arch_capabilities
+[23:04:36 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[23:04:36 INFO]: [io.papermc.paper.threadedregions.TickRegions] Initialised EDF Folia scheduler with initial 1 target thread(s)
+[23:04:36 INFO]: Default game type: SURVIVAL
+[23:04:36 INFO]: Generating keypair
+[23:04:36 INFO]: Starting Minecraft server on *:25648
+[23:04:36 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[23:04:36 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[23:04:37 INFO]: [ViaVersion] Loading server plugin ViaVersion v5.13.2
+[23:04:37 INFO]: [ViaVersion] ViaVersion 5.13.2 is now loaded. Registering protocol transformers and injecting...
+[23:04:37 INFO]: [ViaBackwards] Loading translations...
+[23:04:37 INFO]: [ViaBackwards] Registering protocols...
+[23:04:38 INFO]: [ViaRewind] Registering protocols...
+[23:04:38 INFO]: [ViaBackwards] Loading server plugin ViaBackwards v5.13.2
+[23:04:38 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.44
+[23:04:38 INFO]: [ViaRewind] Loading server plugin ViaRewind v4.2.1
+[23:04:38 INFO]: [ViaRewind] Enabling ViaRewind v4.2.1
+[23:04:38 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[23:04:38 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[23:04:38 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[23:04:38 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[23:04:38 INFO]: Preparing level "world"
+[23:04:38 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[23:04:38 INFO]: Preparing spawn area: 100%
+[23:04:38 INFO]: Prepared spawn area in 1 ms
+[23:04:38 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[23:04:38 INFO]: Prepared spawn area in 0 ms
+[23:04:38 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[23:04:38 INFO]: Prepared spawn area in 0 ms
+[23:04:38 INFO]: Done preparing level "world" (0.510s)
+[23:04:38 INFO]: [ViaVersion] Enabling ViaVersion v5.13.2
+[23:04:38 INFO]: [ViaBackwards] Enabling ViaBackwards v5.13.2
+[23:04:38 INFO]: [XrSearch] Enabling XrSearch v1.5.44
+[23:04:39 INFO]: [XrSearch] 已加载 6 张战利品表。
+[23:04:39 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[23:04:39 INFO]: [XrSearch] H2 存储已就绪：/home/user/xrs-test-folia/plugins/XrSearch/xrsearch.mv.db
+[23:04:39 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[23:04:39 WARN]: [XrSearch] [com/xrsearch/hook/VaultHook.java:65] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[folia-api-26.3.build.8-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[folia-api-26.3.build.8-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.VaultHook.init(VaultHook.java:42) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:148) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[folia-api-26.3.build.8-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[folia-api-26.3.build.8-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:616) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:573) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:668) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1325) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:298) ~[folia-26.3.jar:26.3-8-7337820]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:04:39 WARN]: [XrSearch] [com/xrsearch/hook/PlaceholderHook.java:50] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[folia-api-26.3.build.8-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[folia-api-26.3.build.8-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.tryInit(PlaceholderHook.java:48) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.init(PlaceholderHook.java:30) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:149) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[folia-api-26.3.build.8-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[folia-api-26.3.build.8-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:616) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:573) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:668) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1325) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:298) ~[folia-26.3.jar:26.3-8-7337820]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:04:39 WARN]: [XrSearch] web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。
+[23:04:39 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[23:04:39 WARN]: [XrSearch] 本次临时访问地址：http://127.0.0.1:8765/（token 已隐藏，指纹 c0c89fae005d；请在游戏内执行 /xrs editor 查看完整地址）
+[23:04:39 WARN]: [XrSearch] [com/xrsearch/gui/ChatInputManager.java:138] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+	at java.base/java.lang.Class.getMethod(Class.java:2166) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.gui.ChatInputManager.registerModernChatEvent(ChatInputManager.java:105) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:160) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[folia-api-26.3.build.8-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[folia-api-26.3.build.8-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:616) ~[folia-26.3.jar:26.3-8-7337820]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:573) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:668) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1325) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:298) ~[folia-26.3.jar:26.3-8-7337820]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:04:39 INFO]: [XrSearch] ==============================================
+[23:04:39 INFO]: [XrSearch]   XrSearch v1.5.44 启动完成
+[23:04:39 INFO]: [XrSearch]   服务端: 26.3.build.8 (Folia)
+[23:04:39 INFO]: [XrSearch]   战利品表: 6 张
+[23:04:39 INFO]: [XrSearch]   搜刮点: 1 个
+[23:04:39 INFO]: [XrSearch]   存储: H2
+[23:04:39 INFO]: [XrSearch]   经济: 未安装 Vault
+[23:04:39 INFO]: [XrSearch]   耗时: 499 ms
+[23:04:39 INFO]: [XrSearch] ==============================================
+[23:04:39 INFO]: [spark] The spark plugin has been preferred but was not loaded. The bundled spark profiler will enabled instead.
+[23:04:39 INFO]: [spark] The spark profiler will not be enabled because it is currently disabled in the configuration.
+[23:04:39 INFO]: Starting remote control listener
+[23:04:39 INFO]: Thread RCON Listener started
+[23:04:39 INFO]: RCON running on 0.0.0.0:25649
+[23:04:39 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[23:04:39 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[23:04:39 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[23:04:39 INFO]: [ViaVersion] ViaVersion detected server version: 26.3 (777)
+[23:04:39 INFO]: [ViaVersion] Finished mapping loading, shutting down loader executor.
+[23:04:39 INFO]: [ViaVersion] The Vanilla protocol of Minecraft 1.20.5-1.21.4 is easily exploitable. If you don't need to support these versions, consider adding them to block-versions in the ViaVersion config: "1.20.5-1.20.6", "1.21-1.21.1", "1.21.2-1.21.3", "1.21.4"
+[23:04:39 INFO]: Done (11.160s)! For help, type "help"
+[23:04:40 INFO]: System chat: No chunks were marked for force loading
+[23:04:42 INFO]: System chat: Could not set the block
+[23:04:42 INFO]: System chat: Could not set the block
+[23:04:43 INFO]: System chat: Could not set the block
+[23:04:43 INFO]: System chat: Could not set the block
+[23:04:44 INFO]: System chat: Could not set the block
+[23:04:44 INFO]: System chat: Could not set the block
+[23:04:44 INFO]: System chat: Could not set the block
+[23:04:45 INFO]: System chat: Could not set the block
+[23:04:45 INFO]: System chat: Could not set the block
+[23:04:46 INFO]: System chat: Could not set the block
+[23:04:46 INFO]: System chat: Could not set the block
+[23:04:46 INFO]: System chat: Could not set the block
+[23:04:47 INFO]: System chat: Could not set the block
+[23:04:47 INFO]: System chat: Could not set the block
+[23:04:48 INFO]: System chat: Could not set the block
+[23:04:48 INFO]: System chat: Could not set the block
+[23:04:48 INFO]: System chat: Could not set the block
+[23:04:49 INFO]: System chat: Could not set the block
+[23:04:49 INFO]: System chat: Could not set the block
+[23:04:50 INFO]: System chat: Could not set the block
+[23:04:50 INFO]: System chat: Could not set the block
+[23:04:50 INFO]: System chat: Could not set the block
+[23:04:51 INFO]: System chat: Could not set the block
+[23:04:51 INFO]: System chat: Could not set the block
+[23:04:52 INFO]: System chat: Could not set the block
+[23:04:52 INFO]: System chat: Could not set the block
+[23:04:52 INFO]: System chat: Could not set the block
+[23:04:53 INFO]: System chat: Could not set the block
+[23:04:53 INFO]: System chat: Could not set the block
+[23:04:54 INFO]: System chat: Could not set the block
+[23:04:54 INFO]: System chat: Could not set the block
+[23:04:54 INFO]: System chat: Could not set the block
+[23:04:55 INFO]: System chat: Could not set the block
+[23:04:55 INFO]: System chat: Could not set the block
+[23:04:56 INFO]: System chat: Could not set the block
+[23:04:56 INFO]: System chat: Could not set the block
+[23:04:57 INFO]: System chat: Changed the block at -1, 70, -4
+[23:04:57 INFO]: System chat: Changed the block at -1, 71, -4
+[23:04:57 INFO]: System chat: Changed the block at -1, 70, -3
+[23:04:58 INFO]: System chat: Changed the block at -1, 71, -3
+[23:04:58 INFO]: System chat: Changed the block at -1, 70, -2
+[23:04:58 INFO]: System chat: Changed the block at -1, 71, -2
+[23:04:59 INFO]: System chat: Changed the block at -1, 70, -1
+[23:04:59 INFO]: System chat: Changed the block at -1, 71, -1
+[23:05:00 INFO]: System chat: Changed the block at -1, 70, 0
+[23:05:00 INFO]: System chat: Changed the block at -1, 71, 0
+[23:05:00 INFO]: System chat: Changed the block at 0, 70, -4
+[23:05:01 INFO]: System chat: Changed the block at 0, 71, -4
+[23:05:01 INFO]: System chat: Changed the block at 0, 70, -3
+[23:05:02 INFO]: System chat: Changed the block at 0, 71, -3
+[23:05:02 INFO]: System chat: Changed the block at 0, 70, -2
+[23:05:02 INFO]: System chat: Changed the block at 0, 71, -2
+[23:05:03 INFO]: System chat: Changed the block at 0, 70, -1
+[23:05:03 INFO]: System chat: Changed the block at 0, 71, -1
+[23:05:04 INFO]: System chat: Changed the block at 0, 70, 0
+[23:05:04 INFO]: System chat: Changed the block at 0, 71, 0
+[23:05:04 INFO]: System chat: Changed the block at 1, 70, -4
+[23:05:05 INFO]: System chat: Changed the block at 1, 71, -4
+[23:05:05 INFO]: System chat: Changed the block at 1, 70, -3
+[23:05:06 INFO]: System chat: Changed the block at 1, 71, -3
+[23:05:06 INFO]: System chat: Changed the block at 1, 70, -2
+[23:05:06 INFO]: System chat: Changed the block at 1, 71, -2
+[23:05:07 INFO]: System chat: Changed the block at 1, 70, -1
+[23:05:07 INFO]: System chat: Changed the block at 1, 71, -1
+[23:05:08 INFO]: System chat: Changed the block at 1, 70, 0
+[23:05:08 INFO]: System chat: Changed the block at 1, 71, 0
+[23:05:08 INFO]: System chat: Changed the block at 0, 70, -2
+[23:05:10 INFO]: UUID of player XrBot is 19f595e5-5bf9-3d3f-b8a0-924077ef28e0
+[23:05:11 WARN]: [ViaBackwards] (1.17->1.16.4) Increased world height is NOT SUPPORTED for 1.16 players and below. They will see a void below y 0 and above 256. You can enable the `bedrock-at-y-0` config option to replace the air with a bedrock layer.
+[23:05:11 INFO]: System chat: XrBot joined the game
+[23:05:11 INFO]: XrBot[/127.0.0.1:47064] logged in with entity id 99 at ([minecraft:overworld]0.5, 70.0, 0.5)
+[23:05:14 WARN]: [XrSearch] [com/xrsearch/compat/Compat.java:509] 捕获异常（已按行为要求忽略）: java.lang.NoSuchFieldException: CRIT_MAGIC
+java.lang.NoSuchFieldException: CRIT_MAGIC
+	at java.base/java.lang.Class.getField(Class.java:2068) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.resolveParticle(Compat.java:522) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.spawnParticle(Compat.java:468) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSessionSettlement.placeRevealed(SearchSessionSettlement.java:179) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.revealNext(SearchSession.java:415) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.tickInternal(SearchSession.java:338) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.tick(SearchSession.java:275) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.access$000(SearchSession.java:47) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession$1.run(SearchSession.java:210) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Scheduler$2.accept(Scheduler.java:516) ~[?:?]
+	at io.papermc.paper.threadedregions.scheduler.FoliaEntityScheduler$EntityScheduledTask.accept(FoliaEntityScheduler.java:167) ~[folia-26.3.jar:?]
+	at io.papermc.paper.threadedregions.scheduler.FoliaEntityScheduler$EntityScheduledTask.accept(FoliaEntityScheduler.java:114) ~[folia-26.3.jar:?]
+	at io.papermc.paper.threadedregions.EntityScheduler.executeTick(EntityScheduler.java:274) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1708) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:406) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.threadedregions.TickRegions$ConcreteRegionTickHandle.tickRegion(TickRegions.java:485) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.threadedregions.TickRegionScheduler$RegionScheduleHandle.runTick(TickRegionScheduler.java:481) ~[folia-26.3.jar:26.3-8-7337820]
+	at ca.spottedleaf.concurrentutil.scheduler.EDFSchedulerThreadPool$TickThreadRunner.run(EDFSchedulerThreadPool.java:528) ~[concurrentutil-1.3.2.jar:?]
+	at ca.spottedleaf.concurrentutil.util.LazyRunnable.run(LazyRunnable.java:25) ~[concurrentutil-1.3.2.jar:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:05:14 WARN]: [XrSearch] [com/xrsearch/compat/Compat.java:516] 捕获异常（已按行为要求忽略）: java.lang.IllegalArgumentException: No enum constant org.bukkit.Particle.CRIT_MAGIC
+java.lang.IllegalArgumentException: No enum constant org.bukkit.Particle.CRIT_MAGIC
+	at java.base/java.lang.Enum.valueOf(Enum.java:293) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.resolveParticle(Compat.java:530) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.spawnParticle(Compat.java:468) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSessionSettlement.placeRevealed(SearchSessionSettlement.java:179) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.revealNext(SearchSession.java:415) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.tickInternal(SearchSession.java:338) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.tick(SearchSession.java:275) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession.access$000(SearchSession.java:47) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.search.SearchSession$1.run(SearchSession.java:210) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Scheduler$2.accept(Scheduler.java:516) ~[?:?]
+	at io.papermc.paper.threadedregions.scheduler.FoliaEntityScheduler$EntityScheduledTask.accept(FoliaEntityScheduler.java:167) ~[folia-26.3.jar:?]
+	at io.papermc.paper.threadedregions.scheduler.FoliaEntityScheduler$EntityScheduledTask.accept(FoliaEntityScheduler.java:114) ~[folia-26.3.jar:?]
+	at io.papermc.paper.threadedregions.EntityScheduler.executeTick(EntityScheduler.java:274) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1708) ~[folia-26.3.jar:26.3-8-7337820]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:406) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.threadedregions.TickRegions$ConcreteRegionTickHandle.tickRegion(TickRegions.java:485) ~[folia-26.3.jar:26.3-8-7337820]
+	at io.papermc.paper.threadedregions.TickRegionScheduler$RegionScheduleHandle.runTick(TickRegionScheduler.java:481) ~[folia-26.3.jar:26.3-8-7337820]
+	at ca.spottedleaf.concurrentutil.scheduler.EDFSchedulerThreadPool$TickThreadRunner.run(EDFSchedulerThreadPool.java:528) ~[concurrentutil-1.3.2.jar:?]
+	at ca.spottedleaf.concurrentutil.util.LazyRunnable.run(LazyRunnable.java:25) ~[concurrentutil-1.3.2.jar:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:05:15 INFO]: XrBot issued server command: /xrs link civilian
+[23:05:16 INFO]: XrBot issued server command: /xrs status
+[23:05:17 INFO]: System chat: Teleported XrBot to 0.500000, 70.000000, 0.500000
+[23:05:19 INFO]: System chat: Could not set the block
+[23:05:28 INFO]: XrBot lost connection: Disconnected
+[23:05:28 INFO]: System chat: XrBot left the game
+[23:05:29 INFO]: -------- XrSearch 状态 --------
+[23:05:29 INFO]: 版本: 1.5.44 | 服务端: 26.3.build.8-stable
+[23:05:29 INFO]: 存储: H2
+[23:05:29 INFO]: 战利品表: 6 | 搜刮点: 1 | 会话: 0
+[23:05:29 INFO]: 网页编辑器: 运行中 | 地址: http://127.0.0.1:8765/（token 已隐藏，指纹 c0c89fae005d）
+[23:05:31 INFO]: System chat: Stopping the server
+[23:05:31 INFO]: [RegionShutdownThread] Awaiting scheduler termination for 60s...
+[23:05:31 INFO]: [RegionShutdownThread] Scheduler halted
+[23:05:31 INFO]: Stopping server
+[23:05:31 INFO]: [ViaRewind] Disabling ViaRewind v4.2.1
+[23:05:31 INFO]: [XrSearch] Disabling XrSearch v1.5.44
+[23:05:31 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+[23:05:31 INFO]: [ViaBackwards] Disabling ViaBackwards v5.13.2
+[23:05:31 INFO]: [ViaVersion] Disabling ViaVersion v5.13.2
+[23:05:31 INFO]: [ViaVersion] ViaVersion has been disabled; uninjected the platform and shut down the scheduler.
+[23:05:31 INFO]: [RegionShutdownThread] Halting chunk systems...
+[23:05:31 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[23:05:31 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[23:05:31 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[23:05:31 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[23:05:31 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[23:05:31 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[23:05:31 INFO]: [RegionShutdownThread] Halted chunk systems
+[23:05:31 INFO]: [RegionShutdownThread] Finishing pending teleports...
+[23:05:31 INFO]: [RegionShutdownThread] Finished pending teleports
+[23:05:31 INFO]: [RegionShutdownThread] Saving all worlds
+[23:05:31 INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:overworld'
+[23:05:31 INFO]: [RegionShutdownThread] Closing player inventories...
+[23:05:31 INFO]: [RegionShutdownThread] Closed player inventories
+[23:05:31 INFO]: [RegionShutdownThread] Saving chunks...
+[23:05:31 INFO]: [RegionShutdownThread] Saving chunks around region around chunk [0, 0] in world 'world'
+[23:05:31 INFO]: [ChunkHolderManager] Saved 169 block chunks, 169 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.36s
+[23:05:31 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[23:05:31 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[23:05:31 INFO]: [RegionShutdownThread] Saved chunks
+[23:05:31 INFO]: [RegionShutdownThread] Saving level data...
+[23:05:31 INFO]: [RegionShutdownThread] Saved level data
+[23:05:31 INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:overworld'
+[23:05:31 INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:the_nether'
+[23:05:31 INFO]: [RegionShutdownThread] Closing player inventories...
+[23:05:31 INFO]: [RegionShutdownThread] Closed player inventories
+[23:05:31 INFO]: [RegionShutdownThread] Saving chunks...
+[23:05:31 INFO]: [RegionShutdownThread] Saved chunks
+[23:05:31 INFO]: [RegionShutdownThread] Saving level data...
+[23:05:31 INFO]: [RegionShutdownThread] Saved level data
+[23:05:31 INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:the_nether'
+[23:05:31 INFO]: [RegionShutdownThread] Saving world data for world 'minecraft:the_end'
+[23:05:31 INFO]: [RegionShutdownThread] Closing player inventories...
+[23:05:31 INFO]: [RegionShutdownThread] Closed player inventories
+[23:05:31 INFO]: [RegionShutdownThread] Saving chunks...
+[23:05:31 INFO]: [RegionShutdownThread] Saved chunks
+[23:05:31 INFO]: [RegionShutdownThread] Saving level data...
+[23:05:31 INFO]: [RegionShutdownThread] Saved level data
+[23:05:31 INFO]: [RegionShutdownThread] Saved world data for world 'minecraft:the_end'
+[23:05:31 INFO]: [RegionShutdownThread] Saved all worlds
+[23:05:31 INFO]: [RegionShutdownThread] Saving global world data...
+[23:05:32 INFO]: [RegionShutdownThread] Saved global world data.
+[23:05:32 INFO]: [RegionShutdownThread] Saving all player data...
+[23:05:32 INFO]: [RegionShutdownThread] Saved all player data
+[23:05:32 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[23:05:32 INFO]: All RegionFile I/O tasks to complete
+[23:05:32 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[23:05:32 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

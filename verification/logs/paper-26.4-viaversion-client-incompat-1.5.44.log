@@ -1,0 +1,316 @@
+# 1.5.44 Paper 26.4 真实协议客户端接入尝试记录
+# 尝试：复制 ViaVersion 5.13.2 / ViaBackwards 5.13.2 / ViaRewind 4.2.1 到 Paper 26.4-rc-2 build.48 测试服，再以 mineflayer 1.16.5 协议连接。
+# 结果：ViaVersion 5.13.2 在 Paper 26.4 RC2 上启用时报错“Server version has not been loaded yet, cannot register additional listeners”，mineflayer 收到官方版本检查踢出“This server is version 26.4 Release Candidate 2, you are using version 1.16.5”。
+# 处理：如实记录为环境/第三方插件兼容边界；Paper 26.4 的 XrSearch 启动/reload/status/MySQL 实库仍由控制台矩阵与实库日志覆盖。
+
+Starting org.bukkit.craftbukkit.Main
+2026-12-17T15:07:19.163238433Z ServerMain WARN Advanced terminal features are not available in this environment
+[23:07:19 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[23:07:19 INFO]: [bootstrap] Loading Paper 26.4-rc-2-48-dev/26.4@2c63d3d (2026-12-07T18:42:06Z) for Minecraft 26.4-rc-2
+[23:07:19 INFO]: [PluginInitializerManager] Initializing plugins...
+[23:07:20 INFO]: [PluginInitializerManager] Initialized 4 plugins
+[23:07:20 INFO]: [PluginInitializerManager] Bukkit plugins (4):
+ - ViaBackwards (5.13.2), ViaRewind (4.2.1), ViaVersion (5.13.2), XrSearch (1.5.44)
+[23:07:23 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[23:07:23 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[23:07:24 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 525.5ms
+[23:07:26 INFO]: Loaded 1919 advancements
+[23:07:26 INFO]: Starting minecraft server version 26.4 Release Candidate 2
+[23:07:26 INFO]: Loading properties
+[23:07:27 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[23:07:27 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[23:07:27 INFO]: This server is running Paper version 26.4-rc-2-48-dev/26.4@2c63d3d (2026-12-07T18:42:06Z) (Implementing API version 26.4-rc-2.build.48-alpha)
+[23:07:27 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[23:07:27 INFO]: Default game type: SURVIVAL
+[23:07:27 INFO]: Starting Minecraft server on 127.0.0.1:25646
+[23:07:27 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[23:07:27 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[23:07:28 INFO]: [ViaVersion] Loading server plugin ViaVersion v5.13.2
+[23:07:28 INFO]: [ViaVersion] ViaVersion 5.13.2 is now loaded. Registering protocol transformers and injecting...
+[23:07:28 INFO]: [ViaVersion] Loading block connection mappings ...
+[23:07:29 INFO]: [ViaBackwards] Loading translations...
+[23:07:29 INFO]: [ViaBackwards] Registering protocols...
+[23:07:29 INFO]: [ViaRewind] Registering protocols...
+[23:07:29 INFO]: [ViaBackwards] Loading server plugin ViaBackwards v5.13.2
+[23:07:29 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.44
+[23:07:29 INFO]: [ViaRewind] Loading server plugin ViaRewind v4.2.1
+[23:07:29 INFO]: [ViaRewind] Enabling ViaRewind v4.2.1
+[23:07:29 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[23:07:29 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[23:07:29 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[23:07:29 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[23:07:29 INFO]: Preparing level "world264"
+[23:07:30 INFO]: Loading 49 persistent chunks for level 'minecraft:overworld'...
+[23:07:30 INFO]: Preparing spawn area: 16%
+[23:07:30 WARN]: [ca.spottedleaf.dataconverter.minecraft.MCDataConverter] Passing on conversion to Vanilla converters to version: 5135
+[23:07:30 INFO]: Prepared spawn area in 628 ms
+[23:07:30 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[23:07:30 INFO]: Prepared spawn area in 0 ms
+[23:07:30 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[23:07:30 INFO]: Prepared spawn area in 0 ms
+[23:07:30 INFO]: Done preparing level "world264" (1.277s)
+[23:07:30 INFO]: [ViaVersion] Enabling ViaVersion v5.13.2
+[23:07:30 ERROR]: [ViaVersion] Server version has not been loaded yet, cannot register additional listeners
+[23:07:30 INFO]: [ViaBackwards] Enabling ViaBackwards v5.13.2
+[23:07:30 INFO]: [XrSearch] Enabling XrSearch v1.5.44
+[23:07:30 WARN]: [XrSearch] [com/xrsearch/compat/Compat.java:185] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.init(Compat.java:184) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:108) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:07:30 INFO]: [XrSearch] 检测到旧版 config.yml（config-version=1），已按 1.5.40 兼容默认值读取；如需新键可参考默认配置手动补充。
+[23:07:30 INFO]: [XrSearch] 检测到旧版默认进度底色（浅灰），已升级为绿色；当前四档：绿 / 浅蓝 / 黄 / 橙。
+[23:07:30 INFO]: [XrSearch] 已加载 5 张战利品表。
+[23:07:30 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：com.mysql.cj.jdbc.Driver（mysql-connector-j-8.4.0.jar）
+[23:07:31 INFO]: [XrSearch] MySQL 存储已连接：127.0.0.1:3307/xrsearch
+[23:07:31 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[23:07:31 WARN]: [XrSearch] [com/xrsearch/hook/VaultHook.java:65] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.VaultHook.init(VaultHook.java:42) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:148) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:07:31 WARN]: [XrSearch] [com/xrsearch/hook/PlaceholderHook.java:50] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.tryInit(PlaceholderHook.java:48) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.init(PlaceholderHook.java:30) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:149) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:07:31 WARN]: [XrSearch] web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。
+[23:07:31 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[23:07:31 WARN]: [XrSearch] 本次临时访问地址：http://127.0.0.1:8771/（token 已隐藏，指纹 7305aa0ae673；请在游戏内执行 /xrs editor 查看完整地址）
+[23:07:31 WARN]: [XrSearch] [com/xrsearch/gui/ChatInputManager.java:138] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+	at java.base/java.lang.Class.getMethod(Class.java:2166) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.gui.ChatInputManager.registerModernChatEvent(ChatInputManager.java:105) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:160) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:90) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[23:07:31 INFO]: [XrSearch] ==============================================
+[23:07:31 INFO]: [XrSearch]   XrSearch v1.5.44 启动完成
+[23:07:31 INFO]: [XrSearch]   服务端: 26.4 (1.13+ 扁平化)
+[23:07:31 INFO]: [XrSearch]   战利品表: 5 张
+[23:07:31 INFO]: [XrSearch]   搜刮点: 1 个
+[23:07:31 INFO]: [XrSearch]   存储: MYSQL
+[23:07:31 INFO]: [XrSearch]   经济: 未安装 Vault
+[23:07:31 INFO]: [XrSearch]   耗时: 374 ms
+[23:07:31 INFO]: [XrSearch] ==============================================
+[23:07:31 INFO]: [spark] Starting background profiler...
+[23:07:31 INFO]: Starting remote control listener
+[23:07:31 INFO]: Thread RCON Listener started
+[23:07:31 INFO]: RCON running on 127.0.0.1:25647
+[23:07:31 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:overworld
+[23:07:31 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_nether
+[23:07:31 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_end
+[23:07:31 INFO]: Running delayed init tasks
+[23:07:31 INFO]: Done (13.088s)! For help, type "help"
+[23:07:31 INFO]: [ViaVersion] Finished mapping loading, shutting down loader executor.
+[23:07:33 INFO]: *** Currently you are 1 build behind ***
+[23:07:33 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[23:07:37 INFO]: System chat: No entity was found
+[23:07:37 INFO]: System chat: No player was found
+[23:07:39 INFO]: System chat: Changed the block at 0, 98, -2
+[23:07:40 INFO]: System chat: Could not set the block
+[23:07:40 INFO]: System chat: Changed the block at 0, 98, -1
+[23:07:40 INFO]: System chat: Could not set the block
+[23:07:41 INFO]: System chat: Changed the block at 0, 98, 0
+[23:07:41 INFO]: System chat: Could not set the block
+[23:07:41 INFO]: System chat: Changed the block at 0, 98, 1
+[23:07:41 INFO]: System chat: Could not set the block
+[23:07:42 INFO]: System chat: Changed the block at 0, 98, 2
+[23:07:42 INFO]: System chat: Could not set the block
+[23:07:42 INFO]: System chat: Changed the block at 0, 98, 3
+[23:07:43 INFO]: System chat: Could not set the block
+[23:07:43 INFO]: System chat: Changed the block at 0, 98, 4
+[23:07:43 INFO]: System chat: Could not set the block
+[23:07:44 INFO]: System chat: Changed the block at 1, 98, -2
+[23:07:44 INFO]: System chat: Could not set the block
+[23:07:44 INFO]: System chat: Changed the block at 1, 98, -1
+[23:07:44 INFO]: System chat: Could not set the block
+[23:07:45 INFO]: System chat: Changed the block at 1, 98, 0
+[23:07:45 INFO]: System chat: Could not set the block
+[23:07:45 INFO]: System chat: Changed the block at 1, 98, 1
+[23:07:46 INFO]: System chat: Could not set the block
+[23:07:46 INFO]: System chat: Changed the block at 1, 98, 2
+[23:07:46 INFO]: System chat: Could not set the block
+[23:07:47 INFO]: System chat: Changed the block at 1, 98, 3
+[23:07:47 INFO]: System chat: Could not set the block
+[23:07:47 INFO]: System chat: Changed the block at 1, 98, 4
+[23:07:47 INFO]: System chat: Could not set the block
+[23:07:48 INFO]: System chat: Changed the block at 2, 98, -2
+[23:07:48 INFO]: System chat: Could not set the block
+[23:07:48 INFO]: System chat: Changed the block at 2, 98, -1
+[23:07:49 INFO]: System chat: Could not set the block
+[23:07:49 INFO]: System chat: Changed the block at 2, 98, 0
+[23:07:49 INFO]: System chat: Could not set the block
+[23:07:50 INFO]: System chat: Changed the block at 2, 98, 1
+[23:07:50 INFO]: System chat: Could not set the block
+[23:07:50 INFO]: System chat: Changed the block at 2, 98, 2
+[23:07:50 INFO]: System chat: Could not set the block
+[23:07:51 INFO]: System chat: Changed the block at 2, 98, 3
+[23:07:51 INFO]: System chat: Could not set the block
+[23:07:51 INFO]: System chat: Changed the block at 2, 98, 4
+[23:07:52 INFO]: System chat: Could not set the block
+[23:07:52 INFO]: System chat: Changed the block at 3, 98, -2
+[23:07:52 INFO]: System chat: Could not set the block
+[23:07:53 INFO]: System chat: Changed the block at 3, 98, -1
+[23:07:53 INFO]: System chat: Could not set the block
+[23:07:53 INFO]: System chat: Changed the block at 3, 98, 0
+[23:07:53 INFO]: System chat: Could not set the block
+[23:07:54 INFO]: System chat: Changed the block at 3, 98, 1
+[23:07:54 INFO]: System chat: Could not set the block
+[23:07:54 INFO]: System chat: Changed the block at 3, 98, 2
+[23:07:55 INFO]: System chat: Could not set the block
+[23:07:55 INFO]: System chat: Changed the block at 3, 98, 3
+[23:07:55 INFO]: System chat: Could not set the block
+[23:07:56 INFO]: System chat: Changed the block at 3, 98, 4
+[23:07:56 INFO]: System chat: Could not set the block
+[23:07:56 INFO]: System chat: Could not set the block
+[23:07:56 INFO]: System chat: Could not set the block
+[23:07:57 INFO]: System chat: Could not set the block
+[23:07:57 INFO]: System chat: Could not set the block
+[23:07:57 INFO]: System chat: Could not set the block
+[23:07:58 INFO]: System chat: Could not set the block
+[23:07:58 INFO]: System chat: Could not set the block
+[23:07:58 INFO]: System chat: Could not set the block
+[23:07:59 INFO]: System chat: Could not set the block
+[23:07:59 INFO]: System chat: Could not set the block
+[23:07:59 INFO]: System chat: Could not set the block
+[23:07:59 INFO]: System chat: Could not set the block
+[23:08:00 INFO]: System chat: Could not set the block
+[23:08:00 INFO]: System chat: Could not set the block
+[23:08:00 INFO]: System chat: Could not set the block
+[23:08:01 INFO]: System chat: Could not set the block
+[23:08:01 INFO]: System chat: Could not set the block
+[23:08:01 INFO]: System chat: Could not set the block
+[23:08:02 INFO]: System chat: Could not set the block
+[23:08:02 INFO]: System chat: Could not set the block
+[23:08:02 INFO]: System chat: Could not set the block
+[23:08:02 INFO]: System chat: Could not set the block
+[23:08:03 INFO]: System chat: Could not set the block
+[23:08:03 INFO]: System chat: Could not set the block
+[23:08:03 INFO]: System chat: Could not set the block
+[23:08:04 INFO]: System chat: Could not set the block
+[23:08:04 INFO]: System chat: Changed the block at 2, 100, 0
+[23:08:04 INFO]: System chat: Could not set the block
+[23:08:05 INFO]: System chat: Could not set the block
+[23:08:05 INFO]: System chat: Could not set the block
+[23:08:05 INFO]: System chat: Could not set the block
+[23:08:05 INFO]: System chat: Could not set the block
+[23:08:06 INFO]: System chat: Could not set the block
+[23:08:06 INFO]: System chat: Could not set the block
+[23:08:06 INFO]: System chat: Could not set the block
+[23:08:07 INFO]: System chat: Could not set the block
+[23:08:07 INFO]: System chat: Could not set the block
+[23:08:07 INFO]: System chat: Could not set the block
+[23:08:08 INFO]: System chat: Could not set the block
+[23:08:08 INFO]: System chat: Could not set the block
+[23:08:08 INFO]: System chat: Could not set the block
+[23:08:08 INFO]: System chat: Could not set the block
+[23:08:09 INFO]: System chat: Could not set the block
+[23:08:09 INFO]: System chat: Could not set the block
+[23:08:09 INFO]: System chat: Could not set the block
+[23:08:10 INFO]: System chat: Could not set the block
+[23:08:10 INFO]: System chat: Could not set the block
+[23:08:10 INFO]: System chat: Could not set the block
+[23:08:11 INFO]: System chat: Changed the block at 2, 100, 0
+[23:08:13 INFO]: -------- XrSearch 状态 --------
+[23:08:13 INFO]: 版本: 1.5.44 | 服务端: 26.4-rc-2.build.48-alpha
+[23:08:13 INFO]: 存储: MYSQL
+[23:08:13 INFO]: 战利品表: 5 | 搜刮点: 1 | 会话: 0
+[23:08:13 INFO]: 网页编辑器: 运行中 | 地址: http://127.0.0.1:8771/（token 已隐藏，指纹 7305aa0ae673）
+[23:08:15 INFO]: System chat: Stopping the server
+[23:08:15 INFO]: Stopping server
+[23:08:15 INFO]: [ViaRewind] Disabling ViaRewind v4.2.1
+[23:08:15 INFO]: [XrSearch] Disabling XrSearch v1.5.44
+[23:08:15 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+[23:08:15 INFO]: [ViaBackwards] Disabling ViaBackwards v5.13.2
+[23:08:15 INFO]: [ViaVersion] Disabling ViaVersion v5.13.2
+[23:08:15 INFO]: [ViaVersion] ViaVersion has been disabled; uninjected the platform and shut down the scheduler.
+[23:08:15 INFO]: Saving players
+[23:08:15 INFO]: Saving worlds
+[23:08:15 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:overworld
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[23:08:15 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[23:08:15 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[23:08:15 INFO]: [ChunkHolderManager] Saved 2 block chunks, 6 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.02s
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[23:08:15 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[23:08:15 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_nether
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[23:08:15 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[23:08:15 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[23:08:15 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[23:08:15 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[23:08:15 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_end
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[23:08:15 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[23:08:15 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[23:08:15 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[23:08:15 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[23:08:15 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[23:08:15 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[23:08:15 INFO]: All RegionFile I/O tasks to complete
+[23:08:15 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[23:08:15 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
