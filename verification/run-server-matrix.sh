@@ -101,9 +101,26 @@ run_one() {
   local before
   before="$(wc -l < "$log")"
   echo "xrs reload" >&3
-  sleep 3
+  # Folia/Purpur 上重载是异步调度到区域/全局线程的，固定 sleep 3 在 CI 慢机上会误判；
+  # 改为轮询新日志中的重载成功或明确失败标记。
+  waited=0
+  while [ "$waited" -lt 40 ]; do
+    local rlines
+    rlines="$(tail -n +$((before + 1)) "$log" 2>/dev/null || true)"
+    if grep -qE "已加载 [0-9]+ 张战利品表|重载完成|重载成功|reloaded" <<< "$rlines" 2>/dev/null; then break; fi
+    if grep -qE "重载失败|reload-failed|reload-busy" <<< "$rlines" 2>/dev/null; then break; fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 1; waited=$((waited + 1))
+  done
+  local status_before
+  status_before="$(wc -l < "$log")"
   echo "xrs status" >&3
-  sleep 2
+  waited=0
+  while [ "$waited" -lt 20 ]; do
+    if grep -qE "战利品表|搜刮点|会话" <(tail -n +$((status_before + 1)) "$log" 2>/dev/null || true) 2>/dev/null; then break; fi
+    if ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 1; waited=$((waited + 1))
+  done
   echo "stop" >&3
   waited=0
   while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 60 ]; do sleep 1; waited=$((waited + 1)); done
