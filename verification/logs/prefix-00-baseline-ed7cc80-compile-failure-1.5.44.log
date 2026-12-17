@@ -1,0 +1,166 @@
+# 1.5.44 修复前源码基线（ed7cc80）运行最终测试集：真实编译失败日志
+# 方法：git worktree add /tmp/xrs-before-144 ed7cc80，拷入最终 src/test 后执行 mvn -B test（JDK17）；
+# 结论：修复前源码缺少新 API（Storage.beginClaimNow/markClaimPaidNow/markClaimAwardedNow、SearchManager.recoverPendingClaims、LootManager.StagedLoad、SearchPersistence.LoadStage、YamlStorage.writeCountForTests 等），编译阶段失败。
+# 说明：这是真实历史基线日志；逐项行为断言失败证据见同目录 prefix-01..10-*.log（定向代码回退变异复现）。
+
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.43
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/tmp/xrs-before-144/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] Copying 2 resources from lib to target/classes/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 69 source files with javac [debug release 8] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /tmp/xrs-before-144/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :dependency
+[INFO] Compiling 64 source files with javac [debug release 8] to target/test-classes
+[INFO] /tmp/xrs-before-144/src/test/java/com/xrsearch/testsupport/FakeInventory.java: Some input files use or override a deprecated API.
+[INFO] /tmp/xrs-before-144/src/test/java/com/xrsearch/testsupport/FakeInventory.java: Recompile with -Xlint:deprecation for details.
+[INFO] -------------------------------------------------------------
+[ERROR] COMPILATION ERROR : 
+[INFO] -------------------------------------------------------------
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[95,21] cannot find symbol
+  symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[98,21] cannot find symbol
+  symbol:   method markClaimPaidNow(java.lang.String)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[105,25] cannot find symbol
+  symbol:   method markClaimAwardedNow(java.lang.String)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[118,25] cannot find symbol
+  symbol:   method commitClaimNow(java.lang.String,long)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[143,32] cannot find symbol
+  symbol:   method recoverPendingClaims()
+  location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[165,48] cannot find symbol
+  symbol:   method recoverPendingClaims()
+  location: class com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[57,20] cannot find symbol
+  symbol:   class StagedLoad
+  location: class com.xrsearch.loot.LootManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[57,48] cannot find symbol
+  symbol:   method stageLoad()
+  location: variable loot of type com.xrsearch.loot.LootManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[58,26] cannot find symbol
+  symbol:   class LoadStage
+  location: class com.xrsearch.search.SearchPersistence
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[58,58] cannot find symbol
+  symbol:   method stageLoad()
+  location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[83,31] cannot find symbol
+  symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[84,31] cannot find symbol
+  symbol:   method markClaimPaidNow(java.lang.String)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[85,31] cannot find symbol
+  symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[86,31] cannot find symbol
+  symbol:   method markClaimPaidNow(java.lang.String)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[87,31] cannot find symbol
+  symbol:   method markClaimAwardedNow(java.lang.String)
+  location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[90,36] cannot find symbol
+  symbol:   method recoverPendingClaims()
+  location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[97,32] cannot find symbol
+  symbol:   method recoverPendingClaims()
+  location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/YamlWriteAmplificationTest.java:[29,35] cannot find symbol
+  symbol:   method writeCountForTests()
+  location: variable storage of type com.xrsearch.storage.YamlStorage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/YamlWriteAmplificationTest.java:[48,33] cannot find symbol
+  symbol:   method writeCountForTests()
+  location: variable storage of type com.xrsearch.storage.YamlStorage
+[INFO] 19 errors 
+[INFO] -------------------------------------------------------------
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  5.670 s
+[INFO] Finished at: 2026-12-17T22:38:41+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.11.0:testCompile (default-testCompile) on project XrSearch: Compilation failure: Compilation failure: 
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[95,21] cannot find symbol
+[ERROR]   symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[98,21] cannot find symbol
+[ERROR]   symbol:   method markClaimPaidNow(java.lang.String)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[105,25] cannot find symbol
+[ERROR]   symbol:   method markClaimAwardedNow(java.lang.String)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[118,25] cannot find symbol
+[ERROR]   symbol:   method commitClaimNow(java.lang.String,long)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[143,32] cannot find symbol
+[ERROR]   symbol:   method recoverPendingClaims()
+[ERROR]   location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/CrashRecoveryProbe.java:[165,48] cannot find symbol
+[ERROR]   symbol:   method recoverPendingClaims()
+[ERROR]   location: class com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[57,20] cannot find symbol
+[ERROR]   symbol:   class StagedLoad
+[ERROR]   location: class com.xrsearch.loot.LootManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[57,48] cannot find symbol
+[ERROR]   symbol:   method stageLoad()
+[ERROR]   location: variable loot of type com.xrsearch.loot.LootManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[58,26] cannot find symbol
+[ERROR]   symbol:   class LoadStage
+[ERROR]   location: class com.xrsearch.search.SearchPersistence
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/ReloadSnapshotTest.java:[58,58] cannot find symbol
+[ERROR]   symbol:   method stageLoad()
+[ERROR]   location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[83,31] cannot find symbol
+[ERROR]   symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[84,31] cannot find symbol
+[ERROR]   symbol:   method markClaimPaidNow(java.lang.String)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[85,31] cannot find symbol
+[ERROR]   symbol:   method beginClaimNow(java.lang.String,java.util.UUID,java.lang.String,long,double)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[86,31] cannot find symbol
+[ERROR]   symbol:   method markClaimPaidNow(java.lang.String)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[87,31] cannot find symbol
+[ERROR]   symbol:   method markClaimAwardedNow(java.lang.String)
+[ERROR]   location: variable storage of type com.xrsearch.storage.Storage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[90,36] cannot find symbol
+[ERROR]   symbol:   method recoverPendingClaims()
+[ERROR]   location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/search/SearchClaimRecoveryTest.java:[97,32] cannot find symbol
+[ERROR]   symbol:   method recoverPendingClaims()
+[ERROR]   location: variable manager of type com.xrsearch.search.SearchManager
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/YamlWriteAmplificationTest.java:[29,35] cannot find symbol
+[ERROR]   symbol:   method writeCountForTests()
+[ERROR]   location: variable storage of type com.xrsearch.storage.YamlStorage
+[ERROR] /tmp/xrs-before-144/src/test/java/com/xrsearch/storage/YamlWriteAmplificationTest.java:[48,33] cannot find symbol
+[ERROR]   symbol:   method writeCountForTests()
+[ERROR]   location: variable storage of type com.xrsearch.storage.YamlStorage
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

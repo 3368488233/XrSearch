@@ -1,0 +1,98 @@
+# 1.5.44 回归测试修复前失败证据（定向代码回退 / 变异复现）
+# 用例: com.xrsearch.search.ReloadSnapshotTest
+# 目标缺陷: P0-02 重载快照回归：回退 LootManager.stageLoad，在 stage 阶段原地替换运行期表对象
+# 方法: 在最终代码 1d696f0 的临时 worktree /tmp/xrs-mut 中，仅回退本项修复行为，运行该定向测试；日志为真实 Maven/Surefire 输出，未手写断言。
+
+## 变异 diff（git diff）
+diff --git a/src/main/java/com/xrsearch/loot/LootManager.java b/src/main/java/com/xrsearch/loot/LootManager.java
+index 044e605..1fd8158 100644
+--- a/src/main/java/com/xrsearch/loot/LootManager.java
++++ b/src/main/java/com/xrsearch/loot/LootManager.java
+@@ -173,6 +173,9 @@ public class LootManager {
+             logger.warning("本次没有成功加载任何战利品表，保留当前内存表。");
+             return new StagedLoad(null, ymlCount, true);
+         }
++        // 变异：恢复修复前行为——stageLoad 阶段直接修改运行期表快照。
++        tables.clear();
++        tables.putAll(loaded);
+         return new StagedLoad(loaded, ymlCount, false);
+     }
+ 
+
+## 实际执行的测试输出
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.44
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/tmp/xrs-mut/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 70 source files with javac [debug release 8] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :dependency
+[INFO] Compiling 64 source files with javac [debug release 8] to target/test-classes
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Some input files use or override a deprecated API.
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Recompile with -Xlint:deprecation for details.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrSearch ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrsearch.search.ReloadSnapshotTest
+Dec 17, 2026 10:50:01 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.420 s <<< FAILURE! -- in com.xrsearch.search.ReloadSnapshotTest
+[ERROR] com.xrsearch.search.ReloadSnapshotTest.stagedLootAndPointsOnlyReplaceOnApply(Path) -- Time elapsed: 0.389 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: stage 阶段不得替换运行期表 ==> expected: <com.xrsearch.loot.LootTable@6bcb12e6> but was: <com.xrsearch.loot.LootTable@111d5c97>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertSame.failNotSame(AssertSame.java:50)
+	at org.junit.jupiter.api.AssertSame.assertSame(AssertSame.java:35)
+	at org.junit.jupiter.api.Assertions.assertSame(Assertions.java:2873)
+	at com.xrsearch.search.ReloadSnapshotTest.stagedLootAndPointsOnlyReplaceOnApply(ReloadSnapshotTest.java:59)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   ReloadSnapshotTest.stagedLootAndPointsOnlyReplaceOnApply:59 stage 阶段不得替换运行期表 ==> expected: <com.xrsearch.loot.LootTable@6bcb12e6> but was: <com.xrsearch.loot.LootTable@111d5c97>
+[INFO] 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  8.290 s
+[INFO] Finished at: 2026-12-17T22:50:01+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project XrSearch: There are test failures.
+[ERROR] 
+[ERROR] Please refer to /tmp/xrs-mut/target/surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

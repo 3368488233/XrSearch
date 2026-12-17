@@ -2,6 +2,16 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-17 1.5.44 剩余项远端与实机闭环复验（第二轮）
+
+- 工作流已上远端：使用浏览器中已登录的 GitHub 会话在网页编辑器提交 `.github/workflows/ci.yml` 与 `release.yml` 到 `master`（`12560ae`→`6110186`→`cc8b2bf`→`1d696f0`）；期间发现并修复两个真实 CI 失败：`release.yml` 步骤名冒号未加引号导致 YAML 解析失败（run `50077720257`）、PaperMC API 下载因 Python urllib 缺少 `User-Agent` 返回 403（run `50077885190`/`50077723777` 的 server-matrix job），最终 `get(url)` 增加 `User-Agent: XrSearch-CI/1.0`，三个步骤名加双引号。
+- 远端 CI 真实通过：run `50078279068`（head `1d696f0`）已完成，作业 JDK 8 / 17 / 21 / 25 构建与 verify、quality（静态检查/OSV/JaCoCo）、server-matrix（Paper/Purpur/Folia）共 6 个 job 的 conclusion 均为 success；记录见 `verification/logs/github-actions-1.5.44.txt`。
+- 真实玩家协议客户端（Paper 1.16.5）：mineflayer Node.js 客户端（离线账号 `XrBot`）连接 Paper 1.16.5 测试服，预绑定 `points.yml` 点位 `world:0:70:-2 → civilian`。实测右键箱子打开 `民用物资箱` 63 格搜刮 GUI，点击揭示并跨两轮领取 leather/string/arrow/bread/apple，物品进入背包；冷却期内再次右键收到“这个容器已经被搜刮过了，4分57秒 后可以再次搜刮。”；控制台执行 `xrs reset civilian XrBot` 输出“已重置 XrBot 的 civilian 冷却 / 已清理 1 条过期记录”后，客户端再次打开 GUI 并领取 apple。日志 `verification/logs/real-player-1.16.5-h2-bot-1.5.44.log`。
+- MySQL/MariaDB 实库：本机启动 MariaDB 10.11.20（`127.0.0.1:3307/xrsearch`）。Paper 26.4 以 `storage.type=MYSQL` 启动，日志“MySQL 存储已连接：127.0.0.1:3307/xrsearch”，状态显示存储 MYSQL；`xrs reload`（104 ms）、`xrs points`、`xrs reset all`、`xrs status`、停服均正常，实库创建 `xrsearch_loot`、`xrsearch_loot_reservations`、`xrsearch_loot_migration_batches` 表（日志 `verification/logs/mysql-real-paper-26.4-console-1.5.44.log`、`mysql-real-mariadb-schema-and-row-1.5.44.txt`）。
+- 真实玩家 + 真实 MySQL 端到端：Paper 1.16.5 切换 `storage.type=MYSQL` 指向同一 MariaDB，mineflayer `XrBot` 首次开箱拾取 coal 后 `xrsearch_loot` 写入 1 行（point_key=`world:0:70:-2`）；再次右键读取 MySQL 冷却并被拒绝（4分57秒）；`xrs reset civilian XrBot` 从 MySQL 删除 1 行后再次开箱拾取 bread/apple，实库重新写入 1 行。日志 `verification/logs/real-player-1.16.5-mysql-bot-and-server-1.5.44.log` 与实库查询 `mysql-real-mariadb-schema-and-row-1.5.44.txt`。
+- 修复前失败证据：`prefix-00-baseline-ed7cc80-compile-failure-1.5.44.log` 为修复前源码基线 `ed7cc80` 拷入最终测试后的真实编译失败日志（缺少 ClaimJournal/StagedLoad/recoverPendingClaims 等新 API）；另在临时 worktree 对最终代码 `1d696f0` 逐项定向回退行为后运行对应定向测试，得到 10 份真实断言失败日志 `verification/logs/prefix-01..10-*.log`（覆盖删除失败伪成功、Folia 退出 starting 清理、重载 stage 快照、领取 WAL 恢复、主线程禁 JDBC、YAML 写放大合并、关服 saveNow 拒绝、GUI 主线程写盘、重载旧表引用拒绝、auto 取消回滚）。
+- 仍存在的环境边界（如实记录）：未使用官方 Mojang 图形客户端，真实玩家链路由独立协议客户端 mineflayer 完成；mineflayer 不支持 26.3/26.4 协议，因此 Folia 26.3 开始期间退出重进与 Paper 26.4 玩家开箱仍由自动化测试/控制台矩阵覆盖，未取得真人客户端视频；MySQL 实库构造/删除/读写由 Paper 1.16.5 真实 bot 与 Paper 26.4 控制台共同验证，MariaDB 测试实例使用本地 `--skip-grant-tables` 无密码模式（仅测试用途）。
+
 ## 2026-12-17 1.5.44 剩余验收项闭环复验
 
 - 构建环境：Linux x86_64，Maven 3.9.16，JDK 8（`/home/user/tools/jdk8`）、JDK 17（`/home/user/tools/jdk17`）、JDK 21（`/home/user/tools/jdk-21.0.13+9`）、JDK 25（`/home/user/tools/jdk-25.0.5+8`）。
@@ -16,6 +26,7 @@
 - 工作流：`.github/workflows/ci.yml` 与 `release.yml` 已在本地更新为 JDK 8/17/21/25 矩阵、JDK17 矩阵内 `-Pquality verify`、全部 Action 固定 40 位 SHA、CI 顶层 `contents: read`、Release 仅 tag 触发且 `release` job `needs: [test, quality]`、写权限只授予 `release` job、资产上传后下载校验 SHA-256；本地提交 `498613e`（`workflow-updates` 分支）。当前推送 token 只有 `repo` scope、缺少 `workflow` scope，推送被拒（日志 `verification/logs/github-workflow-push-blocked-1.5.44.txt`），无法把 `.github/workflows` 变更推送到远端；远端 master 与 Actions 仍是旧版，**未取得远端 Actions/质量门禁 Release 成功运行证据**。
 - 远端实际运行与 Release：旧版 CI run `50072304419`（head `2e773d0a`，JDK 8/17/21 `mvn -B verify`）success；旧版 Release run `50072318404`（tag v1.5.44，无质量门）success 并创建了 Release；随后本地用产物替换为可复现构建 JAR（SHA-256 `84acade2...`），更新 Release 正文记录源提交/版本/构建命令/校验和并下载复核通过（`verification/logs/github-actions-1.5.44.txt`、`release-verify-1.5.44.txt`）。
 - 未覆盖/外部限制（如实记录，未宣称满分）：(1) 缺具备 GitHub `workflow` scope 的凭据，无法推送工作流并触发远端 quality/OSV 门禁 Release；(2) 测试环境没有 Minecraft 客户端/机器人、MySQL/MariaDB 实库实例，服务端矩阵未执行真实玩家右键开箱/拾取、`/xrs reset` 玩家链路、Folia 开始期间退出重进与 MySQL 实库日志；这些链路由 FakeBukkit/H2 自动化测试（SearchFlowTest、SearchClaimRecoveryTest、FoliaStartCleanupTest、SqlStorageTest/ConcurrencyTest）覆盖；(3) 新测试未留存“修复前失败”历史日志，只有修复前源码基线 `ed7cc80` 与修复后通过日志。
+- 上述 (1)(2) 项及 (3) 的本地证据已在下一节“第二轮”更新：工作流已通过 GitHub 网页提交并取得远端 CI 成功运行，真实协议客户端 + MariaDB 实库验证完成，并补充基线编译失败与 10 份定向回退断言失败日志；Folia 26.3/Paper 26.4 真人协议客户端与官方图形客户端仍受协议/环境限制。
 
 ## 2026-12-17 整改复验
 

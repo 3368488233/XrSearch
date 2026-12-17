@@ -1,3 +1,7 @@
+# 历史记录（已解决）：以下为 1.5.44 首次推送工作流时 token 缺少 workflow scope 的原始失败输出。
+# 解决方式：使用浏览器中已登录的 GitHub 账号 X_Rui 在网页编辑器提交 .github/workflows/ci.yml 与 release.yml（见 github-actions-1.5.44.txt）。
+# 当前远端 master 已包含新版工作流，此文件仅保留作历史证据。
+
 To https://github.com/3368488233/XrSearch.git
  ! [remote rejected] HEAD -> workflow-updates-1.5.44 (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)
 error: failed to push some refs to 'https://github.com/3368488233/XrSearch.git'

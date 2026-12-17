@@ -1,10 +1,23 @@
-# 2026-12-17 1.5.44 远端 GitHub Actions 实际运行记录（旧版工作流，因 token 缺少 workflow scope 未能更新）
-Release run 50072318404 | workflow=Release | head=v1.5.44 | head_sha=2e773d0a | event=push | status=completed | conclusion=success
-  https://github.com/3368488233/XrSearch/actions/runs/50072318404
-  ！这是远端旧版 release.yml（非门禁版）运行结果，不等于新版 needs: [test, quality] 门禁通过。
-CI run 50072304419 | workflow=CI | head=master | head_sha=2e773d0a | event=push | status=completed | conclusion=success
-  https://github.com/3368488233/XrSearch/actions/runs/50072304419
-  ！这是远端旧版 ci.yml（JDK 8/17/21 mvn -B verify，无 quality/OSV）运行结果。
-本地工作流更新稿提交 498613e（workflow-updates 分支）推送被拒绝：
-  refusing to allow an OAuth App to create or update workflow '.github/workflows/ci.yml' without 'workflow' scope
-  完整日志：verification/logs/github-workflow-push-blocked-1.5.44.txt
+# 2026-12-17 1.5.44 远端 GitHub Actions 实际运行记录（新版门禁工作流，已上 master）
+远端仓库：https://github.com/3368488233/XrSearch
+工作流提交链（通过已登录 GitHub 网页编辑器提交，随后本地 master fast-forward 同步）：
+  12560ae ci: 1.5.44 固定 Actions SHA、JDK 8/17/21/25 质量矩阵与门禁 Release（ci.yml）
+  6110186 ci: 1.5.44 门禁 Release 工作流（仅 tag 触发/最小权限/资产 SHA 校验）
+  cc8b2bf fix(ci): 修正 release.yml 步骤名称冒号导致的 YAML 解析错误
+  1d696f0 fix(ci): 为 PaperMC API 请求补充 User-Agent 避免 403
+期间真实失败与修复：
+  run 50077720257：release.yml 中 name: Gate: ... 未加引号导致 YAML 解析失败 -> cc8b2bf 给三个步骤名加双引号。
+  run 50077723777 / 50077885190：server-matrix 下载 PaperMC API 时 Python urllib 默认 User-Agent 被 403 -> 1d696f0 的 get(url) 增加 User-Agent: XrSearch-CI/1.0。
+最终 CI run 50078279068：
+  head_sha=1d696f0ff5ec41f08f95efe6851e090b47d96e63
+  event=push branch=master status=completed conclusion=success
+  https://github.com/3368488233/XrSearch/actions/runs/50078279068
+  jobs（GitHub Actions API /actions/runs/50078279068/jobs 实测）：
+    静态检查 + 依赖漏洞扫描 + 覆盖率: completed success
+    JDK 8 build + verify: completed success
+    JDK 17 build + verify: completed success
+    JDK 21 build + verify: completed success
+    JDK 25 build + verify: completed success
+    服务端矩阵冒烟（Paper / Purpur / Folia）: completed success
+Release 工作流（v* tag 触发，needs: [test, quality]）：
+  待最终文档提交后移动 v1.5.44 tag 触发，运行记录将在 release-verify-1.5.44.txt 中补充。

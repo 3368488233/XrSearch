@@ -1,0 +1,144 @@
+# 1.5.44 回归测试修复前失败证据（定向代码回退 / 变异复现）
+# 用例: com.xrsearch.search.FoliaStartCleanupTest
+# 目标缺陷: P0-05 Folia 退出清理回归：回退 SearchManager.handlePlayerQuit，不再释放 starting 租约
+# 方法: 在最终代码 1d696f0 的临时 worktree /tmp/xrs-mut 中，仅回退本项修复行为，运行该定向测试；日志为真实 Maven/Surefire 输出，未手写断言。
+
+## 变异 diff（git diff）
+diff --git a/src/main/java/com/xrsearch/search/SearchManager.java b/src/main/java/com/xrsearch/search/SearchManager.java
+index 8cbaed0..0178661 100644
+--- a/src/main/java/com/xrsearch/search/SearchManager.java
++++ b/src/main/java/com/xrsearch/search/SearchManager.java
+@@ -788,11 +788,7 @@ public class SearchManager extends SearchManagerPointLayer {
+         if (session != null) {
+             session.endQuietly();
+         }
+-        SessionRegistry.StartingLease lease = sessions.startingLease(player.getUniqueId());
+-        if (lease != null) {
+-            releaseStartingLease(lease.playerId, lease.generation, lease.pointKey,
+-                    lease.reservationOwner, lease.pointKey, lease.reservationId, true);
+-        }
++        // 变异：恢复修复前行为——退出时不清理 starting 租约与点位锁。
+     }
+ 
+     /** 处理搜刮界面的点击 */
+
+## 实际执行的测试输出
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.44
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/tmp/xrs-mut/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 70 source files with javac [debug release 8] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :dependency
+[INFO] Compiling 64 source files with javac [debug release 8] to target/test-classes
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Some input files use or override a deprecated API.
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Recompile with -Xlint:deprecation for details.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrSearch ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrsearch.search.FoliaStartCleanupTest
+Dec 17, 2026 10:49:43 PM com.xrsearch.storage.SqlStorage initOnJdbc
+INFO: H2 存储已就绪：jdbc:h2:mem:xrs_8599818409588;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+Dec 17, 2026 10:49:43 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 17, 2026 10:49:43 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/compat/Scheduler.java:494] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: org.bukkit.entity.Entity.getScheduler()
+java.lang.NoSuchMethodException: org.bukkit.entity.Entity.getScheduler()
+	at java.base/java.lang.Class.getMethod(Class.java:2229)
+	at com.xrsearch.compat.Scheduler.resolveEntityScheduler(Scheduler.java:487)
+	at com.xrsearch.compat.Scheduler.runFor(Scheduler.java:391)
+	at com.xrsearch.search.SearchManager$2.accept(SearchManager.java:410)
+	at com.xrsearch.search.SearchManager$2.accept(SearchManager.java:383)
+	at com.xrsearch.storage.SqlStorage$4.run(SqlStorage.java:767)
+	at com.xrsearch.storage.SqlStorage$2$1.run(SqlStorage.java:140)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+Dec 17, 2026 10:49:43 PM com.xrsearch.search.SearchManager cleanupDispatchFailure
+WARNING: 搜刮异步回调调度失败: 目标玩家区域任务未调度（玩家可能已退出）
+Dec 17, 2026 10:49:43 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/storage/SqlStorage.java:784] 捕获异常（已按行为要求忽略）: java.lang.IllegalStateException: Folia AsyncScheduler 不可用，拒绝在调用线程执行异步任务
+java.lang.IllegalStateException: Folia AsyncScheduler 不可用，拒绝在调用线程执行异步任务
+	at com.xrsearch.compat.Scheduler.runAsync(Scheduler.java:563)
+	at com.xrsearch.storage.SqlStorage.runJdbcAsync(SqlStorage.java:133)
+	at com.xrsearch.storage.SqlStorage.releaseReservationAsync(SqlStorage.java:790)
+	at com.xrsearch.search.SearchManager.releaseStartingLease(SearchManager.java:765)
+	at com.xrsearch.search.SearchManager.cleanupDispatchFailure(SearchManager.java:744)
+	at com.xrsearch.search.SearchManager.access$200(SearchManager.java:55)
+	at com.xrsearch.search.SearchManager$2.accept(SearchManager.java:413)
+	at com.xrsearch.search.SearchManager$2.accept(SearchManager.java:383)
+	at com.xrsearch.storage.SqlStorage$4.run(SqlStorage.java:767)
+	at com.xrsearch.storage.SqlStorage$2$1.run(SqlStorage.java:140)
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:539)
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:264)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+
+Dec 17, 2026 10:49:43 PM com.xrsearch.storage.SqlStorage initOnJdbc
+INFO: H2 存储已就绪：jdbc:h2:mem:xrs_8600426991051;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+Dec 17, 2026 10:49:43 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+[ERROR] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.904 s <<< FAILURE! -- in com.xrsearch.search.FoliaStartCleanupTest
+[ERROR] com.xrsearch.search.FoliaStartCleanupTest.emptyFoliaRunForCleansStartingLockAndAllowsReopenAndOtherPlayer(Path) -- Time elapsed: 0.034 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 退出后 starting 必须立即清理 ==> expected: <false> but was: <true>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertFalse.failNotFalse(AssertFalse.java:63)
+	at org.junit.jupiter.api.AssertFalse.assertFalse(AssertFalse.java:36)
+	at org.junit.jupiter.api.Assertions.assertFalse(Assertions.java:239)
+	at com.xrsearch.search.FoliaStartCleanupTest.emptyFoliaRunForCleansStartingLockAndAllowsReopenAndOtherPlayer(FoliaStartCleanupTest.java:96)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   FoliaStartCleanupTest.emptyFoliaRunForCleansStartingLockAndAllowsReopenAndOtherPlayer:96 退出后 starting 必须立即清理 ==> expected: <false> but was: <true>
+[INFO] 
+[ERROR] Tests run: 2, Failures: 1, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  8.308 s
+[INFO] Finished at: 2026-12-17T22:49:43+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project XrSearch: There are test failures.
+[ERROR] 
+[ERROR] Please refer to /tmp/xrs-mut/target/surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

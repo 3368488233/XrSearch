@@ -1,0 +1,96 @@
+# 1.5.44 回归测试修复前失败证据（定向代码回退 / 变异复现）
+# 用例: com.xrsearch.storage.YamlWriteAmplificationTest
+# 目标缺陷: P1-02 YAML 写放大回归：回退 YamlStorage.scheduleSaveLocked 的防抖合并判断（每次写入都调度异步任务）
+# 方法: 在最终代码 1d696f0 的临时 worktree /tmp/xrs-mut 中，仅回退本项修复行为，运行该定向测试；日志为真实 Maven/Surefire 输出，未手写断言。
+
+## 变异 diff（git diff）
+diff --git a/src/main/java/com/xrsearch/storage/YamlStorage.java b/src/main/java/com/xrsearch/storage/YamlStorage.java
+index 4118074..f11715f 100644
+--- a/src/main/java/com/xrsearch/storage/YamlStorage.java
++++ b/src/main/java/com/xrsearch/storage/YamlStorage.java
+@@ -370,7 +370,8 @@ public final class YamlStorage implements Storage {
+ 
+     /** 防抖合并：首个 mutation 提交一个异步任务，等待合并窗口后把窗口内全部改动写成一次快照。 */
+     private void scheduleSaveLocked() {
+-        if (closed || file == null || saveScheduled) {
++        // 变异：恢复修复前行为——忽略 saveScheduled 合并标记，每次 mutation 都调度异步任务。
++        if (closed || file == null) {
+             return;
+         }
+         saveScheduled = true;
+
+## 实际执行的测试输出
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.44
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/tmp/xrs-mut/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :source
+[INFO] Compiling 70 source files with javac [debug release 8] to target/classes
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /tmp/xrs-mut/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Changes detected - recompiling the module! :dependency
+[INFO] Compiling 64 source files with javac [debug release 8] to target/test-classes
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Some input files use or override a deprecated API.
+[INFO] /tmp/xrs-mut/src/test/java/com/xrsearch/testsupport/FakePlayerInventory.java: Recompile with -Xlint:deprecation for details.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrSearch ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrsearch.storage.YamlWriteAmplificationTest
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.304 s <<< FAILURE! -- in com.xrsearch.storage.YamlWriteAmplificationTest
+[ERROR] com.xrsearch.storage.YamlWriteAmplificationTest.thousandLootWritesWithinMergeWindowProduceAtMostTwentyDiskWritesAndSurviveReopen(Path) -- Time elapsed: 0.270 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 1000 次突发写入最多允许 20 个异步写任务，实测 1000 ==> expected: <true> but was: <false>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertTrue.failNotTrue(AssertTrue.java:63)
+	at org.junit.jupiter.api.AssertTrue.assertTrue(AssertTrue.java:36)
+	at org.junit.jupiter.api.Assertions.assertTrue(Assertions.java:214)
+	at com.xrsearch.storage.YamlWriteAmplificationTest.thousandLootWritesWithinMergeWindowProduceAtMostTwentyDiskWritesAndSurviveReopen(YamlWriteAmplificationTest.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   YamlWriteAmplificationTest.thousandLootWritesWithinMergeWindowProduceAtMostTwentyDiskWritesAndSurviveReopen:43 1000 次突发写入最多允许 20 个异步写任务，实测 1000 ==> expected: <true> but was: <false>
+[INFO] 
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  7.508 s
+[INFO] Finished at: 2026-12-17T22:50:53+08:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project XrSearch: There are test failures.
+[ERROR] 
+[ERROR] Please refer to /tmp/xrs-mut/target/surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

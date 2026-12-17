@@ -1,0 +1,21 @@
+# 1.5.44 真实 MariaDB 10.11.20 (127.0.0.1:3307) 实库结构、行数据与最终写入验证
+
+$ SHOW TABLES;
+Tables_in_xrsearch
+xrsearch_loot
+xrsearch_loot_migration_batches
+xrsearch_loot_reservations
+
+$ SHOW CREATE TABLE xrsearch_loot\G
+*************************** 1. row ***************************
+       Table: xrsearch_loot
+Create Table: CREATE TABLE `xrsearch_loot` (
+  `uuid` varchar(36) NOT NULL,
+  `point_key` varchar(255) NOT NULL,
+  `loot_time` bigint(20) NOT NULL,
+  PRIMARY KEY (`uuid`,`point_key`),
+  KEY `idx_xrsearch_loot_time` (`loot_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+$ SELECT * FROM xrsearch_loot; （Paper 1.16.5 真实 bot 搜刮后写入的冷却行）
+uuid	point_key	loot_time
+19f595e5-5bf9-3d3f-b8a0-924077ef28e0	world:0:70:-2	1797518798184
