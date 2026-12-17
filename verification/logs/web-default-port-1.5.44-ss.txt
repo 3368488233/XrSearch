@@ -18,4 +18,4 @@ LISTEN 0      511            [::1]:8079          [::]:*
 LISTEN 0      4096               *:10901            *:*                                           
 LISTEN 0      4096               *:10900            *:*                                           
 LISTEN 0      4096               *:8080             *:*    users:(("caddy",pid=53,fd=4))          
-LISTEN 0      4096               *:25565            *:*    users:(("java",pid=47207,fd=137))      
+LISTEN 0      4096               *:25565            *:*    users:(("java",pid=54940,fd=137))      

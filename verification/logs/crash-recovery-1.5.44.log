@@ -1,21 +1,21 @@
 === stage=after_charge ===
-  setup pid=45302 kill_signal=SIGKILL(kill -9) ready=1
-[probe] VERIFY_OK stage=after_charge op=crash-after_charge-daa6b090-179b-49ad-b07d-8f5c7fff268b pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=100.0 items=0 cooldown=0
-[probe] VERIFY_OK stage=after_charge op=crash-after_charge-daa6b090-179b-49ad-b07d-8f5c7fff268b pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=100.0 items=0 cooldown=0
+  setup pid=53725 kill_signal=SIGKILL(kill -9) ready=1
+[probe] VERIFY_OK stage=after_charge op=crash-after_charge-83e0cd0c-1030-4e2e-9835-4575159b8796 pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=100.0 items=0 cooldown=0
+[probe] VERIFY_OK stage=after_charge op=crash-after_charge-83e0cd0c-1030-4e2e-9835-4575159b8796 pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=100.0 items=0 cooldown=0
 === stage=after_reveal ===
-  setup pid=45391 kill_signal=SIGKILL(kill -9) ready=1
-[probe] VERIFY_OK stage=after_reveal op=crash-after_reveal-cc7e2423-b12c-4ccc-a05c-06b63136ea2c pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516297601
-[probe] VERIFY_OK stage=after_reveal op=crash-after_reveal-cc7e2423-b12c-4ccc-a05c-06b63136ea2c pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516297601
+  setup pid=53815 kill_signal=SIGKILL(kill -9) ready=1
+[probe] VERIFY_OK stage=after_reveal op=crash-after_reveal-57367332-69e4-4f5a-97a8-9c6ee08bc613 pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517579879
+[probe] VERIFY_OK stage=after_reveal op=crash-after_reveal-57367332-69e4-4f5a-97a8-9c6ee08bc613 pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517579879
 === stage=before_claim ===
-  setup pid=45480 kill_signal=SIGKILL(kill -9) ready=1
-[probe] VERIFY_OK stage=before_claim op=crash-before_claim-0032f8b8-31b9-4260-a8f2-899b5a36420b pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516301174
-[probe] VERIFY_OK stage=before_claim op=crash-before_claim-0032f8b8-31b9-4260-a8f2-899b5a36420b pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516301174
+  setup pid=53903 kill_signal=SIGKILL(kill -9) ready=1
+[probe] VERIFY_OK stage=before_claim op=crash-before_claim-4c664b63-5d0b-4bd0-aaab-961c86ca94ee pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517583354
+[probe] VERIFY_OK stage=before_claim op=crash-before_claim-4c664b63-5d0b-4bd0-aaab-961c86ca94ee pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517583354
 === stage=before_cooldown_commit ===
-  setup pid=45569 kill_signal=SIGKILL(kill -9) ready=1
-[probe] VERIFY_OK stage=before_cooldown_commit op=crash-before_cooldown_commit-92753949-2899-480e-9d04-11ed26e3731f pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516304750
-[probe] VERIFY_OK stage=before_cooldown_commit op=crash-before_cooldown_commit-92753949-2899-480e-9d04-11ed26e3731f pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516304750
+  setup pid=53992 kill_signal=SIGKILL(kill -9) ready=1
+[probe] VERIFY_OK stage=before_cooldown_commit op=crash-before_cooldown_commit-d31c6cbe-01fb-4f41-af80-b17bf26fd6e3 pendingBefore=1 autoRecovered=1 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517586862
+[probe] VERIFY_OK stage=before_cooldown_commit op=crash-before_cooldown_commit-d31c6cbe-01fb-4f41-af80-b17bf26fd6e3 pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517586862
 === stage=after_commit ===
-  setup pid=45659 kill_signal=SIGKILL(kill -9) ready=1
-[probe] VERIFY_OK stage=after_commit op=crash-after_commit-df450bf2-5c07-4be3-a8be-721e8d63537d pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516308261
-[probe] VERIFY_OK stage=after_commit op=crash-after_commit-df450bf2-5c07-4be3-a8be-721e8d63537d pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797516308261
+  setup pid=54081 kill_signal=SIGKILL(kill -9) ready=1
+[probe] VERIFY_OK stage=after_commit op=crash-after_commit-3d020c41-2342-4fcc-b2fd-8d1e5aaf750d pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517590291
+[probe] VERIFY_OK stage=after_commit op=crash-after_commit-3d020c41-2342-4fcc-b2fd-8d1e5aaf750d pendingBefore=0 autoRecovered=0 explicitRecovered=0 balance=87.5 items=1 cooldown=1797517590291
 CRASH_RECOVERY_PASS=5 FAIL=0

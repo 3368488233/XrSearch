@@ -2,8 +2,8 @@
 release: https://github.com/3368488233/XrSearch/releases/tag/v1.5.44 (id=486477591)
 tag v1.5.44 -> annotated tag -> commit 与推送后的 master HEAD 及 GitHub Release 正文源提交一致（可用 git rev-list -n 1 v1.5.44 复核）
 assets:
-  XrSearch-1.5.44.jar (5442590 bytes)
-  XrSearch-1.5.44-SHA256.txt: eb57bd2bcc8561b107006f4fe5bdafcaf1dfd083f1d4a097e6089aa378c42cae  XrSearch-1.5.44.jar
+  XrSearch-1.5.44.jar (5449892 bytes)
+  XrSearch-1.5.44-SHA256.txt: 84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e  XrSearch-1.5.44.jar
   XrSearch-1.5.44-build.log
   XrSearch-1.5.44-verify.log
-download verify: downloaded XrSearch-1.5.44.jar sha256=eb57bd2bcc8561b107006f4fe5bdafcaf1dfd083f1d4a097e6089aa378c42cae -> OK
+download verify: downloaded XrSearch-1.5.44.jar sha256=84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e -> OK

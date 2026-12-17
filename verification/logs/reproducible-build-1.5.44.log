@@ -1,2 +1,3 @@
-eb57bd2bcc8561b107006f4fe5bdafcaf1dfd083f1d4a097e6089aa378c42cae  /tmp/xrs-repro-a/target/XrSearch-1.5.44.jar
-eb57bd2bcc8561b107006f4fe5bdafcaf1dfd083f1d4a097e6089aa378c42cae  /tmp/xrs-repro-b/target/XrSearch-1.5.44.jar
+SOURCE_DATE_EPOCH=1797490000
+84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e  /tmp/xrs-repro-final-a/target/XrSearch-1.5.44.jar
+84acade20a521a5c81eb384dfa327440de96274ecd810ba6a82587b62731f48e  /tmp/xrs-repro-final-b/target/XrSearch-1.5.44.jar
