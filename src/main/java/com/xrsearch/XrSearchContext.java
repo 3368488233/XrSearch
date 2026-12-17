@@ -68,6 +68,13 @@ public interface XrSearchContext {
         return true;
     }
 
+    default void reloadAllAsync(java.util.function.Consumer<Boolean> callback) {
+        boolean ok = reloadAllChecked();
+        if (callback != null) {
+            callback.accept(Boolean.valueOf(ok));
+        }
+    }
+
     default int migrateYamlToDatabase() {
         return -1;
     }

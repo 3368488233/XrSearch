@@ -18,7 +18,28 @@ final class SessionRegistry {
 
     private final ConcurrentHashMap<UUID, SearchSession> sessions =
             new ConcurrentHashMap<UUID, SearchSession>();
-    private final Set<UUID> startingPlayers = ConcurrentHashMap.newKeySet();
+    /** 正在创建的会话租约：生成号、点位锁、跨服占位与超时时间（P0-05）。 */
+    static final class StartingLease {
+        final UUID playerId;
+        final long generation;
+        volatile String pointKey;
+        volatile String reservationId;
+        volatile UUID reservationOwner;
+        final long createdAt;
+        volatile long deadline;
+
+        StartingLease(UUID playerId, long generation, long now) {
+            this.playerId = playerId;
+            this.generation = generation;
+            this.createdAt = now;
+            this.deadline = now + 10_000L;
+        }
+    }
+
+    private final ConcurrentHashMap<UUID, StartingLease> startingPlayers =
+            new ConcurrentHashMap<UUID, StartingLease>();
+    private final java.util.concurrent.atomic.AtomicLong startingGeneration =
+            new java.util.concurrent.atomic.AtomicLong();
 
     SearchSession get(UUID playerId) {
         return playerId == null ? null : sessions.get(playerId);
@@ -66,7 +87,30 @@ final class SessionRegistry {
     }
 
     boolean markStarting(UUID playerId) {
-        return playerId != null && startingPlayers.add(playerId);
+        return beginStarting(playerId) != null;
+    }
+
+    StartingLease beginStarting(UUID playerId) {
+        if (playerId == null) {
+            return null;
+        }
+        StartingLease lease = new StartingLease(playerId, startingGeneration.incrementAndGet(),
+                System.currentTimeMillis());
+        return startingPlayers.putIfAbsent(playerId, lease) == null ? lease : null;
+    }
+
+    StartingLease startingLease(UUID playerId) {
+        return playerId == null ? null : startingPlayers.get(playerId);
+    }
+
+    void bindStarting(UUID playerId, long generation, String pointKey, String reservationId,
+                      UUID reservationOwner) {
+        StartingLease lease = startingLease(playerId);
+        if (lease != null && lease.generation == generation) {
+            lease.pointKey = pointKey;
+            lease.reservationId = reservationId;
+            lease.reservationOwner = reservationOwner;
+        }
     }
 
     void clearStarting(UUID playerId) {
@@ -75,8 +119,37 @@ final class SessionRegistry {
         }
     }
 
+    /** 仅当仍是同一世代租约时清理，迟到回调不能清掉玩家新开始的租约。 */
+    boolean clearStarting(UUID playerId, long generation) {
+        if (playerId == null) {
+            return false;
+        }
+        StartingLease lease = startingPlayers.get(playerId);
+        return lease != null && lease.generation == generation
+                && startingPlayers.remove(playerId, lease);
+    }
+
     boolean isStarting(UUID playerId) {
-        return playerId != null && startingPlayers.contains(playerId);
+        return playerId != null && startingPlayers.containsKey(playerId);
+    }
+
+    boolean isStartingGeneration(UUID playerId, long generation) {
+        StartingLease lease = startingLease(playerId);
+        return lease != null && lease.generation == generation;
+    }
+
+    List<StartingLease> expireStarting(long now) {
+        List<StartingLease> expired = new ArrayList<StartingLease>();
+        for (StartingLease lease : startingPlayers.values()) {
+            if (now >= lease.deadline && startingPlayers.remove(lease.playerId, lease)) {
+                expired.add(lease);
+            }
+        }
+        return expired;
+    }
+
+    List<StartingLease> snapshotStarting() {
+        return new ArrayList<StartingLease>(startingPlayers.values());
     }
 
     int size() {

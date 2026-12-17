@@ -22,6 +22,33 @@
   StorageFailureRecoveryTest、MigrationMonotonicityTest、PointsShutdownFailureTest、WebTokenRedactionTest、
   BackupRestoreAtomicityTest、WebSaveRollbackTest、CommandInputValidationTest、SqlStorageConcurrencyTest、LicenseComplianceTest。
 
+## 2026-12-17 1.5.43 二次整改复验
+
+- 全量测试：`mvn -B clean verify` → **183 tests, 0 failures, 0 errors, 0 skipped**，BUILD SUCCESS。
+  在基线 169 tests 上保留全部既有测试，新增 12 个测试类（`AdminThreadAffinityTest`、`GuiFileIoAffinityTest`、
+  `YamlCloseRaceTest`、`CrashAtomicityTest`、`FoliaStartFailureCleanupTest`、`YamlIoBudgetTest`、`AutoLinkBudgetTest`、
+  `WebSecurityRegressionTest`、`GuiStateConcurrencyTest`、`BackupRestoreFileIoTest`、`CancelReloadRaceTest`、
+  `RecoveryOrderTest`）及 14 个新测试方法；`CommandTabTest` 继续覆盖 Tab 权限过滤，`AdminThreadAffinityTest` 另覆盖重置失败保留兜底与恢复 globalResetAt。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，编译 `-Xlint:all -Werror`、Checkstyle、SpotBugs、
+  OSV 依赖扫描均通过（详细结果见本地日志 `verification/logs/mvn-verify-1.5.43.log`）。
+- JDK 25 编译验证：`JAVA_HOME=/home/user/tools/jdk-25.0.5+8 mvn -B test` 或 `mvn -B verify` 使用 JaCoCo 0.8.14，
+  `--release 8` 产出字节码 major 52；JDK 8/17/25 矩阵在本地执行。
+- JaCoCo 行覆盖率（`target/site/jacoco/jacoco.csv`，1.5.43）：loot 76.7%（1294/1688）、search 63.0%（2279/3619）、storage 66.2%（1223/1847），三包合计 67.0%（4796/7154），均 ≥ 60%。
+- 主线程采样：`verification/logs/jstack-main-10samples-1.5.43.txt`，Paper 26.4 + 1.5.43 JAR 启动后对 Server thread 采样 10 次（200ms 间隔），主线程栈均不含 SqlStorage / PreparedStatement / SocketInputStream。
+- 运行限制记录（P0-02/P0-03）：`/xrs reload` 的文件 IO 已移出主线程，但当前 `reloadAllAsync` 在异步线程调用完整 `reloadAllChecked`（含快照替换），尚未拆成“异步构建快照 + 主线程一次性替换”；YAML 运行路径未逐步写入 ClaimJournal，启动时自动退款/重放恢复仍需后续接入。
+- 工作流更新稿：`.github/workflows/ci.yml`（JDK 8/17/25 矩阵、quality/OSV、构建日志 artifact、Folia/Purpur/Paper 冒烟）与
+  `release.yml`（完整验证 + 许可证检查门槛、JAR/SHA-256/构建日志资产）位于仓库文件；若远端推送凭据缺少 `workflow` scope，
+  需由具备权限的账号推送后才能在 Actions 页面声明运行结果，本文件不提前声明远端已执行。
+- 安全/线程验证证据：
+  - `AdminThreadAffinityTest`：服务器线程调用同步 SQL Storage 快速失败且无 JDBC；异步 API 只入队。
+  - `GuiFileIoAffinityTest` / `BackupRestoreFileIoTest`：GUI 保存与备份命令 tick < 50ms，文件 IO 在异步任务执行。
+  - `YamlCloseRaceTest`：close 最终快照先落盘、旧排队 writer 无副作用跳过、closed 后 saveNow 拒绝。
+  - `CrashAtomicityTest` / `RecoveryOrderTest`：WAL `BEGIN→PAID→AWARDED→COMMITTED` 恢复、回滚与幂等重放（SQL `commitLootAsync` 运行路径已写 BEGIN→PAID→AWARDED→COMMITTED，并与冷却/占位删除同事务提交；YAML 运行路径尚未逐步写入 WAL，启动自动退款/重放恢复仍为剩余风险）。
+  - `AutoLinkBudgetTest`：分片扫描单 tick < 50ms，25 个容器完整绑定；`FoliaStartFailureCleanupTest`：超时租约释放锁。
+- 服务端矩阵（1.5.43 JAR，`bash verification/run-server-matrix.sh`，日志 [verification/logs/server-matrix-2026-12-17-1.5.43.txt](verification/logs/server-matrix-2026-12-17-1.5.43.txt)）：Paper 1.8.8（Java 8）、Paper 1.16.5（Java 11）、Folia 26.3（Java 25）、Paper 26.4（Java 25）4/4 PASS（启动、`xrs reload`、`xrs status`、关服、日志扫描）。
+- 未在本轮重新声明的结论：未在本地执行 GitHub Actions 真实运行、未单独实机 Spigot/Purpur 全部组合、未覆盖全部
+  1.12.2～1.21.x 小版本；`/xrs auto` 分片与 SQL WAL 恢复目前仅有自动化测试证据，未提供实机 kill -9 脚本或日志。
+
 ## 2026-12-16 实机启动与命令冒烟
 
 被测产物：`target/XrSearch-1.5.42.jar`（本轮最终源码构建）。
@@ -41,13 +68,14 @@
 
 ## GitHub Actions 持续集成
 
-- 远端 `.github/workflows` 当前仍为旧版；本次整改的工作流更新稿（JDK 8/17/21 矩阵、quality 静态检查与 OSV 依赖扫描、Paper/Purpur/Folia 冒烟、Release 验证门槛）
-  因推送凭据缺少 `workflow` scope 无法推送，保留在本地整改提交中。未取得 Actions 页面运行结论前，本文件不声明任何远端运行结果。
-- 本地等价验证已在“2026-12-17 整改复验”记录。
+- 仓库内已提供 `.github/workflows/ci.yml`（JDK 8/17/25 测试矩阵、quality 静态检查与 OSV 依赖漏洞扫描、Paper/Purpur/Folia 冒烟）
+  与 `.github/workflows/release.yml`（完整验证与许可证检查通过后才发布）。
+- Actions 是否在远端启用并实际执行取决于仓库 Settings → Actions 及推送凭据权限；未取得 Actions 页面运行结论前，
+  本文件不声明任何远端运行结果。本地等价命令见 README“CI 与发布”。
 
 ## 自动化测试与覆盖率
 
-本地实际执行的完整测试、静态检查、依赖漏洞扫描与覆盖率结果记录在下方“2026-12-17 整改复验”章节；
+本地实际执行的完整测试、静态检查、依赖漏洞扫描与覆盖率结果记录在下方“2026-12-17 1.5.43 二次整改复验”章节；
 JaCoCo 覆盖率门槛为 `loot` / `search` / `storage` 三包行覆盖率 ≥ 60%，构建产物不入库。
 
 WebEditorServer 通过真实本机 `HttpServer` 测试覆盖路由、鉴权、限流 429、Host/Origin 校验、

@@ -2,6 +2,29 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.43 — 2026-12-17 二次整改（并发/IO/原子性）
+
+### P0 阻断项
+
+- P0-01 线程隔离：SqlStorage 在服务器主线程/区域线程拒绝 JDBC；`/xrs link`、`/xrs unlink`、`/xrs auto`、`/xrs reset`、`/xrs clean`、`/xrs reload` 等命令路径改为异步编排；启动数据库初始化与关服落盘移至 IO 线程并有界等待。
+- P0-02 文件 IO：GUI 保存改为异步原子写并校验表对象版本；`/xrs reload`、备份恢复重载与关服落盘不在主线程执行文件读写。
+- P0-03 崩溃原子性：新增 `ClaimJournal` 写前日志（BEGIN/PAID/AWARDED/COMMITTED）与恢复接口；SQL `commitLootAsync` 将冷却与跨服占位删除合并为单事务；YAML/SQL 暴露统一 WAL 异步方法。
+- P0-04 YAML 关闭竞态：`YamlStorage` 使用生命周期状态机 + `fileWriteLock` 排空在途 writer，最终快照落盘后才清内存；旧 writer 按代数失效，close 幂等、closed 后 save 拒绝。
+- P0-05 Folia 开始失败清理：`SessionRegistry` 引入 starting 租约、世代号与超时；`Scheduler.runFor` 返回空/未调度句柄、玩家退出/被踢与超时都会释放点位锁与跨服占位，迟到回调不能清新生代。
+- P0-06 权限默认关闭：`plugin.yml` 所有 `xrsearch.command.*`、`xrsearch.admin`、`xrsearch.bypass` 等管理/绕过权限默认 `false`；仅 `xrsearch.use` 保持 `true`。
+
+### P1/P2/P3
+
+- P1-01 `/xrs auto` 异步分片：按时间（8ms）与方块数（384）预算让出区域线程，取消/退出回滚未落盘点位并停止写盘。
+- P1-02 YAML 写合并：`setLastLootAsync` 50ms 合并窗口 + mutationVersion 代数，1000 次突发写入合并为一次快照并逐个回调真实结果。
+- P1-03 版本与发布：版本号统一升至 1.5.43；Release 工作流先过 quality/许可证门槛，并上传 JAR、SHA-256 与构建日志。
+- P1-04 CI：JDK 8/17/25 矩阵、质量/OSV/文档链接检查、构建日志 artifact；Action 固定完整 SHA 与最小权限。
+- P1-05 删除结果：Storage 新增 `*Checked()` 返回 `DeleteResult`；重置/清理命令只有全量成功才提示成功，失败恢复内存 globalResetAt 并保留兜底，禁止部分计数伪装成功。
+- P2-01 工具链：JaCoCo 升级 0.8.14 支持 JDK 25，JDK 9+ 启用 `--release 8`。
+- P2-02 Web 编辑器默认 `enabled: false`。
+- P2-03 回归测试：新增 12 个测试类、14 个测试方法，总数 183；覆盖线程亲和、YAML 关闭竞态、WAL 恢复、Folia 清理、分片预算、GUI/备份 IO、权限默认与 Reload 竞态。
+- P3-01/02 清理：移除调度失败在当前线程执行回调的兜底，质量工作流固定 SHA 并补齐日志归档。
+
 ## 1.5.42 — 2026-12-17 安全与可靠性整改
 
 ### 修复（P0 阻断项）

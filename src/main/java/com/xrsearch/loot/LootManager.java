@@ -1,6 +1,8 @@
 package com.xrsearch.loot;
 
 import com.xrsearch.util.FileUtil;
+import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.XrSearchContext;
 
 import java.io.File;
@@ -582,8 +584,56 @@ public class LootManager {
         }
     }
 
-    /** 保存一张表到磁盘 */
+    /**
+     * 异步原子保存（P0-02）：GUI 编辑线程只做对象身份/版本前置校验，序列化与
+     * FileUtil.saveYaml 在异步线程执行；回调真正回到调用方线程前校验表对象仍有效。
+     * 写盘失败或表已被重载/替换时回调 false，由调用方明确提示保存失败。
+     */
+    public void saveAsync(final LootTable table, final java.util.function.Consumer<Boolean> callback) {
+        final boolean accepted;
+        synchronized (this) {
+            String key = table == null ? null : table.getName().toLowerCase(Locale.ROOT);
+            accepted = table != null && tables.get(key) == table;
+            if (!accepted) {
+                logger.warning("拒绝异步保存已失效的战利品表对象: "
+                        + (table == null ? "null" : table.getName()));
+            }
+        }
+        if (!accepted) {
+            if (callback != null) {
+                callback.accept(Boolean.FALSE);
+            }
+            return;
+        }
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    final boolean ok = save(table);
+                    if (callback != null) {
+                        try {
+                            callback.accept(Boolean.valueOf(ok));
+                        } catch (Throwable ignored) {
+                            // 回调异常不影响管理器状态
+                        }
+                    }
+                }
+            });
+        } catch (Throwable failure) {
+            logger.warning("无法调度战利品表异步保存: " + failure.getMessage());
+            if (callback != null) {
+                callback.accept(Boolean.FALSE);
+            }
+        }
+    }
+
+    /** 同步保存入口保留给启动/测试/非服务器线程；服务器主线程调用会被拒绝（P0-02）。 */
     public synchronized boolean save(LootTable table) {
+        if (ServerThreads.isServerThread()) {
+            logger.warning("拒绝在服务器主线程/区域线程执行战利品表文件写入: "
+                    + (table == null ? "null" : table.getName()));
+            return false;
+        }
         if (table == null) {
             return false;
         }

@@ -342,9 +342,15 @@ class PlayerCommandModule extends CommandModuleSupport {
                 if (!player.isOnline()) {
                     return;
                 }
-                int count = plugin.getSearchManager().autoLink(
-                        player.getLocation().getBlock(), safeRadius, tableSpec);
-                messages.send(player, "command.auto-done", "count", String.valueOf(count));
+                final Block center = player.getLocation().getBlock();
+                plugin.getSearchManager().autoLinkAsync(player, center, safeRadius, tableSpec,
+                        new java.util.function.Consumer<Integer>() {
+                            @Override
+                            public void accept(Integer count) {
+                                messages.send(player, "command.auto-done",
+                                        "count", String.valueOf(count == null ? 0 : count.intValue()));
+                            }
+                        });
             }
         });
         return;
@@ -515,20 +521,70 @@ class PlayerCommandModule extends CommandModuleSupport {
                 messages.send(sender, "general.player-not-found", "player", args[2]);
                 return;
             }
-            int count = plugin.getSearchManager().resetPlayer(target, tableName);
-            messages.send(sender, "command.reset-done",
-                    "target", target.getName(), "table", tableName);
-            messages.send(sender, "command.cleaned", "count", String.valueOf(count));
+            final Player resetTarget = target;
+            plugin.getSearchManager().resetPlayerAsync(resetTarget, tableName,
+                    new java.util.function.Consumer<com.xrsearch.storage.Storage.DeleteResult>() {
+                        @Override
+                        public void accept(com.xrsearch.storage.Storage.DeleteResult result) {
+                            if (result == null || !result.success) {
+                                messages.send(sender, "general.reload-failed",
+                                        "error", "冷却删除失败，请稍后重试");
+                                return;
+                            }
+                            messages.send(sender, "command.reset-done",
+                                    "target", resetTarget.getName(), "table", tableName);
+                            messages.send(sender, "command.cleaned",
+                                    "count", String.valueOf(result.affected));
+                        }
+                    });
             return;
         }
-        int count = plugin.getSearchManager().resetTable(tableName);
-        if (tableName.equalsIgnoreCase("all")) {
-            // resetTable 只删除当前已知点位的记录；数据库里可能还有已删除点位的孤儿记录，
-            // 这里一并清空，并把实际删除数量合并进提示。
-            count += plugin.getStorage().clearAll();
-        }
-        messages.send(sender, "command.reset-done", "target", "全体玩家", "table", tableName);
-        messages.send(sender, "command.cleaned", "count", String.valueOf(count));
+        plugin.getSearchManager().resetTableAsync(tableName,
+                new java.util.function.Consumer<com.xrsearch.storage.Storage.DeleteResult>() {
+                    @Override
+                    public void accept(final com.xrsearch.storage.Storage.DeleteResult result) {
+                        if (result == null || !result.success) {
+                            messages.send(sender, "general.reload-failed",
+                                    "error", "冷却删除失败，请稍后重试");
+                            return;
+                        }
+                        if (!tableName.equalsIgnoreCase("all")) {
+                            messages.send(sender, "command.reset-done",
+                                    "target", "全体玩家", "table", tableName);
+                            messages.send(sender, "command.cleaned",
+                                    "count", String.valueOf(result.affected));
+                            return;
+                        }
+                        // resetTable 只删除当前已知点位；all 还需在异步线程清空数据库孤儿记录，
+                        // 只有 clearAll 确认全量成功后才提示成功（P0-01/P1-05）。
+                        Scheduler.runAsync(new Runnable() {
+                            @Override
+                            public void run() {
+                                final com.xrsearch.storage.Storage.DeleteResult cleared =
+                                        plugin.getStorage().clearAllChecked();
+                                Runnable finish = new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (!cleared.success) {
+                                            messages.send(sender, "general.reload-failed",
+                                                    "error", "冷却清空失败，请稍后重试");
+                                            return;
+                                        }
+                                        messages.send(sender, "command.reset-done",
+                                                "target", "全体玩家", "table", tableName);
+                                        messages.send(sender, "command.cleaned",
+                                                "count", String.valueOf(result.affected + cleared.affected));
+                                    }
+                                };
+                                try {
+                                    Scheduler.run(finish);
+                                } catch (Throwable refused) {
+                                    plugin.getLogger().warning("重置结果回调调度失败: " + refused.getMessage());
+                                }
+                            }
+                        });
+                    }
+                });
     }
 
     private void handlePoints(CommandSender sender, String[] args) {

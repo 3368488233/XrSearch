@@ -19,6 +19,7 @@ import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -233,7 +234,7 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
     private void sendHelp(CommandSender sender, int requestedPage) {
         Messages messages = plugin.getMessages();
         List<String[]> visible = new ArrayList<String[]>();
-        boolean admin = sender.hasPermission("xrsearch.admin");
+        boolean admin = sender instanceof ConsoleCommandSender || sender.hasPermission("xrsearch.admin");
         for (String[] line : HELP) {
             // 总权限 xrsearch.admin 的子权限在大多数权限插件里会展开；这里再显式判断一次，
             // 避免某些只返回精确节点、不展开 children 的权限实现把管理员帮助裁掉。
@@ -262,8 +263,13 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
         messages.sendRaw(sender, "command.help-footer");
     }
 
+    private boolean trustedConsole(CommandSender sender) {
+        return sender instanceof ConsoleCommandSender;
+    }
+
     private boolean require(CommandSender sender, String permission) {
-        if (sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin")) {
+        if (trustedConsole(sender)
+                || sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin")) {
             return true;
         }
         plugin.getMessages().send(sender, "general.no-permission");
@@ -292,7 +298,8 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
             // 兼容无发送者的内部/旧测试调用；真实命令入口 sender 永不为 null。
             return true;
         }
-        return sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin");
+        return trustedConsole(sender)
+                || sender.hasPermission(permission) || sender.hasPermission("xrsearch.admin");
     }
 
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {

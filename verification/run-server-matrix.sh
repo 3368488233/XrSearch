@@ -69,10 +69,9 @@ run_one() {
   local old
   old="$(ls -1 "$dir"/plugins/XrSearch-*.jar 2>/dev/null | head -n1 || true)"
   if [ -n "$old" ] && [ "$(cd "$(dirname "$old")" && pwd)/$(basename "$old")" != "$JAR" ]; then
-    cp -f "$JAR" "$old"
-  else
-    cp -f "$JAR" "$dir/plugins/$(basename "$JAR")"
+    rm -f "$old"
   fi
+  cp -f "$JAR" "$dir/plugins/$(basename "$JAR")"
   printf 'eula=true\n' > "$dir/eula.txt"
   local stamp log fifo pid status=0
   stamp="$(date +%s)"

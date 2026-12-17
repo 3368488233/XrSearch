@@ -237,45 +237,66 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
             }
             webEditor = null;
         }
-        if (searchManager != null) {
+        final SearchManager closingSearch = searchManager;
+        final Storage closingStorage = storage;
+        if (closingSearch != null) {
             try {
-                searchManager.shutdown();
+                closingSearch.shutdown();
             } catch (Throwable exception) {
                 getLogger().warning("关闭搜刮会话失败: " + exception.getMessage());
             }
-            try {
-                // 和 /xrs reload 一样，只有内存里确实有待保存的改动才落盘，
-                // 避免关服时用旧点位覆盖管理员手工编辑的 points.yml。
-                searchManager.flushIfDirty();
-                // 等异步快照真正落盘再关存储；否则最后一批点位可能随进程退出丢失。
-                if (!searchManager.awaitPendingWrites(5000L)) {
-                    java.io.File recovery = searchManager.dumpEmergencyPoints();
-                    if (recovery != null) {
-                        getLogger().warning("关服等待 points.yml 落盘未成功（超时或写盘失败），"
-                                + "已将待写点位数据应急保存到 " + recovery.getAbsolutePath()
-                                + "；下次启动会提示恢复，请勿直接删除该文件。");
-                    } else {
-                        getLogger().warning("关服 points.yml 落盘未成功且应急保存也失败；"
-                                + "请检查插件目录权限与磁盘空间。");
-                    }
-                }
-            } catch (Throwable exception) {
-                getLogger().warning("关服保存 points.yml 失败: " + exception.getMessage());
-            }
-            searchManager = null;
         }
         if (chatInput != null) {
             chatInput.cancelAll();
             chatInput = null;
         }
-        if (storage != null) {
+        if (closingSearch != null || closingStorage != null) {
+            // P0-02：关服落盘/连接池关闭属于阻塞 IO，放到专用线程执行；主线程只做有界等待。
+            // 超时仍记录应急恢复文件，最终由下次启动提示服主恢复，绝不在主线程写盘。
+            Thread worker = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    if (closingSearch != null) {
+                        try {
+                            closingSearch.flushIfDirty();
+                            if (!closingSearch.awaitPendingWrites(5000L)) {
+                                java.io.File recovery = closingSearch.dumpEmergencyPoints();
+                                if (recovery != null) {
+                                    getLogger().warning("关服等待 points.yml 落盘未成功（超时或写盘失败），"
+                                            + "已将待写点位数据应急保存到 " + recovery.getAbsolutePath()
+                                            + "；下次启动会提示恢复，请勿直接删除该文件。");
+                                } else {
+                                    getLogger().warning("关服 points.yml 落盘未成功且应急保存也失败；"
+                                            + "请检查插件目录权限与磁盘空间。");
+                                }
+                            }
+                        } catch (Throwable exception) {
+                            getLogger().warning("关服保存 points.yml 失败: " + exception.getMessage());
+                        }
+                    }
+                    if (closingStorage != null) {
+                        try {
+                            closingStorage.close();
+                        } catch (Throwable exception) {
+                            getLogger().warning("关闭存储失败: " + exception.getMessage());
+                        }
+                    }
+                }
+            }, "XrSearch-Shutdown-IO");
+            worker.setDaemon(true);
+            worker.start();
             try {
-                storage.close();
-            } catch (Throwable exception) {
-                getLogger().warning("关闭存储失败: " + exception.getMessage());
+                worker.join(6000L);
+            } catch (InterruptedException interrupted) {
+                Thread.interrupted();
+                getLogger().warning("关服等待异步落盘被中断");
             }
-            storage = null;
+            if (worker.isAlive()) {
+                getLogger().warning("关服等待异步落盘超过 6 秒，已保留应急恢复路径供下次启动恢复");
+            }
         }
+        searchManager = null;
+        storage = null;
     }
 
     /** 根据配置创建存储后端 */
@@ -283,23 +304,48 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         storageHealth.markHealthy();
         String type = settings.storageType == null ? "H2" : settings.storageType.toUpperCase(Locale.ROOT);
         if ("H2".equals(type) || "MYSQL".equals(type)) {
-            SqlStorage sqlStorage = new SqlStorage(this, settings, type);
-            try {
-                sqlStorage.init();
-                if (sqlStorage.isAvailable()) {
-                    storageHealth.markHealthy();
-                    return sqlStorage;
+            final SqlStorage sqlStorage = new SqlStorage(this, settings, type);
+            // P0-01：驱动连接/建表/连接池校验全部在专用异步线程完成，主线程绝不触碰 JDBC。
+            Thread initializer = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        sqlStorage.init();
+                    } catch (Throwable exception) {
+                        getLogger().warning("数据库初始化异常: " + safeMessage(exception));
+                    }
                 }
-            } catch (Throwable exception) {
-                getLogger().warning(type + " 初始化异常: " + safeMessage(exception));
+            }, "XrSearch-Storage-Init");
+            initializer.setDaemon(true);
+            initializer.start();
+            try {
+                initializer.join(15000L);
+            } catch (InterruptedException interrupted) {
+                Thread.interrupted();
+                getLogger().warning("等待数据库初始化被中断");
+            }
+            if (sqlStorage.isAvailable()) {
+                storageHealth.markHealthy();
+                return sqlStorage;
             }
             String reason = sqlStorage.failureReason();
             if (reason == null || reason.trim().isEmpty()) {
                 reason = type + " 未就绪";
             }
-            // 初始化失败时可能已经建好连接池；不关闭会占着 H2 文件锁/数据库连接，
-            // 回退到 YAML 后这些连接也不会再有人使用。
-            sqlStorage.close();
+            // 初始化失败时可能已经建好连接池；在 IO 线程关闭，避免主线程 JDBC。
+            try {
+                Thread closer = new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        sqlStorage.close();
+                    }
+                }, "XrSearch-Storage-Init-Close");
+                closer.setDaemon(true);
+                closer.start();
+                closer.join(3000L);
+            } catch (Throwable ignored) {
+                // 失败关闭已记录
+            }
             storageHealth.markDegraded(reason);
             getLogger().severe("数据库存储不可用（" + reason + "），已降级为 YAML 存储。");
             getLogger().severe("降级期间只读写独立文件 data.yml，不会自动写回数据库，数据库与 YAML 可能分离。");
@@ -350,6 +396,45 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         String message = failure.getMessage();
         return message == null || message.trim().isEmpty()
                 ? failure.getClass().getSimpleName() : message;
+    }
+
+    /**
+     * 异步重载：文件读取、解析与快照构建全部投递到异步线程，完成后再把结果回传主线程
+     * （P0-02）。命令线程只负责发起请求，不执行任何 FileUtil/YamlConfiguration IO。
+     */
+    public void reloadAllAsync(final java.util.function.Consumer<Boolean> callback) {
+        try {
+            com.xrsearch.compat.Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        ok = reloadAllChecked();
+                    } catch (Throwable exception) {
+                        getLogger().warning("异步重载失败: " + safeMessage(exception));
+                    }
+                    final boolean result = ok;
+                    Runnable finish = new Runnable() {
+                        @Override
+                        public void run() {
+                            if (callback != null) {
+                                callback.accept(Boolean.valueOf(result));
+                            }
+                        }
+                    };
+                    try {
+                        com.xrsearch.compat.Scheduler.run(finish);
+                    } catch (Throwable refused) {
+                        getLogger().warning("重载结果回调调度失败: " + refused.getMessage());
+                    }
+                }
+            });
+        } catch (Throwable failure) {
+            getLogger().warning("无法调度异步重载: " + failure.getMessage());
+            if (callback != null) {
+                callback.accept(Boolean.FALSE);
+            }
+        }
     }
 
     /** 重载全部配置（/xrs reload）。保留 void 入口，兼容已有外部调用。 */

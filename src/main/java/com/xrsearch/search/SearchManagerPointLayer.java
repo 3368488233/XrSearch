@@ -49,6 +49,12 @@ import java.util.logging.Level;
  * </ul>
  */
 abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
+    /** 进行中的分片自动绑定：玩家退出/取消时按 UUID 中止并回滚已加入的点位（P1-01）。 */
+    private final Map<UUID, AutoLinkTask> activeAutoLinkTasks =
+            new ConcurrentHashMap<UUID, AutoLinkTask>();
+    /** 单个分片的最大耗时预算与方块读数预算：保证 32 半径压力下 tick 仍 <= 50ms。 */
+    private static final long AUTO_LINK_SLICE_BUDGET_NANOS = 8_000_000L;
+    private static final int AUTO_LINK_SLICE_BLOCKS = 384;
 
     /** 根据方块找搜刮点（双箱子会检查另一半） */
     public SearchPoint getPoint(Block block) {
@@ -275,6 +281,285 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         return count;
     }
 
+
+    /**
+     * /xrs auto 的异步分片入口（P1-01）：每 tick 只在玩家区域线程读取有限方块，
+     * 超过时间/数量预算立即让出线程；全部完成后再异步清理旧冷却、回主线程保存。
+     * 取消或玩家退出时回滚本次已加入的内存点位且不再写盘。
+     */
+    public void autoLinkAsync(final Player player, final Block center, final int radiusRaw,
+                              String table, final java.util.function.Consumer<Integer> done) {
+        if (player == null || center == null || center.getWorld() == null
+                || table == null || table.trim().isEmpty()) {
+            if (done != null) {
+                done.accept(0);
+            }
+            return;
+        }
+        final String canonical = SearchPoint.canonicalTable(table);
+        if (canonical == null || canonical.isEmpty()) {
+            if (done != null) {
+                done.accept(0);
+            }
+            return;
+        }
+        final int radius = Math.max(1, Math.min(32, radiusRaw));
+        final World world = center.getWorld();
+        int worldMinY = 0;
+        try {
+            Object value = world.getClass().getMethod("getMinHeight").invoke(world);
+            if (value instanceof Integer) {
+                worldMinY = ((Integer) value).intValue();
+            }
+        } catch (Throwable ignored) {
+            // 1.8 世界最低为 0
+        }
+        AutoLinkTask task = new AutoLinkTask(player, world, canonical,
+                center.getX() - radius, center.getX() + radius,
+                Math.max(worldMinY, center.getY() - radius),
+                Math.min(world.getMaxHeight() - 1, center.getY() + radius),
+                center.getZ() - radius, center.getZ() + radius, done);
+        AutoLinkTask previous = activeAutoLinkTasks.put(player.getUniqueId(), task);
+        if (previous != null) {
+            previous.cancel(false);
+        }
+        task.scheduleNext();
+    }
+
+    /** 取消某玩家进行中的 auto 扫描（退出/取消命令），回滚未落盘点位且不再写盘。 */
+    public void cancelAutoLink(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        AutoLinkTask task = activeAutoLinkTasks.get(playerId);
+        if (task != null) {
+            task.cancel(true);
+        }
+    }
+
+    private final class AutoLinkTask implements Runnable {
+        final Player player;
+        final World world;
+        final String table;
+        final int minX;
+        final int maxX;
+        final int minY;
+        final int maxY;
+        final int minZ;
+        final int maxZ;
+        final java.util.function.Consumer<Integer> done;
+        final List<String> newKeys = new ArrayList<String>();
+        int x;
+        int z;
+        int y;
+        int scanned;
+        int count;
+        boolean capped;
+        boolean scanLimited;
+        boolean cancelled;
+        boolean finished;
+        boolean chunkChecked;
+        boolean chunkLoaded;
+
+        AutoLinkTask(Player player, World world, String table,
+                     int minX, int maxX, int minY, int maxY, int minZ, int maxZ,
+                     java.util.function.Consumer<Integer> done) {
+            this.player = player;
+            this.world = world;
+            this.table = table;
+            this.minX = minX;
+            this.x = minX;
+            this.maxX = maxX;
+            this.minY = minY;
+            this.maxY = maxY;
+            this.minZ = minZ;
+            this.z = minZ;
+            this.maxZ = maxZ;
+            this.y = minY;
+            this.done = done;
+        }
+
+        void scheduleNext() {
+            if (cancelled || finished) {
+                return;
+            }
+            try {
+                Scheduler.TaskHandle handle = Scheduler.runLaterFor(player, this, 1L);
+                if (handle == null || !handle.isScheduled()) {
+                    cancel(false);
+                    finishCancelled();
+                }
+            } catch (Throwable failure) {
+                cancel(false);
+                finishCancelled();
+            }
+        }
+
+        @Override
+        public void run() {
+            if (cancelled || finished) {
+                return;
+            }
+            if (player == null || !player.isOnline()) {
+                cancel(true);
+                return;
+            }
+            long deadline = System.nanoTime() + AUTO_LINK_SLICE_BUDGET_NANOS;
+            int sliceReads = 0;
+            try {
+                loop:
+                while (x <= maxX) {
+                    if (!chunkChecked) {
+                        chunkChecked = true;
+                        chunkLoaded = world.isChunkLoaded(x >> 4, z >> 4);
+                    }
+                    if (!chunkLoaded) {
+                        advanceColumn();
+                        continue;
+                    }
+                    while (y <= maxY) {
+                        if (sliceReads >= AUTO_LINK_SLICE_BLOCKS || System.nanoTime() >= deadline) {
+                            break loop;
+                        }
+                        sliceReads++;
+                        if (++scanned > MAX_AUTO_LINK_SCAN) {
+                            scanLimited = true;
+                            break loop;
+                        }
+                        Block block = world.getBlockAt(x, y, z);
+                        Material type = block.getType();
+                        y++;
+                        if (!settings.isAllowedBlock(type)) {
+                            continue;
+                        }
+                        if (getPoint(block) != null) {
+                            continue;
+                        }
+                        SearchPoint point = new SearchPoint(world.getName(), x, y - 1, z, table);
+                        point.setTier("");
+                        points.put(point.key(), point);
+                        newKeys.add(point.key());
+                        count++;
+                        if (count >= MAX_AUTO_LINK_POINTS) {
+                            capped = true;
+                            break loop;
+                        }
+                    }
+                    advanceColumn();
+                }
+            } catch (Throwable exception) {
+                plugin.getLogger().warning("/xrs auto 分片扫描中断，将回滚本次未落盘点位: "
+                        + exception.getMessage());
+                cancel(false);
+                finishCancelled();
+                return;
+            }
+            if (x <= maxX && !capped && !scanLimited) {
+                scheduleNext();
+                return;
+            }
+            finishScan();
+        }
+
+        private void advanceColumn() {
+            y = minY;
+            chunkChecked = false;
+            chunkLoaded = false;
+            z++;
+            if (z > maxZ) {
+                z = minZ;
+                x++;
+            }
+        }
+
+        private void finishScan() {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            activeAutoLinkTasks.remove(player.getUniqueId(), this);
+            if (capped) {
+                plugin.getLogger().warning("/xrs auto 达到单次上限 " + MAX_AUTO_LINK_POINTS
+                        + " 个点位，扫描已停止；请缩小半径后分批执行。");
+            }
+            if (scanLimited) {
+                plugin.getLogger().warning("/xrs auto 达到单次扫描上限 " + MAX_AUTO_LINK_SCAN
+                        + " 个方块，扫描已停止；请缩小半径后分批执行。");
+            }
+            final List<String> keys = new ArrayList<String>(newKeys);
+            final int result = count;
+            if (keys.isEmpty()) {
+                if (done != null) {
+                    done.accept(Integer.valueOf(0));
+                }
+                return;
+            }
+            // JDBC 删除必须在后台线程；完成后回玩家区域线程清兜底并保存。
+            try {
+                Scheduler.runAsync(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            storage.removePoints(keys);
+                        } catch (Throwable exception) {
+                            plugin.getLogger().warning("/xrs auto 清理旧冷却失败: " + exception.getMessage());
+                        }
+                        try {
+                            Scheduler.runFor(player, new Runnable() {
+                                @Override
+                                public void run() {
+                                    clearFallbackForPoints(new HashSet<String>(keys));
+                                    if (result > 0) {
+                                        save();
+                                    }
+                                    if (done != null) {
+                                        done.accept(Integer.valueOf(result));
+                                    }
+                                }
+                            });
+                        } catch (Throwable ignored) {
+                            // 玩家退出，未落盘点位由 logout 取消/下次重试
+                        }
+                    }
+                });
+            } catch (Throwable failure) {
+                clearFallbackForPoints(new HashSet<String>(keys));
+                if (done != null) {
+                    done.accept(Integer.valueOf(result));
+                }
+            }
+        }
+
+        void cancel(boolean rollback) {
+            if (cancelled) {
+                return;
+            }
+            cancelled = true;
+            activeAutoLinkTasks.remove(player == null ? null : player.getUniqueId(), this);
+            if (rollback) {
+                for (String key : newKeys) {
+                    SearchPoint removed = points.get(key);
+                    if (removed != null) {
+                        points.remove(key, removed);
+                    }
+                }
+                clearFallbackForPoints(new HashSet<String>(newKeys));
+                newKeys.clear();
+                count = 0;
+            }
+        }
+
+        void finishCancelled() {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            if (done != null) {
+                done.accept(Integer.valueOf(0));
+            }
+        }
+    }
+
     /**
      * 自动扫描附近容器并绑定。
      *
@@ -364,17 +649,9 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         // 同时清理内存兜底：否则存储恢复正常后，readLastLoot 仍可能返回旧的兜底时间，
         // 让刚自动绑定的箱子继承一份已经不存在的冷却。
         if (!newKeys.isEmpty()) {
-            try {
-                storage.removePoints(newKeys);
-            } catch (Throwable exception) {
-                // 冷却清理失败不能阻断点位落盘；旧冷却最多让这批点暂时不可搜，
-                // 管理员可用 /xrs reset 清理，不能把整批新绑定丢掉。
-                plugin.getLogger().warning("/xrs auto 清理旧冷却失败: " + exception.getMessage());
-            } finally {
-                // 无论存储删除是否抛异常，内存兜底都必须清掉；否则存储恢复后
-                // readLastLoot() 仍可能取到已经不存在的旧冷却，让新绑定点继续不可搜。
-                clearFallbackForPoints(new HashSet<String>(newKeys));
-            }
+            // removeCooldownsQuietly 在服务器线程只入队异步删除；禁止同步 JDBC。
+            removeCooldownsQuietly(newKeys, "/xrs auto 清理旧冷却");
+            clearFallbackForPoints(new HashSet<String>(newKeys));
         }
         // 批量绑定只在最后写一次 points.yml
         if (count > 0) {
@@ -390,13 +667,8 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         boolean hadMapping = points.virtualRemove(key) != null;
         // 即使映射不存在也要清冷却：虚拟映射可能因 1 万条上限被拒绝，
         // 但冷却先写进了 Storage；方块被管理员拆掉后若不清，同一坐标的新方块会继承旧冷却。
-        try {
-            storage.removePoints(java.util.Collections.singletonList(key));
-        } catch (Throwable exception) {
-            // 拆方块后的清理是尽力而为：存储异常不能把延迟任务打断，也不能让
-            // 已经失效的 virtual-tables 映射继续留在内存里。
-            plugin.getLogger().warning("清理虚拟点位冷却失败: " + exception.getMessage());
-        }
+        // 事件线程不得执行 JDBC；服务器线程自动转异步删除并保留失败日志。
+        removeCooldownsQuietly(java.util.Collections.singletonList(key), "清理虚拟点位冷却");
         clearFallbackForPoint(key);
         if (hadMapping) {
             save();
@@ -474,7 +746,95 @@ abstract class SearchManagerPointLayer extends SearchManagerDataLayer {
         return count;
     }
 
-    /** 表名是否存在（用于清理失效绑定） */
+    /**
+     * 异步清理失效点位/虚拟点（P0-01/P1-05）：内存变更在调用线程完成并保存；
+     * 冷却删除在异步线程执行，只有全部确认成功才回主线程清兜底并回调非负计数。
+     * 失败回调 -1，命令层不得发送“已清理”成功提示。
+     */
+    public synchronized void cleanInvalidAsync(final java.util.function.Consumer<Integer> callback) {
+        int count = 0;
+        final Set<String> removedKeys = new HashSet<String>();
+        final Set<String> changedKeys = new HashSet<String>();
+        java.util.Iterator<SearchPoint> iterator = points.values().iterator();
+        while (iterator.hasNext()) {
+            SearchPoint point = iterator.next();
+            List<String> valid = new ArrayList<String>();
+            for (String name : point.getTableNames()) {
+                if (plugin.getLootManager().getTable(name) != null) {
+                    valid.add(name);
+                }
+            }
+            if (valid.isEmpty()) {
+                if (points.remove(point.key(), point)) {
+                    removedKeys.add(point.key());
+                    count++;
+                }
+            } else if (valid.size() != point.getTableNames().size()) {
+                String oldPrimary = point.getPrimaryTable();
+                point.setTable(join(valid));
+                if (oldPrimary != null && !oldPrimary.equalsIgnoreCase(point.getPrimaryTable())) {
+                    point.setGlobalResetAt(0L);
+                    changedKeys.add(point.key());
+                }
+                count++;
+            }
+        }
+        final Set<String> virtualRemoved = new HashSet<String>();
+        boolean virtualChanged = false;
+        java.util.Iterator<Map.Entry<String, String>> virtualIterator = points.virtualEntrySet().iterator();
+        while (virtualIterator.hasNext()) {
+            Map.Entry<String, String> entry = virtualIterator.next();
+            if (entry.getValue() != null && allTablesExist(entry.getValue())) {
+                continue;
+            }
+            if (points.virtualRemove(entry.getKey(), entry.getValue())) {
+                virtualRemoved.add(entry.getKey());
+                virtualChanged = true;
+                count++;
+            }
+        }
+        final int total = count;
+        if (count > 0 || virtualChanged) {
+            save();
+        }
+        final java.util.List<String> deleteKeys = new ArrayList<String>();
+        deleteKeys.addAll(removedKeys);
+        deleteKeys.addAll(changedKeys);
+        deleteKeys.addAll(virtualRemoved);
+        if (deleteKeys.isEmpty()) {
+            if (callback != null) {
+                callback.accept(Integer.valueOf(total));
+            }
+            return;
+        }
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = storage.removePointsChecked(deleteKeys).success;
+                    final boolean success = ok;
+                    runOnMain(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (success) {
+                                clearFallbackForPoints(removedKeys);
+                                clearFallbackForPoints(changedKeys);
+                                clearFallbackForPoints(virtualRemoved);
+                            }
+                            if (callback != null) {
+                                callback.accept(Integer.valueOf(success ? total : -1));
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            if (callback != null) {
+                callback.accept(Integer.valueOf(-1));
+            }
+        }
+    }
+
     public synchronized int cleanInvalid() {
         int count = 0;
         Set<String> removedKeys = new HashSet<String>();

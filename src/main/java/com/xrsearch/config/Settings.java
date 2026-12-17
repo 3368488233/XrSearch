@@ -123,7 +123,7 @@ public final class Settings {
     public final Map<String, String> craftEngineAutoLink = new LinkedHashMap<String, String>();
 
     // 网页编辑器
-    public boolean webEditorEnabled = true;
+    public boolean webEditorEnabled = false;
     public String webEditorBind = "127.0.0.1";
     public int webEditorPort = 8765;
     public String webEditorToken = "";
@@ -676,7 +676,7 @@ public final class Settings {
         loadAutoLink(config.getConfigurationSection("hooks.craftengine-auto-link"),
                 craftEngineAutoLink, "CraftEngine");
 
-        webEditorEnabled = config.getBoolean("web-editor.enabled", true);
+        webEditorEnabled = config.getBoolean("web-editor.enabled", false);
         webEditorBind = limit(text(config, "web-editor.bind", "127.0.0.1"), 128).trim();
         if (webEditorBind.isEmpty()) {
             webEditorBind = "127.0.0.1";

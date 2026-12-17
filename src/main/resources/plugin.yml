@@ -1,6 +1,6 @@
 name: XrSearch
 main: com.xrsearch.XrSearch
-version: 1.5.42
+version: 1.5.43
 api-version: '1.13'
 folia-supported: true
 description: 纯容器搜刮系统，仿三角洲品质节奏，支持 1.8 - 26.4
@@ -22,7 +22,7 @@ commands:
 permissions:
   xrsearch.*:
     description: 全部权限
-    default: op
+    default: false
     children:
       xrsearch.admin: true
       xrsearch.use: true
@@ -51,7 +51,7 @@ permissions:
     default: false
   xrsearch.admin:
     description: 管理员总权限
-    default: op
+    default: false
     children:
       xrsearch.command.spill: true
       xrsearch.command.reload: true
@@ -74,52 +74,52 @@ permissions:
     default: true
   xrsearch.bypass:
     description: 无视搜刮冷却
-    default: op
+    default: false
   xrsearch.command.spill:
     description: 允许在指定位置洒出战利品
-    default: op
+    default: false
   xrsearch.command.give:
     description: 允许把战利品强制给予玩家
-    default: op
+    default: false
   xrsearch.command.reload:
     description: 允许重载插件
-    default: op
+    default: false
   xrsearch.command.reset:
     description: 允许重置搜刮冷却
-    default: op
+    default: false
   xrsearch.command.create:
     description: 允许创建战利品表
-    default: op
+    default: false
   xrsearch.command.delete:
     description: 允许删除战利品表
-    default: op
+    default: false
   xrsearch.command.link:
     description: 允许绑定搜刮点
-    default: op
+    default: false
   xrsearch.command.unlink:
     description: 允许解绑搜刮点
-    default: op
+    default: false
   xrsearch.command.manage:
     description: 允许增删战利品条目
-    default: op
+    default: false
   xrsearch.command.list:
     description: 允许查看表列表
-    default: op
+    default: false
   xrsearch.command.info:
     description: 允许查看表详情
-    default: op
+    default: false
   xrsearch.command.edit:
     description: 允许打开编辑器
-    default: op
+    default: false
   xrsearch.command.clean:
     description: 允许清理过期数据
-    default: op
+    default: false
   xrsearch.command.debug:
     description: 允许调试
-    default: op
+    default: false
   xrsearch.command.backup:
     description: 允许备份与恢复配置
-    default: op
+    default: false
   xrsearch.command.migrate:
     description: 允许把 data.yml 合并到数据库
-    default: op
+    default: false

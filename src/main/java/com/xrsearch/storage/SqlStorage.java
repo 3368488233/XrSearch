@@ -1,6 +1,7 @@
 package com.xrsearch.storage;
 
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.SettingsSnapshot;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.ConfigurationSection;
@@ -94,6 +95,7 @@ public final class SqlStorage implements Storage {
             new ConcurrentHashMap<String, Long>();
     /** 失败批次持久化重试日志（简单 outbox），重启后由 init 重新入队。 */
     private final File outboxFile;
+    private final ClaimJournal claimJournal;
     private final Object outboxLock = new Object();
     private final AtomicBoolean queueFullWarned = new AtomicBoolean(false);
     /** 同一时间只排一个刷盘任务，避免并发写各自触发无意义的后台任务。 */
@@ -157,6 +159,7 @@ public final class SqlStorage implements Storage {
         this.plugin = plugin;
         this.dataFolder = dataFolder;
         this.outboxFile = new File(dataFolder, "sql-retry-outbox.log");
+        this.claimJournal = new ClaimJournal(new File(dataFolder, "claims.journal"), logger);
         this.logger = logger;
         this.dialect = "H2".equalsIgnoreCase(type) ? Dialect.H2 : Dialect.MYSQL;
         String prefix = prefixRaw == null ? "xrsearch_" : prefixRaw.trim();
@@ -718,6 +721,11 @@ public final class SqlStorage implements Storage {
         if (closed) {
             throw new SQLException("存储已关闭");
         }
+        // P0-01：服务器主线程/区域线程绝对不能触碰 JDBC（包括 driver.connect、isValid、
+        // prepareStatement、execute*）。命令与搜刮热路径必须先在异步调度器执行。
+        if (ServerThreads.isServerThread()) {
+            throw new SQLException("禁止在服务器主线程/区域线程执行 JDBC（调用方必须先异步调度）");
+        }
         // 同时借出的连接数必须有上限：只限制空闲池大小挡不住瞬时并发新建连接。
         boolean acquired;
         try {
@@ -780,21 +788,8 @@ public final class SqlStorage implements Storage {
         }
     }
 
-    /** 服务器主线程/区域线程判定：只用于选择非阻塞取连接路径，不改变异步语义。 */
     private static boolean isServerThread() {
-        try {
-            if (Bukkit.getServer() != null && Bukkit.isPrimaryThread()) {
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // 纯 JVM 测试没有服务端实例，按后台线程处理。
-        }
-        String name = Thread.currentThread().getName();
-        if (name == null) {
-            return false;
-        }
-        String lower = name.toLowerCase(java.util.Locale.ROOT);
-        return lower.contains("server thread") || lower.contains("region") || lower.contains("folia");
+        return ServerThreads.isServerThread();
     }
 
     private void startFlushTimer() {
@@ -1169,6 +1164,176 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
+    public void beginClaimAsync(final String operationId, final UUID owner, final String pointKey,
+                                final long lootTime, final double cost,
+                                final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.begin(operationId, owner, pointKey, lootTime, cost));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimPaidAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimStateAsync(operationId, ClaimJournal.State.PAID, callback);
+    }
+
+    @Override
+    public void markClaimAwardedAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimStateAsync(operationId, ClaimJournal.State.AWARDED, callback);
+    }
+
+    private void markClaimStateAsync(final String operationId, final ClaimJournal.State state,
+                                     final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.mark(operationId, state));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void commitClaimAsync(final String operationId, final long lootTime,
+                                 final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.commit(operationId, lootTime));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void rollbackClaimAsync(final String operationId, final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.rollback(operationId));
+            }
+        }, callback);
+    }
+
+    @Override
+    public java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
+        return claimJournal.pending();
+    }
+
+    private void runClaimJournalTask(final java.util.concurrent.Callable<Boolean> task,
+                                     final Consumer<Boolean> callback) {
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok;
+                    try {
+                        ok = Boolean.TRUE.equals(task.call());
+                    } catch (Throwable failure) {
+                        ok = false;
+                    }
+                    notifyCallback(callback, ok);
+                }
+            });
+        } catch (Throwable failure) {
+            notifyAsyncFalse(callback);
+        }
+    }
+
+    /**
+     * P0-03：SQL 原子结算。冷却写入、一次性点位标记（由 loot_time 表达）与跨服占位删除
+     * 在同一 JDBC 事务内提交；任一步失败一律回滚，绝不出现“占位已删但冷却没写”。
+     */
+    @Override
+    public void commitLootAsync(final UUID owner, final String pointKey, final long time,
+                                final String operationId, final Consumer<Boolean> callback) {
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = commitLootSync(owner, pointKey, time, operationId);
+                    notifyCallback(callback, ok);
+                }
+            });
+        } catch (Throwable failure) {
+            notifyAsyncFalse(callback);
+        }
+    }
+
+    private boolean commitLootSync(UUID owner, String pointKey, long time, String operationId) {
+        if (owner == null || pointKey == null || !available || closed) {
+            return false;
+        }
+        synchronized (flushMonitor) {
+            Connection connection = null;
+            PreparedStatement statement = null;
+            PreparedStatement delete = null;
+            boolean oldAutoCommit = true;
+            try {
+                if (operationId != null) {
+                    if (!claimJournal.begin(operationId, owner, pointKey, time, 0.0D)
+                            || !claimJournal.mark(operationId, ClaimJournal.State.PAID)
+                            || !claimJournal.mark(operationId, ClaimJournal.State.AWARDED)) {
+                        return false;
+                    }
+                }
+                connection = open(false);
+                oldAutoCommit = connection.getAutoCommit();
+                connection.setAutoCommit(false);
+                String sql = dialect == Dialect.H2
+                        ? "MERGE INTO " + table + " (uuid, point_key, loot_time) KEY (uuid, point_key) VALUES (?, ?, ?)"
+                        : "INSERT INTO " + table + " (uuid, point_key, loot_time) VALUES (?, ?, ?) "
+                                + "ON DUPLICATE KEY UPDATE loot_time = VALUES(loot_time)";
+                statement = timed(connection.prepareStatement(sql));
+                statement.setString(1, owner.toString());
+                statement.setString(2, pointKey);
+                statement.setLong(3, time);
+                statement.executeUpdate();
+                if (operationId != null) {
+                    delete = timed(connection.prepareStatement(
+                            "DELETE FROM " + table + "_reservations WHERE owner_uuid = ? AND point_key = ? AND operation_id = ?"));
+                    delete.setString(1, owner.toString());
+                    delete.setString(2, pointKey);
+                    delete.setString(3, operationId);
+                    delete.executeUpdate();
+                }
+                connection.commit();
+                if (operationId != null) {
+                    claimJournal.commit(operationId, time);
+                }
+                return true;
+            } catch (Throwable failure) {
+                warnStorage("原子提交冷却/占位失败", failure);
+                if (operationId != null) {
+                    claimJournal.rollback(operationId);
+                }
+                if (connection != null) {
+                    try {
+                        connection.rollback();
+                    } catch (Throwable ignored) {
+                        // 连接可能已断开
+                    }
+                }
+                discard(connection);
+                connection = null;
+                return false;
+            } finally {
+                closeQuietly(delete);
+                closeQuietly(statement);
+                if (connection != null) {
+                    try {
+                        connection.setAutoCommit(oldAutoCommit);
+                    } catch (Throwable ignored) {
+                        // 归还前恢复失败由池校验兜底
+                    }
+                }
+                closeQuietly(connection);
+            }
+        }
+    }
+
+    @Override
     public synchronized void close() {
         Scheduler.TaskHandle timer = flushTimer;
         flushTimer = null;
@@ -1291,8 +1456,13 @@ public final class SqlStorage implements Storage {
 
     @Override
     public void remove(UUID uuid, String pointKey) {
+        removeChecked(uuid, pointKey);
+    }
+
+    @Override
+    public DeleteResult removeChecked(UUID uuid, String pointKey) {
         if (uuid == null || pointKey == null || !available) {
-            return;
+            return DeleteResult.failed(0);
         }
         synchronized (flushMonitor) {
             prunePending(uuid, java.util.Collections.singleton(pointKey), false);
@@ -1304,12 +1474,12 @@ public final class SqlStorage implements Storage {
                         "DELETE FROM " + table + " WHERE uuid = ? AND point_key = ?"));
                 statement.setString(1, uuid.toString());
                 statement.setString(2, pointKey);
-                statement.executeUpdate();
+                return DeleteResult.ok(statement.executeUpdate());
             } catch (Throwable exception) {
-                // 删除失败会让 /xrs reset 看起来成功、实际仍冷却，必须留下可诊断日志。
                 warnStorage("删除冷却记录失败", exception);
                 discard(connection);
                 connection = null;
+                return DeleteResult.failed(0);
             } finally {
                 closeQuietly(statement);
                 closeQuietly(connection);
@@ -1319,8 +1489,14 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int remove(UUID uuid, Collection<String> pointKeys) {
+        DeleteResult result = removeChecked(uuid, pointKeys);
+        return result.affected;
+    }
+
+    @Override
+    public DeleteResult removeChecked(UUID uuid, Collection<String> pointKeys) {
         if (uuid == null || !available || pointKeys == null || pointKeys.isEmpty()) {
-            return 0;
+            return DeleteResult.failed(0);
         }
         synchronized (flushMonitor) {
             prunePending(uuid, pointKeys, false);
@@ -1330,8 +1506,13 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int removePoints(Collection<String> pointKeys) {
+        return removePointsChecked(pointKeys).affected;
+    }
+
+    @Override
+    public DeleteResult removePointsChecked(Collection<String> pointKeys) {
         if (!available || pointKeys == null || pointKeys.isEmpty()) {
-            return 0;
+            return DeleteResult.failed(0);
         }
         synchronized (flushMonitor) {
             prunePending(null, pointKeys, true);
@@ -1387,9 +1568,9 @@ public final class SqlStorage implements Storage {
      * 分块 DELETE ... IN (...)，避免 1 万个点位产生 1 万次 JDBC 往返。
      * 每批 400 个键，远低于 MySQL/H2 的参数上限；重复键先去重，计数才准确。
      */
-    private int deleteInChunks(UUID uuid, Collection<String> pointKeys, boolean allPlayers) {
+    private DeleteResult deleteInChunks(UUID uuid, Collection<String> pointKeys, boolean allPlayers) {
         if (!available || pointKeys == null || pointKeys.isEmpty()) {
-            return 0;
+            return DeleteResult.failed(0);
         }
         Set<String> keys = new HashSet<String>();
         for (String key : pointKeys) {
@@ -1398,7 +1579,7 @@ public final class SqlStorage implements Storage {
             }
         }
         if (keys.isEmpty()) {
-            return 0;
+            return DeleteResult.ok(0);
         }
         Connection connection = null;
         int count = 0;
@@ -1435,13 +1616,13 @@ public final class SqlStorage implements Storage {
                     closeQuietly(delete);
                 }
             }
-            return count;
+            return DeleteResult.ok(count);
         } catch (Throwable exception) {
             warnStorage("批量删除冷却记录失败", exception);
             discard(connection);
             connection = null;
-            // 已经提交的批次不能当作没删；返回实际删除数，调用方提示才不会完全失真。
-            return count;
+            // 失败必须显式返回 failed，部分计数不能伪装成全量成功。
+            return DeleteResult.failed(count);
         } finally {
             closeQuietly(connection);
         }
@@ -1449,8 +1630,13 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int clearAll() {
+        return clearAllChecked().affected;
+    }
+
+    @Override
+    public DeleteResult clearAllChecked() {
         if (!available) {
-            return 0;
+            return DeleteResult.failed(0);
         }
         synchronized (flushMonitor) {
             while (true) {
@@ -1469,12 +1655,12 @@ public final class SqlStorage implements Storage {
                 connection = open();
                 statement = timed(connection.createStatement());
                 // DELETE 会返回精确条数；TRUNCATE 在部分数据库里不返回行数，还会隐式提交。
-                return statement.executeUpdate("DELETE FROM " + table);
+                return DeleteResult.ok(statement.executeUpdate("DELETE FROM " + table));
             } catch (Throwable exception) {
                 warnStorage("清空冷却表失败", exception);
                 discard(connection);
                 connection = null;
-                return 0;
+                return DeleteResult.failed(0);
             } finally {
                 closeQuietly(statement);
                 closeQuietly(connection);
@@ -1484,8 +1670,13 @@ public final class SqlStorage implements Storage {
 
     @Override
     public int clean(long before, Collection<String> preserveKeys) {
+        return cleanChecked(before, preserveKeys).affected;
+    }
+
+    @Override
+    public DeleteResult cleanChecked(long before, Collection<String> preserveKeys) {
         if (!available) {
-            return 0;
+            return DeleteResult.failed(0);
         }
         synchronized (flushMonitor) {
         Set<String> preserve = preserveKeys == null
@@ -1516,7 +1707,7 @@ public final class SqlStorage implements Storage {
             closeQuietly(keysStatement);
             keysStatement = null;
             if (candidates.isEmpty()) {
-                return 0;
+                return DeleteResult.ok(0);
             }
             List<String> keys = new ArrayList<String>(candidates);
             // 每批 400 个键，远低于 MySQL/H2 的参数上限，同时保持 SQL 长度可控。
@@ -1544,12 +1735,12 @@ public final class SqlStorage implements Storage {
                     closeQuietly(delete);
                 }
             }
-            return count;
+            return DeleteResult.ok(count);
         } catch (Throwable exception) {
             warnStorage("清理过期冷却记录失败", exception);
             discard(connection);
             connection = null;
-            return count;
+            return DeleteResult.failed(count);
         } finally {
             closeQuietly(resultSet);
             closeQuietly(keysStatement);

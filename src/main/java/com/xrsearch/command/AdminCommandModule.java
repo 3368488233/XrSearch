@@ -19,6 +19,7 @@ import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -59,17 +60,21 @@ class AdminCommandModule extends CommandModuleSupport {
     }
 
 
-    public void reload(CommandSender sender, String[] args, String sub) {
-        long start = System.currentTimeMillis();
+    public void reload(final CommandSender sender, String[] args, String sub) {
+        final long start = System.currentTimeMillis();
         try {
-            boolean reloaded = plugin.reloadAllChecked();
-            // reloadAll 会整体替换 Messages 快照，重新取一次才能显示新语言文件里的文本。
-            if (reloaded) {
-                plugin.getMessages().send(sender, "general.reload",
-                        "time", String.valueOf(System.currentTimeMillis() - start));
-            } else {
-                plugin.getMessages().send(sender, "general.reload-busy");
-            }
+            plugin.reloadAllAsync(new java.util.function.Consumer<Boolean>() {
+                @Override
+                public void accept(Boolean ok) {
+                    // reloadAll 会整体替换 Messages 快照，重新取一次才能显示新语言文件里的文本。
+                    if (Boolean.TRUE.equals(ok)) {
+                        plugin.getMessages().send(sender, "general.reload",
+                                "time", String.valueOf(System.currentTimeMillis() - start));
+                    } else {
+                        plugin.getMessages().send(sender, "general.reload-busy");
+                    }
+                }
+            });
         } catch (Throwable exception) {
             plugin.getMessages().send(sender, "general.reload-failed", "error", exception.getMessage());
         }
@@ -152,16 +157,33 @@ class AdminCommandModule extends CommandModuleSupport {
         Scheduler.runAsync(new Runnable() {
             @Override
             public void run() {
-                final int cleaned = plugin.getStorage().clean(cleanBefore, preserve);
+                final com.xrsearch.storage.Storage.DeleteResult cleanedResult =
+                        plugin.getStorage().cleanChecked(cleanBefore, preserve);
                 Runnable finish = new Runnable() {
                     @Override
                     public void run() {
-                        // cleanInvalid 会修改点位/虚拟映射并写盘，回到主/全局线程执行。
-                        final int invalid = plugin.getSearchManager().cleanInvalid();
-                        plugin.getMessages().send(sender, "command.cleaned", "count", String.valueOf(cleaned));
-                        if (invalid > 0) {
-                            plugin.getMessages().send(sender, "command.cleaned-invalid", "count", String.valueOf(invalid));
+                        if (cleanedResult == null || !cleanedResult.success) {
+                            plugin.getMessages().send(sender, "general.reload-failed",
+                                    "error", "过期冷却清理失败，请稍后重试");
+                            return;
                         }
+                        // cleanInvalidAsync 修改内存点位后异步删库，成功后才发送提示（P0-01/P1-05）。
+                        plugin.getSearchManager().cleanInvalidAsync(new java.util.function.Consumer<Integer>() {
+                            @Override
+                            public void accept(Integer invalid) {
+                                if (invalid == null || invalid.intValue() < 0) {
+                                    plugin.getMessages().send(sender, "general.reload-failed",
+                                            "error", "失效点位冷却清理失败，请稍后重试");
+                                    return;
+                                }
+                                plugin.getMessages().send(sender, "command.cleaned",
+                                        "count", String.valueOf(cleanedResult.affected + invalid.intValue()));
+                                if (invalid.intValue() > 0) {
+                                    plugin.getMessages().send(sender, "command.cleaned-invalid",
+                                            "count", String.valueOf(invalid.intValue()));
+                                }
+                            }
+                        });
                     }
                 };
                 try {
@@ -177,7 +199,8 @@ class AdminCommandModule extends CommandModuleSupport {
 
     /** 备份管理独立权限：仅有 info/status 权限的主体不得通过兼容子命令读取或恢复备份。 */
     private static boolean canManageBackups(CommandSender sender) {
-        return sender != null && (sender.hasPermission("xrsearch.command.backup")
+        return sender != null && (sender instanceof ConsoleCommandSender
+                || sender.hasPermission("xrsearch.command.backup")
                 || sender.hasPermission("xrsearch.admin"));
     }
 
@@ -230,13 +253,17 @@ class AdminCommandModule extends CommandModuleSupport {
                                 sendToSender(backupSender, "command.backup-not-found", "name", backupName);
                                 return;
                             }
-                            // 配置/网页监听器/区域任务的替换必须在主（Folia 全局）线程完成。
-                            boolean reloaded = plugin.reloadAllChecked();
-                            if (reloaded) {
-                                sendToSender(backupSender, "command.backup-restored", "name", backupName);
-                            } else {
-                                sendToSender(backupSender, "command.backup-restored-reload-failed", "name", backupName);
-                            }
+                            // 恢复后的重载也走异步文件构建与主线程回调（P0-02）。
+                            plugin.reloadAllAsync(new java.util.function.Consumer<Boolean>() {
+                                @Override
+                                public void accept(Boolean reloaded) {
+                                    if (Boolean.TRUE.equals(reloaded)) {
+                                        sendToSender(backupSender, "command.backup-restored", "name", backupName);
+                                    } else {
+                                        sendToSender(backupSender, "command.backup-restored-reload-failed", "name", backupName);
+                                    }
+                                }
+                            });
                         }
                     };
                     try {

@@ -130,6 +130,46 @@ public interface Storage {
         });
     }
 
+    /**
+     * 领奖/扣费写前日志（P0-03）。默认实现无持久日志并直接成功，兼容外部 Storage；
+     * YAML/SQL 实现将记录 force 到磁盘，崩溃恢复由 {@link #pendingClaims()} 驱动。
+     */
+    default void beginClaimAsync(String operationId, UUID owner, String pointKey, long lootTime,
+                                 double cost, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    default void markClaimPaidAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    default void markClaimAwardedAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    default void commitClaimAsync(String operationId, long lootTime, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    default void rollbackClaimAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    /** 尚未提交/回滚的领奖操作；默认无持久 WAL。 */
+    default java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
+        return java.util.Collections.emptyList();
+    }
+
     /** 清理启动/运行期残留的过期占位；graceMillis 内的记录先保留，避免误删正在结算的操作。 */
     default void cleanupExpiredReservationsAsync(long now, long graceMillis) {
         // 默认无占位表
@@ -162,6 +202,71 @@ public interface Storage {
     /** 不允许保留键时的快捷清理；等同 preserveKeys 为空。 */
     default int clean(long before) {
         return clean(before, java.util.Collections.<String>emptySet());
+    }
+
+    /** 删除/清理结果：成功必须表示全量操作完成，不能用部分计数伪装成功（P1-05）。 */
+    final class DeleteResult {
+        public final boolean success;
+        public final int affected;
+
+        public DeleteResult(boolean success, int affected) {
+            this.success = success;
+            this.affected = affected;
+        }
+
+        public static DeleteResult ok(int affected) {
+            return new DeleteResult(true, affected);
+        }
+
+        public static DeleteResult failed(int affected) {
+            return new DeleteResult(false, affected);
+        }
+    }
+
+    /** 带显式成功/失败结果的单条删除；默认实现委托旧 API 以兼容外部 Storage。 */
+    default DeleteResult removeChecked(UUID uuid, String pointKey) {
+        try {
+            remove(uuid, pointKey);
+            return DeleteResult.ok(1);
+        } catch (Throwable failure) {
+            return DeleteResult.failed(0);
+        }
+    }
+
+    /** 带显式成功/失败结果的玩家批量删除。 */
+    default DeleteResult removeChecked(UUID uuid, Collection<String> pointKeys) {
+        try {
+            return DeleteResult.ok(remove(uuid, pointKeys));
+        } catch (Throwable failure) {
+            return DeleteResult.failed(0);
+        }
+    }
+
+    /** 带显式成功/失败结果的点位批量删除。 */
+    default DeleteResult removePointsChecked(Collection<String> pointKeys) {
+        try {
+            return DeleteResult.ok(removePoints(pointKeys));
+        } catch (Throwable failure) {
+            return DeleteResult.failed(0);
+        }
+    }
+
+    /** 带显式成功/失败结果的清空。 */
+    default DeleteResult clearAllChecked() {
+        try {
+            return DeleteResult.ok(clearAll());
+        } catch (Throwable failure) {
+            return DeleteResult.failed(0);
+        }
+    }
+
+    /** 带显式成功/失败结果的过期清理。 */
+    default DeleteResult cleanChecked(long before, Collection<String> preserveKeys) {
+        try {
+            return DeleteResult.ok(clean(before, preserveKeys));
+        } catch (Throwable failure) {
+            return DeleteResult.failed(0);
+        }
     }
 
     /** 立即保存 */

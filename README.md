@@ -32,7 +32,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 | Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动；2026-12-17 复验重载与关服通过（Java 25） |
 | 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21 的构建与 `mvn -B verify` 已在本地矩阵验证；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/25 的构建与 `mvn -B verify` 已在本地矩阵验证（JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 
@@ -62,9 +62,12 @@ mvn clean package
 
 ### CI 与发布
 
-当前远端仓库的 `.github/workflows/ci.yml` 与 `release.yml` 仍是旧版；本次整改后的工作流更新稿（固定 Action 完整 SHA、测试矩阵、静态检查、OSV 依赖漏洞扫描、服务端冒烟、Release 验证门槛）因推送凭据缺少 `workflow` scope 无法推送到 GitHub，暂存在本地整改提交中。获得具备 `workflow` scope 的凭据后执行 `git push origin master` 即可推送并触发 Actions。
+仓库内提供两条 GitHub Actions 工作流（第三方 Action 均固定到完整提交 SHA）：
 
-在推送前，本仓库不声明 GitHub Actions 已执行或已通过。本地等价验证命令：
+- `.github/workflows/ci.yml`：JDK 8 / 17 / 25 构建与 `mvn -B verify` 测试矩阵、`-Pquality` 静态检查（编译 lint / Checkstyle / SpotBugs）、OSV 依赖漏洞扫描、JaCoCo 覆盖率门槛，以及 Paper / Purpur / Folia 服务端冒烟。
+- `.github/workflows/release.yml`：推送 `v*` 标签时先执行完整测试与静态检查、许可证合规检查，全部通过后才构建并创建 GitHub Release。
+
+说明：工作流文件在仓库内可审查；GitHub 远端 Actions 是否启用、是否实际执行取决于仓库 Settings → Actions 的配置与推送凭据权限。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
 
 本地等价验证命令：
 
@@ -116,10 +119,10 @@ mvn -B verify
 
 权限节点：
 
-- `xrsearch.*`：全部权限（默认 OP）
-- `xrsearch.admin`：管理总权限（默认 OP）
-- `xrsearch.use`：允许搜刮（默认所有玩家）
-- `xrsearch.bypass`：无视搜刮冷却（默认 OP）
+- `xrsearch.*`：全部权限（`plugin.yml` 默认 `false`，需服主/权限插件授予）
+- `xrsearch.admin`：管理总权限（默认 `false`，需显式授予）
+- `xrsearch.use`：允许搜刮（默认所有玩家，`true`）
+- `xrsearch.bypass`：无视搜刮冷却（默认 `false`）
 - `xrsearch.speed.10` / `xrsearch.speed.50`：搜刮速度 +10% / +50%
 - `xrsearch.command.*`：各子命令权限，见 `plugin.yml`
 
@@ -131,7 +134,7 @@ mvn -B verify
 - `search`：默认搜刮时长、品质倍率、权限加速、格子摆放/揭示顺序、占位物品、格内进度与四档底色、空手/潜行要求、移动/受伤取消、自动拾取、关闭处理、进度条样式、允许绑定的方块
 - `protection`：爆炸、活塞、漏斗、液体、火焰、方块放置保护开关
 - `storage`：存储类型（H2 / MySQL / YAML）、H2 文件路径、MySQL 地址/端口/库名/账号/密码/前缀/连接池大小/SSL/时区（`server-timezone`，默认 `Asia/Shanghai`）
-- `web-editor`：监听地址（默认 `127.0.0.1`）、端口（默认 `8765`）、访问 token、是否允许远程访问、对外展示地址
+- `web-editor`：默认 `enabled: false`（需显式开启）；监听地址（默认 `127.0.0.1`）、端口（默认 `8765`）、访问 token、是否允许远程访问、对外展示地址
 - `messages.yml`：所有提示文本与占位符
 - `loot/*.yml`：战利品表；也可以全部通过命令与编辑器管理
 

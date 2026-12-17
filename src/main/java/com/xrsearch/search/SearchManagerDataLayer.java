@@ -3,6 +3,7 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
 import com.xrsearch.loot.ConditionChecker;
@@ -162,12 +163,35 @@ abstract class SearchManagerDataLayer {
      * 点位映射仍按内存结果继续处理，旧冷却最多让该点暂时不可搜，
      * 管理员可用 /xrs reset 再清一次，不能把已经完成的绑定/解绑卡死。
      */
-    protected int removeCooldownsQuietly(Collection<String> keys, String action) {
+    protected int removeCooldownsQuietly(final Collection<String> keys, final String action) {
         if (keys == null || keys.isEmpty()) {
             return 0;
         }
+        final java.util.List<String> snapshot = new ArrayList<String>(keys);
+        if (ServerThreads.isServerThread()) {
+            // P0-01：事件/命令线程绝不执行 JDBC 删除；异步执行并显式记录失败。
+            try {
+                Scheduler.runAsync(new Runnable() {
+                    @Override
+                    public void run() {
+                        Storage.DeleteResult result = storage.removePointsChecked(snapshot);
+                        if (!result.success) {
+                            plugin.getLogger().warning(action + "失败（异步删除未确认成功，可重试）: "
+                                    + snapshot.size() + " 项");
+                        }
+                    }
+                });
+            } catch (Throwable failure) {
+                plugin.getLogger().warning(action + "异步调度失败: " + failure.getMessage());
+            }
+            return 0;
+        }
         try {
-            return storage.removePoints(keys);
+            Storage.DeleteResult result = storage.removePointsChecked(snapshot);
+            if (!result.success) {
+                plugin.getLogger().warning(action + "失败（删除未确认成功，可重试）");
+            }
+            return result.affected;
         } catch (Throwable exception) {
             plugin.getLogger().warning(action + "失败（已继续处理点位）: " + exception.getMessage());
             return 0;
@@ -175,12 +199,35 @@ abstract class SearchManagerDataLayer {
     }
 
     /** 批量删除某个玩家的冷却；异常处理语义与 {@link #removeCooldownsQuietly(Collection, String)} 一致。 */
-    protected int removePlayerCooldownsQuietly(UUID uuid, Collection<String> keys, String action) {
+    protected int removePlayerCooldownsQuietly(final UUID uuid, final Collection<String> keys,
+                                               final String action) {
         if (uuid == null || keys == null || keys.isEmpty()) {
             return 0;
         }
+        final java.util.List<String> snapshot = new ArrayList<String>(keys);
+        if (ServerThreads.isServerThread()) {
+            try {
+                Scheduler.runAsync(new Runnable() {
+                    @Override
+                    public void run() {
+                        Storage.DeleteResult result = storage.removeChecked(uuid, snapshot);
+                        if (!result.success) {
+                            plugin.getLogger().warning(action + "失败（异步删除未确认成功，可重试）: "
+                                    + snapshot.size() + " 项");
+                        }
+                    }
+                });
+            } catch (Throwable failure) {
+                plugin.getLogger().warning(action + "异步调度失败: " + failure.getMessage());
+            }
+            return 0;
+        }
         try {
-            return storage.remove(uuid, keys);
+            Storage.DeleteResult result = storage.removeChecked(uuid, snapshot);
+            if (!result.success) {
+                plugin.getLogger().warning(action + "失败（删除未确认成功，可重试）");
+            }
+            return result.affected;
         } catch (Throwable exception) {
             plugin.getLogger().warning(action + "失败（已继续处理点位）: " + exception.getMessage());
             return 0;
@@ -441,6 +488,67 @@ abstract class SearchManagerDataLayer {
     }
 
     /**
+     * 异步计算剩余冷却（P0-01）：服务器主线程/区域线程入口必须使用本方法，
+     * readLastLoot 交给 Storage 异步实现，再把结果通过回调交还调用方（callback 可能在后台线程，
+     * 命令层应再经 Scheduler.run/runFor 切回正确线程）。
+     */
+    public void remainingAsync(final SearchPoint point, final Player player,
+                               final Consumer<Long> callback) {
+        if (point == null || point.isPreview()) {
+            if (callback != null) callback.accept(Long.valueOf(0L));
+            return;
+        }
+        final LootTable table = plugin.getLootManager().getTable(point.getPrimaryTable());
+        if (table == null) {
+            if (callback != null) callback.accept(Long.valueOf(Long.MAX_VALUE));
+            return;
+        }
+        if (table.getResetMillis() == 0) {
+            if (callback != null) callback.accept(Long.valueOf(0L));
+            return;
+        }
+        if (player == null && !table.isGlobal()) {
+            if (callback != null) callback.accept(Long.valueOf(Long.MAX_VALUE));
+            return;
+        }
+        final long now = System.currentTimeMillis();
+        if (!point.isVirtual() && table.isGlobal() && table.getResetMillis() >= 0) {
+            long deadline = point.getGlobalResetAt();
+            if (deadline > now) {
+                if (callback != null) callback.accept(Long.valueOf(deadline - now));
+                return;
+            }
+        }
+        final UUID uuid;
+        if (table.getResetMillis() < 0) {
+            if (point.isVirtual()) {
+                uuid = table.isGlobal() ? GLOBAL_UUID : player.getUniqueId();
+            } else if (table.isGlobal()) {
+                if (point.getGlobalResetAt() > 0) {
+                    if (callback != null) {
+                        callback.accept(Long.valueOf(remainingFromLast(point, player, 1L, now)));
+                    }
+                    return;
+                }
+                uuid = GLOBAL_UUID;
+            } else {
+                uuid = player.getUniqueId();
+            }
+        } else {
+            uuid = table.isGlobal() ? GLOBAL_UUID : player.getUniqueId();
+        }
+        readLastLootAsync(uuid, point.key(), new Consumer<Long>() {
+            @Override
+            public void accept(Long last) {
+                long value = last == null ? Storage.ERROR : last.longValue();
+                if (callback != null) {
+                    callback.accept(Long.valueOf(remainingFromLast(point, player, value, now)));
+                }
+            }
+        });
+    }
+
+    /**
      * 用已经异步读取并合并兜底后的 last 计算剩余冷却。
      * 必须与 remaining() 的判定完全一致：ERROR 失败关闭、一次性永久、全服 deadline 优先。
      */
@@ -621,6 +729,196 @@ abstract class SearchManagerDataLayer {
             save();
         } else {
             storeLastLoot(player.getUniqueId(), point.key(), now, reservationId, once);
+        }
+    }
+
+    /**
+     * 异步重置某玩家冷却（P0-01/P1-05）：主/区域线程只做内存快照，JDBC 在异步线程执行；
+     * 只有存储确认全量成功后回调才清除兜底并返回 success，失败保留/恢复内存冷却供重试。
+     */
+    public synchronized void resetPlayerAsync(final Player player, final String tableName,
+                                              final Consumer<Storage.DeleteResult> callback) {
+        if (player == null) {
+            if (callback != null) {
+                callback.accept(Storage.DeleteResult.failed(0));
+            }
+            return;
+        }
+        boolean all = tableName == null || tableName.equalsIgnoreCase("all");
+        List<String> personalKeys = new ArrayList<String>();
+        List<String> globalKeys = new ArrayList<String>();
+        final Map<String, Long> oldResets = new LinkedHashMap<String, Long>();
+        boolean pointsChanged = false;
+        for (SearchPoint point : points.values()) {
+            if (!all && !isPrimaryTable(point, tableName)) {
+                continue;
+            }
+            personalKeys.add(point.key());
+            if (point.getGlobalResetAt() != 0L) {
+                oldResets.put(point.key(), Long.valueOf(point.getGlobalResetAt()));
+                point.setGlobalResetAt(0L);
+                pointsChanged = true;
+            }
+            LootTable pointTable = plugin.getLootManager().getTable(point.getPrimaryTable());
+            if (pointTable != null && pointTable.isGlobal()) {
+                globalKeys.add(point.key());
+            }
+        }
+        for (Map.Entry<String, String> entry : new ArrayList<Map.Entry<String, String>>(points.virtualEntrySet())) {
+            if (!all && !isPrimarySpec(entry.getValue(), tableName)) {
+                continue;
+            }
+            personalKeys.add(entry.getKey());
+            LootTable virtualTable = plugin.getLootManager().getTable(primaryTableOfSpec(entry.getValue()));
+            if (virtualTable != null && virtualTable.isGlobal()) {
+                globalKeys.add(entry.getKey());
+            }
+        }
+        if (pointsChanged) {
+            save();
+        }
+        final UUID playerId = player.getUniqueId();
+        final List<String> personal = new ArrayList<String>(personalKeys);
+        final List<String> globals = new ArrayList<String>(globalKeys);
+        final boolean changed = pointsChanged;
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    Storage.DeleteResult personalResult = personal.isEmpty()
+                            ? Storage.DeleteResult.ok(0) : storage.removeChecked(playerId, personal);
+                    Storage.DeleteResult globalResult = globals.isEmpty()
+                            ? Storage.DeleteResult.ok(0) : storage.removePointsChecked(globals);
+                    final Storage.DeleteResult combined = Storage.DeleteResult.ok(
+                            personalResult.affected + globalResult.affected);
+                    final Storage.DeleteResult reported = personalResult.success && globalResult.success
+                            ? combined : Storage.DeleteResult.failed(combined.affected);
+                    runOnMain(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (reported.success) {
+                                for (String key : personal) {
+                                    clearFallback(playerId, key);
+                                    clearFallback(GLOBAL_UUID, key);
+                                }
+                                for (String key : globals) {
+                                    clearFallback(playerId, key);
+                                    clearFallback(GLOBAL_UUID, key);
+                                }
+                            } else {
+                                restoreResets(oldResets);
+                                if (changed) {
+                                    save();
+                                }
+                            }
+                            if (callback != null) {
+                                callback.accept(reported);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            restoreResets(oldResets);
+            if (changed) {
+                save();
+            }
+            if (callback != null) {
+                callback.accept(Storage.DeleteResult.failed(0));
+            }
+        }
+    }
+
+    /**
+     * 异步按表重置冷却（P0-01/P1-05）。存储删除确认成功后才清空内存兜底并回调，
+     * 失败则恢复 globalResetAt 快照并保留内存兜底，命令层不得发送成功提示。
+     */
+    public synchronized void resetTableAsync(final String tableName,
+                                             final Consumer<Storage.DeleteResult> callback) {
+        final boolean all = tableName != null && tableName.equalsIgnoreCase("all");
+        final Set<String> keys = new HashSet<String>();
+        final Map<String, Long> oldResets = new LinkedHashMap<String, Long>();
+        boolean pointsChanged = false;
+        for (SearchPoint point : points.values()) {
+            if (!all && !isPrimaryTable(point, tableName)) {
+                continue;
+            }
+            keys.add(point.key());
+            if (point.getGlobalResetAt() != 0L) {
+                oldResets.put(point.key(), Long.valueOf(point.getGlobalResetAt()));
+                point.setGlobalResetAt(0L);
+                pointsChanged = true;
+            }
+        }
+        for (Map.Entry<String, String> entry : points.virtualEntrySet()) {
+            if (all || isPrimarySpec(entry.getValue(), tableName)) {
+                keys.add(entry.getKey());
+            }
+        }
+        if (pointsChanged) {
+            save();
+        }
+        final List<String> keyList = new ArrayList<String>(keys);
+        final boolean changed = pointsChanged;
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    Storage.DeleteResult result = keyList.isEmpty()
+                            ? Storage.DeleteResult.ok(0) : storage.removePointsChecked(keyList);
+                    final Storage.DeleteResult reported = result;
+                    runOnMain(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (reported.success) {
+                                if (all) {
+                                    fallbackClear();
+                                } else {
+                                    for (String key : keyList) {
+                                        fallbackRemovePoint(key);
+                                    }
+                                }
+                            } else {
+                                restoreResets(oldResets);
+                                if (changed) {
+                                    save();
+                                }
+                            }
+                            if (callback != null) {
+                                callback.accept(reported);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            restoreResets(oldResets);
+            if (changed) {
+                save();
+            }
+            if (callback != null) {
+                callback.accept(Storage.DeleteResult.failed(0));
+            }
+        }
+    }
+
+    private void restoreResets(Map<String, Long> oldResets) {
+        for (Map.Entry<String, Long> entry : oldResets.entrySet()) {
+            SearchPoint point = points.get(entry.getKey());
+            if (point != null && entry.getValue() != null) {
+                point.setGlobalResetAt(entry.getValue().longValue());
+            }
+        }
+    }
+
+    protected void runOnMain(Runnable task) {
+        if (task == null) {
+            return;
+        }
+        try {
+            Scheduler.run(task);
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("主线程回调调度失败: " + failure.getMessage());
         }
     }
 

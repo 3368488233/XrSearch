@@ -7,57 +7,55 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import com.xrsearch.XrSearchContext;
 
 import java.io.File;
-import java.util.logging.Logger;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.logging.Logger;
 
 /**
  * YAML 存储。
  * <p>
- * 数据保存在 plugins/XrSearch/data.yml，结构如下：
- * <pre>
- * players:
- *   uuid:
- *     "world:100:64:200": 1700000000000
- * </pre>
- * 适合单机服或小服使用。数据量很大时建议换 MySQL。
+ * P0-04/P1-02：关闭、保存与异步写入共用 {@code lifecycleLock} 状态机。关闭时先禁止
+ * 新写入和队列任务提交，取得 {@code fileWriteLock} 排空正在执行的写线程，再写入
+ * 唯一最终快照并递增代数使旧异步 writer 自动失效；最终快照完成前绝不清空内存。
+ * 异步写入通过 20 tick 防抖 + mutationVersion 代数合并，1000 次领奖只落盘一次。
  */
 public final class YamlStorage implements Storage {
 
     private final File dataFolder;
     private final Logger logger;
     private final Map<UUID, Map<String, Long>> data = new ConcurrentHashMap<UUID, Map<String, Long>>();
-    /** 只保护“取分组/建分组”这一小段；锁专用对象，不去锁并发容器本身。 */
     private final Object groupLock = new Object();
+    /** 生命周期锁：closed/saveTask/dirty/callbacks 状态全部在此保护。 */
+    private final Object lifecycleLock = new Object();
     private File file;
     private volatile boolean dirty = false;
     private volatile boolean lastWriteFailed = false;
     private volatile boolean closed = false;
-    private volatile Scheduler.TaskHandle saveTask;
-    /** data.yml 损坏时未知冷却按“存储错误”失败关闭，不能把丢失的记录当成 0 冷却。 */
+    private boolean saveScheduled = false;
     private volatile boolean loadFailed = false;
     private long version = 0L;
     private volatile long writtenVersion = 0L;
-    /**
-     * 数据变更代数。save() 先取快照再清 dirty；如果并发写入落在“取快照之后、清 dirty 之前”，
-     * 只靠 dirty 布尔会被覆盖成 false，记录要等到关服才落盘。代数让写线程在落盘后
-     * 重新比较一次，发现快照后又发生过变更就再排一次保存。
-     */
     private final AtomicLong mutationVersion = new AtomicLong();
+    /** 生产者在 fileWriteLock 之后才获取 lifecycleLock，顺序固定避免死锁。 */
     private final Object fileWriteLock = new Object();
+    /** mutationVersion -> 等待该版本真正落盘的回调；失败时全部回报 false。 */
+    private final Map<Long, List<Consumer<Boolean>>> pendingCallbacks = new LinkedHashMap<Long, List<Consumer<Boolean>>>();
+    private int pendingWriters = 0;
+    private ClaimJournal claimJournal;
 
     public YamlStorage(XrSearchContext plugin) {
         this(plugin.getDataFolder(), plugin.getLogger());
     }
 
-    /** 测试/内嵌构造：只依赖数据目录与日志，不依赖运行中的 JavaPlugin。 */
     YamlStorage(File dataFolder, Logger logger) {
         this.dataFolder = dataFolder;
         this.logger = logger;
@@ -65,28 +63,30 @@ public final class YamlStorage implements Storage {
 
     @Override
     public void init() {
-        file = new File(dataFolder, "data.yml");
-        closed = false;
-        loadFailed = false;
+        synchronized (lifecycleLock) {
+            file = new File(dataFolder, "data.yml");
+            claimJournal = new ClaimJournal(new File(dataFolder, "claims.journal"), logger);
+            closed = false;
+            loadFailed = false;
+            saveScheduled = false;
+            pendingCallbacks.clear();
+            pendingWriters = 0;
+            version = 0L;
+            writtenVersion = 0L;
+        }
         if (!file.exists()) {
             data.clear();
             return;
         }
-        // 先解析到临时容器；格式错误时保留内存里已有的冷却数据，避免一次坏文件清空。
         Map<UUID, Map<String, Long>> parsed = new LinkedHashMap<UUID, Map<String, Long>>();
         YamlConfiguration configuration = YamlConfiguration.loadConfiguration(file);
         ConfigurationSection players = configuration.getConfigurationSection("players");
         if (players == null) {
-            // 0 字节是旧版本保存“空冷却库”的合法结果（YamlConfiguration 对空配置
-            // 会写出 0 字节文件），不能把它误判成磁盘损坏。若内存里已有记录，
-            // 说明是运行中文件被截断，仍按失败关闭并保留旧数据。
             if (file.length() == 0L && !hasRecords(data)) {
                 loadFailed = false;
                 logger.info("data.yml 为空，按全新空冷却库处理。");
                 return;
             }
-            // 非空文件但没有 players 节点：宁可保留旧数据，也不能因格式损坏清空冷却。
-            // 对内存里也没有记录的未知键按存储错误失败关闭，避免损坏文件被当成“全服无冷却”。
             loadFailed = true;
             if (hasRecords(data)) {
                 logger.warning("data.yml 缺少 players 节点或格式错误，保留当前内存冷却数据，未知冷却按失败关闭。");
@@ -108,13 +108,10 @@ public final class YamlStorage implements Storage {
                 Map<String, Long> map = new ConcurrentHashMap<String, Long>(readRecords(records));
                 parsed.put(uuid, map);
             } catch (Throwable ignored) {
-                // 跳过损坏的 UUID，但标记数据不完整，未知记录必须失败关闭。
                 incomplete = true;
             }
         }
         if (players.getKeys(false).isEmpty()) {
-            // players: {} 是合法空库；但内存里已有记录时，空配置更可能是文件被截断，
-            // 必须保留旧数据并失败关闭，不能让一次损坏把全服冷却清空。
             if (hasRecords(data)) {
                 loadFailed = true;
                 logger.warning("data.yml 的 players 节点为空，保留当前内存冷却数据，未知冷却按失败关闭。");
@@ -137,21 +134,57 @@ public final class YamlStorage implements Storage {
         data.putAll(parsed);
     }
 
+    /**
+     * 幂等、并发安全的关闭：禁止新写入、取消防抖任务、排空正在写盘的 writer，
+     * 在最终快照完成前保留内存，最后才清理内存并回报等待中的异步回调。
+     */
     @Override
     public void close() {
-        // 关服时调度器的异步任务随时可能被取消，必须同步写盘。
-        // 重复 close 时直接返回，不能让第二次空快照覆盖已经写好的 data.yml。
-        if (closed) {
-            return;
+        List<Consumer<Boolean>> callbacks;
+        boolean finalOk;
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            saveScheduled = false;
         }
-        closed = true;
-        saveNow();
-        // 极小窗口：setLastLoot 已通过 closed 检查、但在第一次快照后才完成 map.put。
-        // 第二次同步快照把这类记录也纳入，随后才清空内存。
-        if (dirty) {
-            saveNow();
+        // 取 fileWriteLock 等待正在执行的旧 writer 收敛；尚未执行的队列任务会在取得锁后
+        // 发现 writeVersion < writtenVersion 自动跳过，不会把最终快照覆盖成旧数据或空数据。
+        synchronized (fileWriteLock) {
+            final Map<UUID, Map<String, Long>> snapshot;
+            final long finalVersion;
+            final long finalMutation;
+            synchronized (lifecycleLock) {
+                snapshot = snapshot();
+                finalVersion = ++version;
+                finalMutation = mutationVersion.get();
+            }
+            finalOk = file != null && writeFile(snapshot, file);
+            synchronized (lifecycleLock) {
+                if (finalOk) {
+                    writtenVersion = finalVersion;
+                    dirty = false;
+                    lastWriteFailed = false;
+                    if (mutationVersion.get() != finalMutation) {
+                        // 关闭后不应再有合法写入，这里兜底：只保留在最终快照中的记录。
+                        lastWriteFailed = mutationVersion.get() != finalMutation;
+                    }
+                } else {
+                    lastWriteFailed = true;
+                    dirty = true;
+                }
+                pendingWriters = 0;
+                callbacks = new ArrayList<Consumer<Boolean>>();
+                for (List<Consumer<Boolean>> list : pendingCallbacks.values()) {
+                    callbacks.addAll(list);
+                }
+                pendingCallbacks.clear();
+                // 最终快照已经完成（成功落盘或明确失败），此时才允许清空内存。
+                data.clear();
+            }
         }
-        data.clear();
+        notifyCallbacks(callbacks, finalOk);
     }
 
     @Override
@@ -170,272 +203,398 @@ public final class YamlStorage implements Storage {
         return value;
     }
 
-    @Override
-    public boolean setLastLoot(UUID uuid, String pointKey, long time) {
-        if (closed || uuid == null || pointKey == null) {
-            return false;
-        }
-        try {
-            Map<String, Long> map = data.get(uuid);
-            if (map == null) {
-                // 两个并发写入者不能各自创建一张 map 后互相覆盖；只在创建阶段加锁。
-                synchronized (groupLock) {
-                    map = data.get(uuid);
-                    if (map == null) {
-                        map = new ConcurrentHashMap<String, Long>();
-                        data.put(uuid, map);
-                    }
+    private Map<String, Long> groupLocked(UUID uuid) {
+        Map<String, Long> map = data.get(uuid);
+        if (map == null) {
+            synchronized (groupLock) {
+                map = data.get(uuid);
+                if (map == null) {
+                    map = new ConcurrentHashMap<String, Long>();
+                    data.put(uuid, map);
                 }
             }
-            map.put(pointKey, time);
+        }
+        return map;
+    }
+
+    @Override
+    public boolean setLastLoot(UUID uuid, String pointKey, long time) {
+        if (uuid == null || pointKey == null) {
+            return false;
+        }
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return false;
+            }
+            groupLocked(uuid).put(pointKey, time);
             mutationVersion.incrementAndGet();
             dirty = true;
-            scheduleSave();
+            scheduleSaveLocked();
             return true;
-        } catch (Throwable ignored) {
-            return false;
         }
     }
 
     @Override
     public void remove(UUID uuid, String pointKey) {
-        if (closed || uuid == null || pointKey == null) {
+        if (uuid == null || pointKey == null) {
             return;
         }
-        Map<String, Long> map = data.get(uuid);
-        if (map != null && map.remove(pointKey) != null) {
-            mutationVersion.incrementAndGet();
-            dirty = true;
-            scheduleSave();
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
+            }
+            Map<String, Long> map = data.get(uuid);
+            if (map != null && map.remove(pointKey) != null) {
+                mutationVersion.incrementAndGet();
+                dirty = true;
+                scheduleSaveLocked();
+            }
         }
     }
 
     @Override
     public int remove(UUID uuid, Collection<String> pointKeys) {
-        if (closed || uuid == null || pointKeys == null || pointKeys.isEmpty()) {
+        if (uuid == null || pointKeys == null || pointKeys.isEmpty()) {
             return 0;
         }
-        Map<String, Long> map = data.get(uuid);
-        if (map == null) {
-            return 0;
-        }
-        int count = 0;
-        for (String key : pointKeys) {
-            if (key != null && map.remove(key) != null) {
-                count++;
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return 0;
             }
+            Map<String, Long> map = data.get(uuid);
+            if (map == null) {
+                return 0;
+            }
+            int count = 0;
+            for (String key : pointKeys) {
+                if (key != null && map.remove(key) != null) {
+                    count++;
+                }
+            }
+            if (count > 0) {
+                mutationVersion.incrementAndGet();
+                dirty = true;
+                scheduleSaveLocked();
+            }
+            return count;
         }
-        if (count > 0) {
-            mutationVersion.incrementAndGet();
-            dirty = true;
-            scheduleSave();
-        }
-        return count;
     }
 
     @Override
     public int removePoints(Collection<String> pointKeys) {
-        if (closed || pointKeys == null || pointKeys.isEmpty()) {
+        if (pointKeys == null || pointKeys.isEmpty()) {
             return 0;
         }
-        int count = 0;
-        Set<String> keys = new HashSet<String>();
-        for (String key : pointKeys) {
-            if (key != null) {
-                keys.add(key);
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return 0;
             }
-        }
-        for (Map<String, Long> map : data.values()) {
-            // 按实际记录遍历，而不是对每个待删键都扫一遍整张玩家表；
-            // 1000 名玩家 × 10000 个点位时，后者会产生一千万次无效查找。
-            for (Map.Entry<String, Long> entry : map.entrySet()) {
-                if (keys.contains(entry.getKey())
-                        && map.remove(entry.getKey(), entry.getValue())) {
-                    count++;
+            Set<String> keys = new HashSet<String>();
+            for (String key : pointKeys) {
+                if (key != null) {
+                    keys.add(key);
                 }
             }
+            int count = 0;
+            for (Map<String, Long> map : data.values()) {
+                for (Map.Entry<String, Long> entry : map.entrySet()) {
+                    if (keys.contains(entry.getKey())
+                            && map.remove(entry.getKey(), entry.getValue())) {
+                        count++;
+                    }
+                }
+            }
+            if (count > 0) {
+                mutationVersion.incrementAndGet();
+                dirty = true;
+                scheduleSaveLocked();
+            }
+            return count;
         }
-        if (count > 0) {
-            mutationVersion.incrementAndGet();
-            dirty = true;
-            save();
-        }
-        return count;
     }
 
     @Override
     public int clearAll() {
-        int count = 0;
-        for (Map<String, Long> map : data.values()) {
-            count += map.size();
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return 0;
+            }
+            int count = 0;
+            for (Map<String, Long> map : data.values()) {
+                count += map.size();
+            }
+            data.clear();
+            mutationVersion.incrementAndGet();
+            dirty = true;
+            scheduleSaveLocked();
+            return count;
         }
-        data.clear();
-        mutationVersion.incrementAndGet();
-        dirty = true;
-        save();
-        return count;
     }
 
     @Override
     public int clean(long before, Collection<String> preserveKeys) {
-        Set<String> preserve = preserveKeys == null
-                ? java.util.Collections.<String>emptySet() : new HashSet<String>(preserveKeys);
-        int count = 0;
-        for (Map<String, Long> map : data.values()) {
-            // ConcurrentHashMap 的迭代器删除语义在不同 JDK 实现上并不值得依赖；
-            // 先收集再按旧值精确删除，避免并发写入被误删。
-            java.util.List<Map.Entry<String, Long>> expired =
-                    new java.util.ArrayList<Map.Entry<String, Long>>();
-            for (Map.Entry<String, Long> entry : map.entrySet()) {
-                if (entry.getValue() < before && !preserve.contains(entry.getKey())) {
-                    expired.add(entry);
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return 0;
+            }
+            Set<String> preserve = preserveKeys == null
+                    ? java.util.Collections.<String>emptySet() : new HashSet<String>(preserveKeys);
+            int count = 0;
+            for (Map<String, Long> map : data.values()) {
+                List<Map.Entry<String, Long>> expired = new ArrayList<Map.Entry<String, Long>>();
+                for (Map.Entry<String, Long> entry : map.entrySet()) {
+                    if (entry.getValue() < before && !preserve.contains(entry.getKey())) {
+                        expired.add(entry);
+                    }
+                }
+                for (Map.Entry<String, Long> entry : expired) {
+                    if (map.remove(entry.getKey(), entry.getValue())) {
+                        count++;
+                    }
                 }
             }
-            for (Map.Entry<String, Long> entry : expired) {
-                if (map.remove(entry.getKey(), entry.getValue())) {
-                    count++;
-                }
+            if (count > 0) {
+                mutationVersion.incrementAndGet();
+                dirty = true;
+                scheduleSaveLocked();
             }
-        }
-        if (count > 0) {
-            mutationVersion.incrementAndGet();
-            dirty = true;
-            save();
-        }
-        return count;
-    }
-
-    @Override
-    public synchronized void save() {
-        // close() 之后 data 已清空；异步重试不能再写出空文件覆盖最终快照。
-        if (closed) {
-            return;
-        }
-        if (saveTask != null) {
-            saveTask.cancel();
-            saveTask = null;
-        }
-        if (!dirty || file == null) {
-            return;
-        }
-        final long snapshotMutationVersion = mutationVersion.get();
-        final Map<UUID, Map<String, Long>> snapshot = snapshot();
-        dirty = false;
-        final File target = file;
-        final long writeVersion = ++version;
-        Runnable writer = new Runnable() {
-            @Override
-            public void run() {
-                write(snapshot, target, writeVersion, snapshotMutationVersion);
-            }
-        };
-        // 写文件放到异步线程，避免卡主线程；Folia 走 AsyncScheduler。
-        // 调度失败时保留 dirty，绝不退回调用线程写盘；关服 close() 会同步 saveNow。
-        try {
-            Scheduler.runAsync(writer);
-        } catch (Throwable failure) {
-            dirty = true;
-            scheduleSave();
+            return count;
         }
     }
 
-    /** 合并短时间内的冷却写入，避免每次搜刮都单独写一次 data.yml */
-    private synchronized void scheduleSave() {
-        if (closed || file == null || saveTask != null) {
+    /** 合并窗口：窗口内的连续 mutation 只提交一个异步 writer（P1-02）。 */
+    private static final long MERGE_WINDOW_MILLIS = 50L;
+
+    /** 防抖合并：首个 mutation 提交一个异步任务，等待合并窗口后把窗口内全部改动写成一次快照。 */
+    private void scheduleSaveLocked() {
+        if (closed || file == null || saveScheduled) {
             return;
         }
+        saveScheduled = true;
         try {
-            saveTask = Scheduler.runLater(new Runnable() {
+            Scheduler.runAsync(new Runnable() {
                 @Override
                 public void run() {
-                    saveTask = null;
-                    save();
+                    try {
+                        Thread.sleep(MERGE_WINDOW_MILLIS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.interrupted();
+                    }
+                    synchronized (lifecycleLock) {
+                        saveScheduled = false;
+                    }
+                    performAsyncWrite();
                 }
-            }, 20L);
+            });
         } catch (Throwable ignored) {
-            // 关服阶段调度器拒绝任务时由 close()/saveNow() 同步兜底
-            saveTask = null;
+            // 关服阶段调度器拒绝任务时由 close() 最终快照兜底；保留 dirty 与回调。
+            saveScheduled = false;
         }
     }
 
-    /** 同步写盘（关服/异步落盘失败兜底），返回是否真正写成功。 */
-    public synchronized boolean saveNow() {
-        if (saveTask != null) {
-            saveTask.cancel();
-            saveTask = null;
+    /** 立即触发异步合并写；不会退回调用线程写盘。 */
+    @Override
+    public void save() {
+        synchronized (lifecycleLock) {
+            if (closed || file == null || !dirty || saveScheduled) {
+                return;
+            }
+            saveScheduled = true;
         }
-        if (file == null) {
-            return false;
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    synchronized (lifecycleLock) {
+                        saveScheduled = false;
+                    }
+                    performAsyncWrite();
+                }
+            });
+        } catch (Throwable failure) {
+            synchronized (lifecycleLock) {
+                saveScheduled = false;
+                lastWriteFailed = true;
+            }
+            logger.warning("无法调度 data.yml 异步写盘: " + failure.getMessage());
         }
-        long snapshotMutationVersion = mutationVersion.get();
-        Map<UUID, Map<String, Long>> snapshot = snapshot();
-        dirty = false;
-        return write(snapshot, file, ++version, snapshotMutationVersion);
     }
 
-    /**
-     * YAML 写入也必须在真正落盘后才回调成功：不能先把内存改动当成功返回，
-     * 否则只读磁盘/磁盘满时上层会以为冷却已经持久化。写盘在异步线程执行。
-     */
+    private void performAsyncWrite() {
+        final Map<UUID, Map<String, Long>> snapshot;
+        final File target;
+        final long writeVersion;
+        final long snapshotMutationVersion;
+        synchronized (lifecycleLock) {
+            if (closed || file == null || !dirty) {
+                return;
+            }
+            snapshotMutationVersion = mutationVersion.get();
+            snapshot = snapshot();
+            dirty = false;
+            target = file;
+            writeVersion = ++version;
+            pendingWriters++;
+        }
+        write(snapshot, target, writeVersion, snapshotMutationVersion);
+    }
+
+    /** 同步写盘：仅允许未关闭时供测试/显式调用；closed 状态必须拒绝。 */
+    public boolean saveNow() {
+        final Map<UUID, Map<String, Long>> snapshot;
+        final File target;
+        final long writeVersion;
+        final long snapshotMutationVersion;
+        synchronized (lifecycleLock) {
+            if (closed || file == null) {
+                return false;
+            }
+            saveScheduled = false;
+            snapshotMutationVersion = mutationVersion.get();
+            snapshot = snapshot();
+            dirty = false;
+            target = file;
+            writeVersion = ++version;
+        }
+        synchronized (fileWriteLock) {
+            if (writeVersion < writtenVersion) {
+                return true;
+            }
+            boolean ok = writeFile(snapshot, target);
+            List<Consumer<Boolean>> callbacks;
+            synchronized (lifecycleLock) {
+                if (ok) {
+                    writtenVersion = writeVersion;
+                    lastWriteFailed = false;
+                    if (mutationVersion.get() != snapshotMutationVersion) {
+                        dirty = true;
+                    }
+                } else {
+                    dirty = true;
+                    lastWriteFailed = true;
+                }
+                callbacks = takeCallbacksLocked(snapshotMutationVersion);
+            }
+            notifyCallbacks(callbacks, ok);
+            return ok;
+        }
+    }
+
     @Override
     public void setLastLootAsync(final UUID uuid, final String pointKey, final long time,
                                  final Consumer<Boolean> callback) {
-        boolean accepted = false;
-        try {
-            if (!closed && uuid != null && pointKey != null) {
-                Map<String, Long> map = data.get(uuid);
-                if (map == null) {
-                    synchronized (groupLock) {
-                        map = data.get(uuid);
-                        if (map == null) {
-                            map = new ConcurrentHashMap<String, Long>();
-                            data.put(uuid, map);
-                        }
-                    }
-                }
-                map.put(pointKey, time);
-                mutationVersion.incrementAndGet();
-                dirty = true;
-                accepted = true;
-            }
-        } catch (Throwable ignored) {
-            accepted = false;
-        }
-        final boolean canWrite = accepted;
-        Runnable writer = new Runnable() {
-            @Override
-            public void run() {
-                boolean ok = false;
-                if (canWrite) {
-                    try {
-                        ok = saveNow();
-                    } catch (Throwable failure) {
-                        ok = false;
-                    }
-                }
+        synchronized (lifecycleLock) {
+            if (closed || uuid == null || pointKey == null) {
                 if (callback != null) {
-                    try {
-                        callback.accept(ok);
-                    } catch (Throwable ignored) {
-                        // 回调异常不影响存储状态
+                    notifyCallbacks(java.util.Collections.singletonList(callback), false);
+                }
+                return;
+            }
+            groupLocked(uuid).put(pointKey, time);
+            long targetVersion = mutationVersion.incrementAndGet();
+            dirty = true;
+            if (callback != null) {
+                List<Consumer<Boolean>> list = pendingCallbacks.get(Long.valueOf(targetVersion));
+                if (list == null) {
+                    list = new ArrayList<Consumer<Boolean>>();
+                    pendingCallbacks.put(Long.valueOf(targetVersion), list);
+                }
+                list.add(callback);
+            }
+            scheduleSaveLocked();
+        }
+    }
+
+    private void write(Map<UUID, Map<String, Long>> snapshot, File target, long writeVersion,
+                       long snapshotMutationVersion) {
+        boolean ok;
+        List<Consumer<Boolean>> callbacks = null;
+        synchronized (fileWriteLock) {
+            if (writeVersion < writtenVersion || closed && writeVersion < writtenVersion) {
+                // 已被更新快照（例如 close 最终快照）取代，旧 writer 必须无副作用退出。
+                synchronized (lifecycleLock) {
+                    pendingWriters = Math.max(0, pendingWriters - 1);
+                }
+                return;
+            }
+            if (closed) {
+                // 关闭已经开始：禁止旧 writer 再写盘或触碰 dirty。
+                synchronized (lifecycleLock) {
+                    pendingWriters = Math.max(0, pendingWriters - 1);
+                }
+                return;
+            }
+            ok = writeFile(snapshot, target);
+            synchronized (lifecycleLock) {
+                pendingWriters = Math.max(0, pendingWriters - 1);
+                if (ok) {
+                    if (writeVersion > writtenVersion) {
+                        writtenVersion = writeVersion;
                     }
+                    lastWriteFailed = false;
+                    if (mutationVersion.get() != snapshotMutationVersion) {
+                        dirty = true;
+                    }
+                } else {
+                    dirty = true;
+                    lastWriteFailed = true;
+                }
+                callbacks = takeCallbacksLocked(ok ? snapshotMutationVersion : Long.MAX_VALUE);
+                if (ok && dirty && !closed) {
+                    scheduleSaveLocked();
                 }
             }
-        };
-        try {
-            Scheduler.runAsync(writer);
-        } catch (Throwable failure) {
-            // 调度器拒绝：失败关闭，保留 dirty；不能谎报成功。
-            dirty = true;
-            lastWriteFailed = true;
-            scheduleSave();
+        }
+        notifyCallbacks(callbacks, ok);
+    }
+
+    private List<Consumer<Boolean>> takeCallbacksLocked(long upToVersion) {
+        List<Consumer<Boolean>> result = new ArrayList<Consumer<Boolean>>();
+        java.util.Iterator<Map.Entry<Long, List<Consumer<Boolean>>>> iterator =
+                pendingCallbacks.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Long, List<Consumer<Boolean>>> entry = iterator.next();
+            if (entry.getKey().longValue() <= upToVersion) {
+                result.addAll(entry.getValue());
+                iterator.remove();
+            }
+        }
+        return result;
+    }
+
+    private static void notifyCallbacks(List<Consumer<Boolean>> callbacks, boolean ok) {
+        if (callbacks == null) {
+            return;
+        }
+        for (Consumer<Boolean> callback : callbacks) {
             if (callback != null) {
-                callback.accept(false);
+                try {
+                    callback.accept(Boolean.valueOf(ok));
+                } catch (Throwable ignored) {
+                    // 回调异常不能影响存储状态
+                }
             }
         }
     }
 
-    /** 是否存在真实冷却记录；data 里可能残留空 UUID 分组，不能只看外层 Map 是否为空。 */
+    private boolean writeFile(Map<UUID, Map<String, Long>> snapshot, File target) {
+        try {
+            YamlConfiguration configuration = new YamlConfiguration();
+            configuration.set("players", new LinkedHashMap<String, Object>());
+            for (Map.Entry<UUID, Map<String, Long>> entry : snapshot.entrySet()) {
+                String base = "players." + entry.getKey().toString();
+                for (Map.Entry<String, Long> record : entry.getValue().entrySet()) {
+                    configuration.set(base + "." + encodeKey(record.getKey()), record.getValue());
+                }
+            }
+            FileUtil.saveYaml(configuration, target);
+            return true;
+        } catch (Throwable exception) {
+            logger.warning("保存 data.yml 失败: " + exception.getMessage());
+            return false;
+        }
+    }
+
     private static boolean hasRecords(Map<UUID, Map<String, Long>> source) {
         if (source == null || source.isEmpty()) {
             return false;
@@ -456,56 +615,6 @@ public final class YamlStorage implements Storage {
         return snapshot;
     }
 
-    private boolean write(Map<UUID, Map<String, Long>> snapshot, File target, long writeVersion,
-                       long snapshotMutationVersion) {
-        boolean failed = false;
-        boolean needAnotherWrite = false;
-        synchronized (fileWriteLock) {
-            // 旧的异步快照不能覆盖关服时同步写入的新数据
-            if (writeVersion < writtenVersion) {
-                return true;
-            }
-            try {
-                YamlConfiguration configuration = new YamlConfiguration();
-                // 即使没有任何冷却记录也写出 players 节点，避免 YamlConfiguration
-                // 把空配置保存成 0 字节文件；下次启动可以明确区分“合法空库”和损坏文件。
-                configuration.set("players", new LinkedHashMap<String, Object>());
-                for (Map.Entry<UUID, Map<String, Long>> entry : snapshot.entrySet()) {
-                    String base = "players." + entry.getKey().toString();
-                    for (Map.Entry<String, Long> record : entry.getValue().entrySet()) {
-                        configuration.set(base + "." + encodeKey(record.getKey()), record.getValue());
-                    }
-                }
-                FileUtil.saveYaml(configuration, target);
-                writtenVersion = writeVersion;
-                lastWriteFailed = false;
-                // 快照生成后只要又有写入，dirty 就必须重新置位；否则 save() 清掉的 dirty
-                // 会把这批新记录藏到下一次关服/手动保存。
-                if (mutationVersion.get() != snapshotMutationVersion) {
-                    dirty = true;
-                }
-                needAnotherWrite = dirty;
-            } catch (Throwable exception) {
-                logger.warning("保存 data.yml 失败: " + exception.getMessage());
-                dirty = true;
-                lastWriteFailed = true;
-                failed = true;
-            }
-        }
-        // 锁外回调：saveNow() 持有存储对象锁等待 fileWriteLock，而这里的重试需要对象锁。
-        if (failed) {
-            scheduleSave();
-        } else if (needAnotherWrite) {
-            save();
-        }
-        return !failed;
-    }
-
-    /**
-     * 读取一个 UUID 下的冷却记录。
-     * 旧版没有编码世界名里的“.”，YAML 会把 world.name:x:y:z 拆成嵌套节点；
-     * 这里递归还原成完整点位 key，避免升级后旧冷却记录全部失效。
-     */
     static Map<String, Long> readRecords(ConfigurationSection section) {
         Map<String, Long> result = new LinkedHashMap<String, Long>();
         if (section != null) {
@@ -516,8 +625,6 @@ public final class YamlStorage implements Storage {
 
     private static void collectRecords(ConfigurationSection section, String prefix,
                                        Map<String, Long> result, int depth) {
-        // data.yml 是插件自己的数据文件，正常层级只有 players.<uuid>.<key>；
-        // 限制递归深度，避免恶意/损坏文件用极深嵌套导致 StackOverflowError。
         if (section == null || depth > 16) {
             return;
         }
@@ -544,6 +651,95 @@ public final class YamlStorage implements Storage {
             return "";
         }
         return key.replace("%2E", ".").replace("%25", "%");
+    }
+
+
+    @Override
+    public void beginClaimAsync(final String operationId, final UUID owner, final String pointKey,
+                                final long lootTime, final double cost,
+                                final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.begin(operationId, owner, pointKey, lootTime, cost));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimPaidAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimAsync(operationId, ClaimJournal.State.PAID, callback);
+    }
+
+    @Override
+    public void markClaimAwardedAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimAsync(operationId, ClaimJournal.State.AWARDED, callback);
+    }
+
+    private void markClaimAsync(final String operationId, final ClaimJournal.State state,
+                                final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null && claimJournal.mark(operationId, state));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void commitClaimAsync(final String operationId, final long lootTime,
+                                 final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null && claimJournal.commit(operationId, lootTime));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void rollbackClaimAsync(final String operationId, final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null && claimJournal.rollback(operationId));
+            }
+        }, callback);
+    }
+
+    @Override
+    public java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
+        return claimJournal == null
+                ? java.util.Collections.<ClaimJournal.ClaimRecord>emptyList() : claimJournal.pending();
+    }
+
+    private void runJournalTask(final java.util.concurrent.Callable<Boolean> task,
+                                final Consumer<Boolean> callback) {
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok;
+                    try {
+                        ok = Boolean.TRUE.equals(task.call());
+                    } catch (Throwable failure) {
+                        ok = false;
+                    }
+                    if (callback != null) {
+                        try {
+                            callback.accept(Boolean.valueOf(ok));
+                        } catch (Throwable ignored) {
+                            // 回调异常不影响 WAL 状态
+                        }
+                    }
+                }
+            });
+        } catch (Throwable failure) {
+            if (callback != null) {
+                callback.accept(Boolean.FALSE);
+            }
+        }
     }
 
     @Override

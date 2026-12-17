@@ -555,10 +555,33 @@ public class GuiListener implements Listener {
         chatInput.request(player, table, plugin.getMessages().get(path), callback);
     }
 
-    private void save(Player player, LootTable table) {
-        if (!plugin.getLootManager().save(table)) {
-            plugin.getMessages().send(player, "editor.save-failed");
-        }
+    private void save(final Player player, final LootTable table) {
+        // P0-02：GUI 保存一律异步原子写；失败通过主线程回调明确提示，不能在事件线程写盘。
+        plugin.getLootManager().saveAsync(table, new java.util.function.Consumer<Boolean>() {
+            @Override
+            public void accept(final Boolean ok) {
+                if (Boolean.TRUE.equals(ok)) {
+                    return;
+                }
+                Runnable feedback = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (player != null && player.isOnline()) {
+                            plugin.getMessages().send(player, "editor.save-failed");
+                        }
+                    }
+                };
+                try {
+                    if (com.xrsearch.compat.Compat.isFolia()) {
+                        com.xrsearch.compat.Scheduler.runFor(player, feedback);
+                    } else {
+                        com.xrsearch.compat.Scheduler.run(feedback);
+                    }
+                } catch (Throwable ignored) {
+                    // 玩家离线/关服阶段不能影响保存失败状态
+                }
+            }
+        });
     }
 
 }

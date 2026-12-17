@@ -174,10 +174,13 @@ public class PlayerListener implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        SearchSession session = searchManager.getSession(event.getPlayer());
-        if (session != null) {
-            session.endQuietly();
-        }
+        searchManager.handlePlayerQuit(event.getPlayer());
+        plugin.getChatInput().cancel(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onKick(org.bukkit.event.player.PlayerKickEvent event) {
+        searchManager.handlePlayerQuit(event.getPlayer());
         plugin.getChatInput().cancel(event.getPlayer());
     }
 }

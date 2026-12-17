@@ -167,20 +167,34 @@ public class SearchManager extends SearchManagerPointLayer {
             }
             // 同一玩家的并发入口（右键 + 命令预览 + 自动绑定）只能有一个真正进入创建流程。
             UUID playerId = player.getUniqueId();
-            if (!sessions.markStarting(playerId)) {
+            SessionRegistry.StartingLease lease = sessions.beginStarting(playerId);
+            if (lease == null) {
                 plugin.getMessages().send(player, "search.already-open");
                 return false;
+            }
+            final long generation = lease.generation;
+            // 超时兜底：Folia 玩家退出时 EntityScheduler 可能返回空句柄而不抛异常，
+            // 必须由超时任务释放 starting、点位锁与跨服占位（P0-05）。
+            try {
+                Scheduler.runLater(new Runnable() {
+                    @Override
+                    public void run() {
+                        cleanupExpiredStarting();
+                    }
+                }, 200L);
+            } catch (Throwable ignored) {
+                // 无调度器测试环境由显式 cleanupExpiredStarting 覆盖
             }
             // handedOff=true 表示冷却查询走异步，starting 标记由回调 continuation 的 finally 清除；
             // 否则由本方法 finally 立即清除（YAML 默认同步回调路径保持原有行为）。
             final boolean[] handedOff = {false};
             try {
-                return startSearchInternal(player, point, ignoreEmptyHand, playerId, handedOff);
+                return startSearchInternal(player, point, ignoreEmptyHand, playerId, handedOff, generation);
             } catch (Throwable exception) {
                 // 外部事件、物品构建或第三方 API 的意外异常不能把玩家永久卡在“正在搜刮”。
                 plugin.getLogger().log(Level.WARNING, "创建搜刮会话失败: " + exception.getMessage(), exception);
                 // 不持有会话时，抢到的点位锁必须释放；否则该容器会永久锁给这个 UUID。
-                if (!sessions.containsKey(playerId)) {
+                if (!sessions.containsKey(playerId) && sessions.clearStarting(playerId, generation)) {
                     releasePointLock(point.key(), playerId);
                 }
                 try {
@@ -191,7 +205,7 @@ public class SearchManager extends SearchManagerPointLayer {
                 return false;
             } finally {
                 if (!handedOff[0]) {
-                    sessions.clearStarting(playerId);
+                    sessions.clearStarting(playerId, generation);
                 }
             }
         } finally {
@@ -221,7 +235,7 @@ public class SearchManager extends SearchManagerPointLayer {
     }
 
     private boolean startSearchInternal(Player player, SearchPoint point, boolean ignoreEmptyHand,
-                                        UUID playerId, boolean[] handedOff) {
+                                        UUID playerId, boolean[] handedOff, long generation) {
         // 重载会在事件取点与下一 tick 真正开始之间替换点位对象；
         // 物理点必须用当前 map 里的对象，否则旧对象上的全服冷却无法写回 points.yml。
         if (!point.isVirtual()) {
@@ -320,7 +334,7 @@ public class SearchManager extends SearchManagerPointLayer {
         // 先占点位锁，再查询冷却/抽奖：否则两个玩家同时打开同一个箱子会各自触发
         // XrSearchEvent/XrLootEvent 并各自抽一次奖，失败者随后才收到 busy，
         // 外部监听器与随机数已经被无意义地消费。
-        return tryStart(player, point, tables, table, cost, playerId, handedOff);
+        return tryStart(player, point, tables, table, cost, playerId, handedOff, generation);
     }
 
     /** 跨服占位最短 TTL：覆盖一次正常开箱与结算，崩溃后最多等待该时间自动释放。 */
@@ -333,8 +347,9 @@ public class SearchManager extends SearchManagerPointLayer {
      */
     private boolean tryStart(final Player player, final SearchPoint point, final List<LootTable> tables,
                              final LootTable table, final double cost, final UUID playerId,
-                             final boolean[] handedOff) {
+                             final boolean[] handedOff, final long generation) {
         if (!acquirePointLock(point.key(), playerId)) {
+            sessions.clearStarting(playerId, generation);
             if (sessions.containsKey(playerId)) {
                 plugin.getMessages().send(player, "search.already-open");
             } else {
@@ -343,16 +358,18 @@ public class SearchManager extends SearchManagerPointLayer {
             Compat.playSound(player, settings.sound("fail"), 1.0F, 1.0F);
             return false;
         }
+        sessions.bindStarting(playerId, generation, point.key(), null, null);
         final long now = System.currentTimeMillis();
         final UUID cooldownUuid = table.isGlobal() ? GLOBAL_UUID : playerId;
         // 预览或 reset-time=0 的表没有冷却，不需要查库/占位；直接同步走原流程。
         if (point.isPreview() || table.getResetMillis() == 0) {
-            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now, null);
+            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now, null, generation);
         }
         handedOff[0] = true;
         if (storage.supportsCrossServerReservations()
                 && !player.hasPermission("xrsearch.bypass")) {
             final String operationId = UUID.randomUUID().toString();
+            sessions.bindStarting(playerId, generation, point.key(), operationId, cooldownUuid);
             final long ttlMillis = Math.max(RESERVATION_TTL_MIN_MILLIS,
                     Math.max(0L, table.effectiveSearchMillis(settings)) + RESERVATION_TTL_MIN_MILLIS);
             plugin.getMessages().send(player, "search.loading");
@@ -368,11 +385,15 @@ public class SearchManager extends SearchManagerPointLayer {
                                     @Override
                                     public void run() {
                                         boolean started = false;
+                                        if (!sessions.isStartingGeneration(playerId, generation)) {
+                                            storage.releaseReservationAsync(cooldownUuid, point.key(), operationId);
+                                            return;
+                                        }
                                         if (!Boolean.TRUE.equals(granted)) {
-                                            handleReservationDenied(player, point, playerId);
+                                            handleReservationDenied(player, point, playerId, generation);
                                         } else {
                                             started = readLastLootAndContinue(player, point, tables, table,
-                                                    cost, playerId, cooldownUuid, now, operationId);
+                                                    cost, playerId, cooldownUuid, now, operationId, generation);
                                         }
                                         if (Thread.currentThread() == caller) {
                                             syncResult[0] = started;
@@ -384,22 +405,29 @@ public class SearchManager extends SearchManagerPointLayer {
                                     syncDone[0] = true;
                                 } else {
                                     try {
-                                        Scheduler.runFor(player, continuation);
+                                        Scheduler.TaskHandle handle = Scheduler.runFor(player, continuation);
+                                        if (handle == null || !handle.isScheduled()) {
+                                            // Folia 玩家退出时 runFor 返回空句柄而不抛异常（P0-05）。
+                                            cleanupDispatchFailure(player, point, playerId, generation,
+                                                    cooldownUuid, point.key(), operationId,
+                                                    new IllegalStateException("目标玩家区域任务未调度（玩家可能已退出）"));
+                                        }
                                     } catch (Throwable failure) {
-                                        storage.releaseReservationAsync(cooldownUuid, point.key(), operationId);
-                                        cleanupDispatchFailure(player, point, playerId, failure);
+                                        cleanupDispatchFailure(player, point, playerId, generation,
+                                                cooldownUuid, point.key(), operationId, failure);
                                     }
                                 }
                             }
                         });
             } catch (Throwable failure) {
-                cleanupDispatchFailure(player, point, playerId, failure);
+                cleanupDispatchFailure(player, point, playerId, generation,
+                        cooldownUuid, point.key(), operationId, failure);
                 return false;
             }
             return syncDone[0] ? syncResult[0] : true;
         }
         return readLastLootAndContinue(player, point, tables, table, cost, playerId,
-                cooldownUuid, now, null);
+                cooldownUuid, now, null, generation);
     }
 
     /** 异步冷却查询并在回调里切回玩家区域；reservationId 为 null 表示未启用跨服占位。 */
@@ -407,7 +435,7 @@ public class SearchManager extends SearchManagerPointLayer {
                                             final List<LootTable> tables, final LootTable table,
                                             final double cost, final UUID playerId,
                                             final UUID cooldownUuid, final long now,
-                                            final String reservationId) {
+                                            final String reservationId, final long generation) {
         if (storage.isCooldownAsync()) {
             // 异步查库期间给玩家反馈，同时 sessions.starting 已冻结重复交互入口。
             plugin.getMessages().send(player, "search.loading");
@@ -423,7 +451,7 @@ public class SearchManager extends SearchManagerPointLayer {
                     @Override
                     public void run() {
                         boolean result = completeTryStart(player, point, tables, table, cost, playerId,
-                                last, now, reservationId);
+                                last, now, reservationId, generation);
                         if (Thread.currentThread() == caller) {
                             syncResult[0] = result;
                         }
@@ -434,12 +462,15 @@ public class SearchManager extends SearchManagerPointLayer {
                     syncHandled[0] = true;
                 } else {
                     try {
-                        Scheduler.runFor(player, continuation);
-                    } catch (Throwable failure) {
-                        if (reservationId != null) {
-                            storage.releaseReservationAsync(cooldownUuid, point.key(), reservationId);
+                        Scheduler.TaskHandle handle = Scheduler.runFor(player, continuation);
+                        if (handle == null || !handle.isScheduled()) {
+                            cleanupDispatchFailure(player, point, playerId, generation,
+                                    cooldownUuid, point.key(), reservationId,
+                                    new IllegalStateException("目标玩家区域任务未调度（玩家可能已退出）"));
                         }
-                        cleanupDispatchFailure(player, point, playerId, failure);
+                    } catch (Throwable failure) {
+                        cleanupDispatchFailure(player, point, playerId, generation,
+                                cooldownUuid, point.key(), reservationId, failure);
                     }
                 }
             }
@@ -448,9 +479,10 @@ public class SearchManager extends SearchManagerPointLayer {
     }
 
     /** 跨服占位竞争失败：释放点位锁与 starting 标记，提示 busy。 */
-    private void handleReservationDenied(Player player, SearchPoint point, UUID playerId) {
-        releasePointLock(point.key(), playerId);
-        sessions.clearStarting(playerId);
+    private void handleReservationDenied(Player player, SearchPoint point, UUID playerId, long generation) {
+        if (sessions.clearStarting(playerId, generation)) {
+            releasePointLock(point.key(), playerId);
+        }
         try {
             if (player != null && player.isOnline()) {
                 plugin.getMessages().send(player, "search.busy");
@@ -466,9 +498,20 @@ public class SearchManager extends SearchManagerPointLayer {
                                      final List<LootTable> tables, final LootTable table,
                                      final double cost, final UUID playerId,
                                      final long last, final long now,
-                                     final String reservationId) {
+                                     final String reservationId, final long generation) {
         final UUID reservationOwner = table.isGlobal() ? GLOBAL_UUID : playerId;
         boolean reservationTransferred = false;
+        // 超时/退出清理后的迟到回调不得再开会话或触碰已释放的点位锁（P0-05）。
+        if (!sessions.isStartingGeneration(playerId, generation)) {
+            if (reservationId != null) {
+                try {
+                    storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
+                } catch (Throwable ignored) {
+                    // 占位按 TTL 过期
+                }
+            }
+            return false;
+        }
         final boolean inlineLockHeld = reloadGate.getReadHoldCount() > 0;
         if (!inlineLockHeld) {
             reloadGate.readLock().lock();
@@ -648,21 +691,65 @@ public class SearchManager extends SearchManagerPointLayer {
             if (!inlineLockHeld) {
                 reloadGate.readLock().unlock();
             }
-            sessions.clearStarting(playerId);
+            sessions.clearStarting(playerId, generation);
         }
     }
 
-    /** 异步回调切回玩家区域失败（例如玩家已下线且调度器拒绝）时必须清理锁与 starting 标记。 */
-    private void cleanupDispatchFailure(Player player, SearchPoint point, UUID playerId, Throwable failure) {
-        plugin.getLogger().log(Level.WARNING, "搜刮异步回调调度失败: " + failure.getMessage(), failure);
-        releasePointLock(point.key(), playerId);
-        sessions.clearStarting(playerId);
+    /** 异步回调切回玩家区域失败（例如玩家已下线且调度器拒绝）时幂等清理锁、占位与 starting 标记（P0-05）。 */
+    private void cleanupDispatchFailure(Player player, SearchPoint point, UUID playerId, long generation,
+                                        UUID reservationOwner, String reservationKey,
+                                        String reservationId, Throwable failure) {
+        plugin.getLogger().warning("搜刮异步回调调度失败: "
+                + (failure == null ? "未知原因" : failure.getMessage()));
+        releaseStartingLease(playerId, generation, point == null ? null : point.key(),
+                reservationOwner, reservationKey, reservationId, true);
         try {
             if (player != null && player.isOnline()) {
                 plugin.getMessages().send(player, "search.failed");
             }
         } catch (Throwable ignored) {
             // 玩家已离线
+        }
+    }
+
+    private void releaseStartingLease(UUID playerId, long generation, String pointKey,
+                                      UUID reservationOwner, String reservationKey,
+                                      String reservationId, boolean releaseLock) {
+        boolean cleared = sessions.clearStarting(playerId, generation);
+        if (cleared && releaseLock && pointKey != null) {
+            releasePointLock(pointKey, playerId);
+        }
+        if (reservationId != null && reservationOwner != null && reservationKey != null) {
+            try {
+                storage.releaseReservationAsync(reservationOwner, reservationKey, reservationId);
+            } catch (Throwable ignored) {
+                // 占位按 TTL 过期
+            }
+        }
+    }
+
+    /** 清理超时的异步开始租约；迟到回调因世代号不匹配不会影响已释放锁或新会话。 */
+    public void cleanupExpiredStarting() {
+        for (SessionRegistry.StartingLease lease : sessions.expireStarting(System.currentTimeMillis())) {
+            releaseStartingLease(lease.playerId, lease.generation, lease.pointKey,
+                    lease.reservationOwner, lease.pointKey, lease.reservationId, true);
+        }
+    }
+
+    /** 玩家退出/被踢：取消会话并立即释放尚未完成的异步开始占位与点位锁（P0-05）。 */
+    public void handlePlayerQuit(Player player) {
+        if (player == null) {
+            return;
+        }
+        cancelAutoLink(player.getUniqueId());
+        SearchSession session = sessions.get(player.getUniqueId());
+        if (session != null) {
+            session.endQuietly();
+        }
+        SessionRegistry.StartingLease lease = sessions.startingLease(player.getUniqueId());
+        if (lease != null) {
+            releaseStartingLease(lease.playerId, lease.generation, lease.pointKey,
+                    lease.reservationOwner, lease.pointKey, lease.reservationId, true);
         }
     }
 

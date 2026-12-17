@@ -56,29 +56,25 @@ if bad:
 print("[OK]   Markdown 本地链接全部有效")
 PY
 
-# Actions 必须固定完整 40 位 SHA，不允许 @vN 浮动标签。
-# 若工作流更新稿因推送凭据缺少 workflow scope 尚未推送，显式给出警告而不谎报已满足。
-wf_pending=0
+# Actions 必须固定完整 40 位 SHA，不允许 @vN 浮动标签
 for wf in .github/workflows/*.yml; do
   [ -f "$wf" ] || continue
   while IFS= read -r line; do
     ref="$(echo "$line" | sed -E 's/.*uses:[[:space:]]*[^@]+@([^[:space:]]+).*/\1/')"
     if ! echo "$ref" | grep -qE '^[0-9a-f]{40}$'; then
-      wf_pending=1
+      err "workflow $wf 的 Action 未固定完整 SHA: $line"
     fi
   done < <(grep -E "uses:" "$wf" || true)
 done
-if [ "$wf_pending" -eq 0 ]; then
-  ok "Actions 固定完整 SHA"
-  grep -q "mvn -B verify" .github/workflows/ci.yml || err "CI 缺少 mvn -B verify"
-  grep -q -- "-Pquality verify" .github/workflows/ci.yml || err "CI 缺少 quality 静态检查/依赖漏洞扫描"
-  grep -q "run-server-matrix.sh" .github/workflows/ci.yml || err "CI 缺少服务端矩阵"
-  grep -q -- "-Pquality verify" .github/workflows/release.yml || err "Release 未以完整验证为门槛"
-  grep -q "check-release-licenses.sh" .github/workflows/release.yml || err "Release 缺少许可证检查门槛"
-  ok "CI / Release 门槛检查通过"
-else
-  echo "[WARN] 当前 .github/workflows 仍是未固定 SHA 的旧版，整改更新稿尚未推送（推送凭据缺少 workflow scope）"
-fi
+ok "Actions 固定完整 SHA"
+
+# CI 必须覆盖测试、静态检查、依赖漏洞扫描、服务端矩阵；Release 必须先验证
+grep -q "mvn -B verify" .github/workflows/ci.yml || err "CI 缺少 mvn -B verify"
+grep -q -- "-Pquality verify" .github/workflows/ci.yml || err "CI 缺少 quality 静态检查/依赖漏洞扫描"
+grep -q "run-server-matrix.sh" .github/workflows/ci.yml || err "CI 缺少服务端矩阵"
+grep -q -- "-Pquality verify" .github/workflows/release.yml || err "Release 未以完整验证为门槛"
+grep -q "check-release-licenses.sh" .github/workflows/release.yml || err "Release 缺少许可证检查门槛"
+ok "CI / Release 门槛检查通过"
 
 # README 不得再把未核实的 Actions 运行结论写成已通过
 if grep -q "Actions 已启用并通过\|全部 success" README.md VERIFICATION.md 2>/dev/null; then
