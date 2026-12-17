@@ -104,22 +104,7 @@ jobs:
           ./build.sh --libs-only
           ./build.sh
           mkdir -p ci-servers/paper ci-servers/purpur ci-servers/folia
-          python3 - <<'PY'
-          import json, urllib.request
-          def get(url):
-              req = urllib.request.Request(url, headers={"User-Agent": "XrSearch-CI/1.0"})
-              return urllib.request.urlopen(req, timeout=60).read()
-          paper = json.loads(get("https://fill.papermc.io/v3/projects/paper/versions/1.20.4"))
-          build = paper["builds"][-1]
-          info = json.loads(get("https://fill.papermc.io/v3/projects/paper/versions/1.20.4/builds/%s" % build))
-          url = info["downloads"]["server:default"]["url"]
-          open("ci-servers/paper/paper.jar", "wb").write(get(url))
-          folia = json.loads(get("https://fill.papermc.io/v3/projects/folia/versions/1.20.4"))
-          fbuild = folia["builds"][-1]
-          finfo = json.loads(get("https://fill.papermc.io/v3/projects/folia/versions/1.20.4/builds/%s" % fbuild))
-          open("ci-servers/folia/folia.jar", "wb").write(get(finfo["downloads"]["server:default"]["url"]))
-          open("ci-servers/purpur/purpur.jar", "wb").write(get("https://api.purpurmc.org/v2/purpur/1.20.4/latest/download"))
-          PY
+          python3 verification/download-ci-servers.py
       - name: Run Paper / Purpur / Folia smoke
         run: |
           export XRS_MATRIX="Paper-1.20.4|$PWD/ci-servers/paper|$JAVA_HOME;Purpur-1.20.4|$PWD/ci-servers/purpur|$JAVA_HOME;Folia-1.20.4|$PWD/ci-servers/folia|$JAVA_HOME"
