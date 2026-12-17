@@ -62,12 +62,12 @@ mvn clean package
 
 ### CI 与发布
 
-仓库内提供两条 GitHub Actions 工作流（第三方 Action 均固定到完整提交 SHA）：
+工作流 1.5.43 更新稿保存在本地分支 `workflow-updates`（commit `1185cb1`），包含：
 
 - `.github/workflows/ci.yml`：JDK 8 / 17 / 25 构建与 `mvn -B verify` 测试矩阵、`-Pquality` 静态检查（编译 lint / Checkstyle / SpotBugs）、OSV 依赖漏洞扫描、JaCoCo 覆盖率门槛，以及 Paper / Purpur / Folia 服务端冒烟。
 - `.github/workflows/release.yml`：推送 `v*` 标签时先执行完整测试与静态检查、许可证合规检查，全部通过后才构建并创建 GitHub Release。
 
-说明：工作流文件在仓库内可审查；GitHub 远端 Actions 是否启用、是否实际执行取决于仓库 Settings → Actions 的配置与推送凭据权限。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
+说明：当前推送凭据缺少 GitHub `workflow` scope，包含工作流修改的提交被远端拒绝，因此 `workflow-updates` 尚未推送到 `master`；远端 `master` 仍是旧版工作流。需由具备 `workflow` 权限的账号执行 `git push origin workflow-updates:master` 后才会生效。本仓库不把未在 Actions 页面核实的运行结果写成“已通过”；本地等价验证命令如下。
 
 本地等价验证命令：
 

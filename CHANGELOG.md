@@ -17,13 +17,13 @@
 
 - P1-01 `/xrs auto` 异步分片：按时间（8ms）与方块数（384）预算让出区域线程，取消/退出回滚未落盘点位并停止写盘。
 - P1-02 YAML 写合并：`setLastLootAsync` 50ms 合并窗口 + mutationVersion 代数，1000 次突发写入合并为一次快照并逐个回调真实结果。
-- P1-03 版本与发布：版本号统一升至 1.5.43；Release 工作流先过 quality/许可证门槛，并上传 JAR、SHA-256 与构建日志。
-- P1-04 CI：JDK 8/17/25 矩阵、质量/OSV/文档链接检查、构建日志 artifact；Action 固定完整 SHA 与最小权限。
+- P1-03 版本与发布：版本号统一升至 1.5.43；v1.5.43 Release 已发布 JAR、SHA-256、构建日志与 verify 日志。Release 工作流更新稿（先过 quality/许可证门槛并上传日志）在本地 `workflow-updates` 分支，待具备 `workflow` scope 的账号推送。
+- P1-04 CI：更新稿（JDK 8/17/25 矩阵、质量/OSV/文档链接检查、构建日志 artifact、Action 固定完整 SHA 与最小权限）已提交到本地 `workflow-updates` 分支；因当前凭据缺 `workflow` scope 尚未推送远端。
 - P1-05 删除结果：Storage 新增 `*Checked()` 返回 `DeleteResult`；重置/清理命令只有全量成功才提示成功，失败恢复内存 globalResetAt 并保留兜底，禁止部分计数伪装成功。
 - P2-01 工具链：JaCoCo 升级 0.8.14 支持 JDK 25，JDK 9+ 启用 `--release 8`。
 - P2-02 Web 编辑器默认 `enabled: false`。
 - P2-03 回归测试：新增 12 个测试类、14 个测试方法，总数 183；覆盖线程亲和、YAML 关闭竞态、WAL 恢复、Folia 清理、分片预算、GUI/备份 IO、权限默认与 Reload 竞态。
-- P3-01/02 清理：移除调度失败在当前线程执行回调的兜底，质量工作流固定 SHA 并补齐日志归档。
+- P3-01/02 清理：移除调度失败在当前线程执行回调的兜底；质量工作流固定 SHA 与日志归档更新稿在本地 `workflow-updates` 分支待推送。
 
 ## 1.5.42 — 2026-12-17 安全与可靠性整改
 

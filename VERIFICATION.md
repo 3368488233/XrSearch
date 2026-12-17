@@ -37,8 +37,9 @@
 - 主线程采样：`verification/logs/jstack-main-10samples-1.5.43.txt`，Paper 26.4 + 1.5.43 JAR 启动后对 Server thread 采样 10 次（200ms 间隔），主线程栈均不含 SqlStorage / PreparedStatement / SocketInputStream。
 - 运行限制记录（P0-02/P0-03）：`/xrs reload` 的文件 IO 已移出主线程，但当前 `reloadAllAsync` 在异步线程调用完整 `reloadAllChecked`（含快照替换），尚未拆成“异步构建快照 + 主线程一次性替换”；YAML 运行路径未逐步写入 ClaimJournal，启动时自动退款/重放恢复仍需后续接入。
 - 工作流更新稿：`.github/workflows/ci.yml`（JDK 8/17/25 矩阵、quality/OSV、构建日志 artifact、Folia/Purpur/Paper 冒烟）与
-  `release.yml`（完整验证 + 许可证检查门槛、JAR/SHA-256/构建日志资产）位于仓库文件；若远端推送凭据缺少 `workflow` scope，
-  需由具备权限的账号推送后才能在 Actions 页面声明运行结果，本文件不提前声明远端已执行。
+  `release.yml`（完整验证 + 许可证检查门槛、JAR/SHA-256/构建日志资产）保存在本地分支 `workflow-updates`（commit `1185cb1`）；
+  当前推送凭据缺少 `workflow` scope，远端 `master` 仍是旧版工作流，需具备权限的账号执行
+  `git push origin workflow-updates:master` 后才会生效。本文件不提前声明远端已执行。
 - 安全/线程验证证据：
   - `AdminThreadAffinityTest`：服务器线程调用同步 SQL Storage 快速失败且无 JDBC；异步 API 只入队。
   - `GuiFileIoAffinityTest` / `BackupRestoreFileIoTest`：GUI 保存与备份命令 tick < 50ms，文件 IO 在异步任务执行。
@@ -68,8 +69,9 @@
 
 ## GitHub Actions 持续集成
 
-- 仓库内已提供 `.github/workflows/ci.yml`（JDK 8/17/25 测试矩阵、quality 静态检查与 OSV 依赖漏洞扫描、Paper/Purpur/Folia 冒烟）
-  与 `.github/workflows/release.yml`（完整验证与许可证检查通过后才发布）。
+- 远端 `master` 当前仍是旧版工作流；1.5.43 的工作流更新稿在本地分支 `workflow-updates`（commit `1185cb1`）中，包含
+  `.github/workflows/ci.yml`（JDK 8/17/25 测试矩阵、quality 静态检查与 OSV 依赖漏洞扫描、Paper/Purpur/Folia 冒烟）
+  与 `.github/workflows/release.yml`（完整验证与许可证检查通过后才发布），需具备 `workflow` scope 的账号推送。
 - Actions 是否在远端启用并实际执行取决于仓库 Settings → Actions 及推送凭据权限；未取得 Actions 页面运行结论前，
   本文件不声明任何远端运行结果。本地等价命令见 README“CI 与发布”。
 
