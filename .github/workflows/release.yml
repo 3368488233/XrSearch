@@ -33,7 +33,7 @@ jobs:
           chmod +x build.sh scripts/bootstrap-maven.sh
           ./build.sh --libs-only
           ./scripts/bootstrap-maven.sh
-      - name: Gate: mvn -B clean verify
+      - name: "Gate: mvn -B clean verify"
         run: |
           set -o pipefail
           mvn -B clean verify 2>&1 | tee verify.log
@@ -66,12 +66,12 @@ jobs:
           chmod +x build.sh scripts/bootstrap-maven.sh verification/check-release-licenses.sh
           ./build.sh --libs-only
           ./scripts/bootstrap-maven.sh
-      - name: Gate: Checkstyle + SpotBugs + OSV + JaCoCo
+      - name: "Gate: Checkstyle + SpotBugs + OSV + JaCoCo"
         run: |
           set -o pipefail
           bash verification/check-doc-links.sh
           mvn -B -Pquality verify 2>&1 | tee quality-verify.log
-      - name: Gate: 发布 JAR 许可证合规（build.sh 与 Maven 两种构建）
+      - name: "Gate: 发布 JAR 许可证合规（build.sh 与 Maven 两种构建）"
         run: bash verification/check-release-licenses.sh
       - name: Upload quality logs
         if: always()
