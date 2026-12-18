@@ -2,6 +2,26 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-18 第七轮整改验收（剩余风险逐项处置）
+
+本轮逐项处置第六轮报告第八节列出的 7 条剩余风险，全部结果如下：
+
+- 风险 1/2（Vault 异常但可能已入账、外部交易边界）：`VaultHook` 新增 `depositStatus(UUID, double)` 三态（`DEPOSIT_SUCCESS` / `DEPOSIT_FAILED` / `DEPOSIT_UNKNOWN`），旧 `deposit(UUID, double)` 签名与语义保留（仅 `DEPOSIT_SUCCESS` 返回 true）；`SearchManagerDataLayer.attemptDepositAndFinalize` 改为按三态处理：调用抛异常/返回未知时**不直接判定失败**，先查 `RefundVerifier` 回执；无回执时比对余额快照（`balanceBeforeRefund + cost` 视为已到账，只补写 `REFUNDED` 终态不再加款；等于退款前余额才允许重试一次 deposit；余额被外部交易改成其他值或 NaN 则保持 `REFUNDING` 等待人工核对）。`ReconciliationConcurrencyTest` 新增 4 个边界测试（共 12 tests）：`depositExceptionAfterCreditWithReadableBalanceMarksRefunded`、`depositExceptionAfterCreditUnknownBalanceWaitsForReceipt`、`externalTransactionMismatchDuringRefundingStaysPending`、`providerReceiptOverridesExternalTransactionForRefunding`。仍存在的数学边界：Vault 标准 API 无交易号，未安装 `RefundVerifier` 且 `getBalance` 不可读时无法证明入账，只能保持未决；若外部交易恰好把余额变成“退款前 + 退款金额”的精确值，仍可能被快照判定为已到账——这是无交易号接口的固有限制，已通过“回执优先 + 精确匹配 + 不匹配保持未决”收窄，无法绝对消除。
+- 风险 3（回滚旧版本忽略未知状态）：新增 `verification/check-rollback-safe.sh`（默认 `plugins/XrSearch/claims.journal`），按 operationId 取最后状态：存在 `REFUNDING` 退出码 1 并列出记录、提示先处理并备份；无未决 `REFUNDING` 退出码 0，并提示 `REFUNDED`/其他未决数量与备份命令；WAL 不存在退出码 0。README 已写明回滚前必须先运行该脚本。合成日志实测（日志 `verification/logs/rollback-safe-1.5.44-r7.log`）：未决 REFUNDING → `[FAIL] ... exit=1`；终态 REFUNDED → `[OK] exit=0`；缺文件 → `[OK] exit=0`。
+- 风险 4（评审归档 SHA-256 不可复现）：多格式、多提交复算记录见 `verification/logs/baseline-archive-sha-1.5.44-r7.log`：`git archive tar | gzip -n`、`tar.gz`、无前缀/带前缀 `zip`、codeload `tar.gz`/`zip` 以及 `00de6e4/0689a65/90c2ef1/92e5cf9/68d7a19/be5e958/0b5265d/8b4e6c4` 均无法得到评审给出的 `bd7eba9c…`。结论：评审原始归档字节未随输入提供，属于外部输入边界，不伪造一致；可复核基线事实为 `b3efd2c` 版本号 1.5.44、修复前 221 tests。
+- 风险 5（兼容矩阵覆盖缺口）：本机新增下载并实机运行 Paper 1.20.4、Purpur 1.20.4、Folia 1.20.4（Java 17），服务端矩阵从 4 台扩至 **7 台**（Paper 1.8.8/1.16.5/1.20.4、Purpur 1.20.4、Folia 1.20.4/26.3、Paper 26.4）；README 兼容矩阵已将 1.20.4 三台从“CI 冒烟”升级为“实机已验证”，并保留未验证边界：Spigot 全版本、Purpur 除 1.20.4 外、1.9~1.21.x 其余小版本、官方 Mojang 图形客户端（无头 Linux 环境无法实机验证图形客户端，按代码声明支持、未实机验证标注）。
+- 风险 6（本地 Maven 产物与 Release `build.sh` 产物不一致）：定位差异仅为 `META-INF/MANIFEST.MF` 的 `Created-By` 行（本地 JDK `17.0.21`，CI `17.0.21.1`），其余 class/资源逐字节一致。`build.sh` 的 zip 重写阶段已把 `Created-By` 规范化为 `XrSearch reproducible build`；本地 JDK 17 与 JDK 21 构建的 MANIFEST 均已一致，但不同 JDK 主版本 javac 生成的 185 个 class 字节码本身不同（跨主版本不承诺字节一致；Release 固定使用 JDK 17）。r7 本地与 Release 同一 JDK 17 的最终一致性结果见本节末尾“远端 CI / Release”。
+- 风险 7（Maven Central 偶发 429）：仓库新增 `.mvn/maven.config`（`aether.connector.http.connectionMaxTries=5`、`retryHandler.count=8`、`interval=2000`、`intervalMax=15000`、`requestSentEnabled=true`），对本仓库全部 Maven 命令生效且已通过本轮 4 JDK、quality、定向测试验证不干扰构建。新增可复现探针 `verification/maven-429-retry-probe.py`：本地 HTTP 桩对同一路径前 5 次返回 429、第 6 次返回 200；实测结果 `RESULT=PASS with_config_exit=0 with_config_requests=36 without_config_exit=1 without_config_requests=4`（带配置最多 6 次尝试最终成功，不带配置 4 次尝试后失败），日志 `verification/logs/maven-429-retry-1.5.44-r7.log`。远端 CI 仍保留失败后 `rerun-failed-jobs` 兜底流程（写入 README 之外本轮报告）。
+- 新增回归测试与本地验证结果：
+  - 定向：`JAVA_HOME=/home/user/tools/jdk17 mvn -B -Dtest=ReconciliationConcurrencyTest,PaymentRecoveryAtomicityTest,ClaimJournalIoAffinityTest,LegacySyncApiGuardTest test` → **35 tests（12+14+7+2），0 failures/errors/skips，BUILD SUCCESS**；日志 `verification/logs/mvn-targeted-1.5.44-r7.log`。
+  - 全量矩阵：JDK 8、17、21、25 分别 `mvn -B clean verify` 全部 **BUILD SUCCESS**，各 **233 tests, 0 failures, 0 errors, 0 skipped**，JaCoCo 门槛通过；日志 `verification/logs/mvn-verify-1.5.44-r7-jdk{8,17,21,25}.log`。
+  - 静态质量：`JAVA_HOME=/home/user/tools/jdk17 mvn -B -Pquality verify` → BUILD SUCCESS，233 tests，Checkstyle 0 violations，SpotBugs BugInstance size 0，依赖漏洞扫描 4 个组件 0 已知漏洞，JaCoCo 达标；日志 `verification/logs/mvn-quality-1.5.44-r7.log`。
+  - 真实进程崩溃恢复：`bash verification/crash-recovery-test.sh` 退出码 0，`CRASH_RECOVERY_PASS=12 FAIL=0`（保留全部 12 场景含 admin_concurrent 与 refunding_crash）；日志 `verification/logs/crash-recovery-1.5.44-r7.log`。
+  - 许可证与文档链接：`bash verification/check-release-licenses.sh` 退出码 0（build.sh 与 Maven 两种构建 4 份许可文本一致）；`bash verification/check-doc-links.sh` 退出码 0；日志 `verification/logs/release-licenses-1.5.44-r7.log`、`verification/logs/doc-links-1.5.44-r7.log`。
+  - 默认权限：`verification/logs/permissions-1.5.44-r7.txt` → `PERMISSIONS_OK nodes=23`，`xrsearch.admin`、`xrsearch.bypass`、`xrsearch.command.claims` 等管理节点全部 default=false。
+- 兼容性与回滚：公共 API 保持兼容（`VaultHook.deposit` 旧签名不变，仅新增 `depositStatus` 常量与方法；`Storage`/消息/命令/配置键/权限/WAL 6/7/8 列格式均未变）。回滚方案：`git revert` r7 提交；回滚到旧版本前运行 `bash verification/check-rollback-safe.sh` 确认无 `REFUNDING` 未决并备份 WAL；新增 `.mvn/maven.config` 仅影响构建重试，不改变运行时行为。
+- 远端 CI / Release：（待 Release 重跑后按实际结果补记）
+
 ## 2026-12-18 第六轮整改验收（P0-01 人工对账并发互斥与持久化 REFUNDING/REFUNDED 退款状态机）
 
 - 评审基线：默认分支 `master`，版本 1.5.44，评审归档 SHA-256 `bd7eba9c9fa5ee91b5e393dcab9320f3b17826da57c3f3d26ec3c436ec6410e5`；整改前仓库 HEAD 为 `b3efd2cce3aa336863d5d423262e3560b01dea61`（既有 **221 tests**）。

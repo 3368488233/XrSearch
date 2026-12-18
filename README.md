@@ -4,8 +4,8 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 
 - 编译基准：Spigot API 1.8.8，字节码固定 Java 8（`--release 8`）
 - 代码兼容范围（编译/反射层的“声明支持”，**不等于逐版本实机已验证**）：Bukkit API 1.8 ~ 26.4；高版本 API 通过反射与版本探测调用，差异集中在 `Compat` 层
-- 实机已验证服务端（仓库内有可复核日志）：Paper 1.8.8、Paper 1.16.5、Folia 26.3、Paper 26.4；CI 冒烟另覆盖 Paper / Purpur / Folia 1.20.4（只做启动、重载、状态、关服）
-- 未逐版本实机验证：Spigot 各版本、Purpur 除 1.20.4 CI 冒烟外的组合、1.9 ~ 1.21.x 其余小版本、官方 Mojang 图形客户端；这些环境按“代码声明支持、未实机验证”对待
+- 实机已验证服务端（仓库内有可复核日志）：Paper 1.8.8、Paper 1.16.5、Paper 1.20.4、Purpur 1.20.4、Folia 1.20.4、Folia 26.3、Paper 26.4（启动、重载、状态、关服；1.20.4 三台已由 r7 本机矩阵实机覆盖，原始日志见 `verification/logs/server-*-r7-console.log`）
+- 未逐版本实机验证：Spigot 各版本、Purpur 除 1.20.4 外的组合、1.9 ~ 1.21.x 其余小版本、官方 Mojang 图形客户端；这些环境按“代码声明支持、未实机验证”对待
 - Folia：支持区域线程模型，调度统一经 `Scheduler` 适配（仅 Folia 26.3 有实机日志）
 - 存储：H2（默认）/ MySQL / MariaDB，失败时显式降级 YAML，可用 `/xrs migrate` 合并回数据库
 - 依赖：不引入任何新的运行时依赖；H2 与 MySQL 驱动以独立 jar 内嵌，运行时由隔离 ClassLoader 加载
@@ -21,7 +21,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
 - 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
 - 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK，以及退款专用 REFUNDING → REFUNDED 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志），进入 REFUNDING 时记录退款前余额快照（第 8 列，兼容旧 6/7 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次。所有退款（自动/人工）都必须先持久化 REFUNDING 意图再调用 `Vault.deposit`，成功后写 REFUNDED 终态；REFUNDING 记录恢复时只按 provider 退款回执或余额快照核对（等于“退款前+金额”视为已到账、只补写终态不再加款；等于“退款前”才重试一次 deposit；NaN/不匹配保持未决）
-- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；同一 operationId 的管理员命令与启动恢复线程共用 per-operation 原子互斥标记（`reconciliationInFlight`），并发重复调用只有抢占成功的线程可把 WITHDRAWING/PAID 转为 REFUNDING 并调用一次 `Vault.deposit`；退款成功后 REFUNDED 终态写入失败时记录保持 REFUNDING，重试只核对余额/回执补写终态而不会第二次加款；对 REFUNDING 记录的核销一律拒绝；并发 refund/writeoff 只有一方生效
+- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；同一 operationId 的管理员命令与启动恢复线程共用 per-operation 原子互斥标记（`reconciliationInFlight`），并发重复调用只有抢占成功的线程可把 WITHDRAWING/PAID 转为 REFUNDING 并调用一次 `Vault.deposit`；退款成功后 REFUNDED 终态写入失败时记录保持 REFUNDING，重试只核对余额/回执补写终态而不会第二次加款；对 REFUNDING 记录的核销一律拒绝；并发 refund/writeoff 只有一方生效。`VaultHook.depositStatus` 区分 `DEPOSIT_SUCCESS` / `DEPOSIT_FAILED` / `DEPOSIT_UNKNOWN`：`deposit` 抛异常或返回失败时不再一律当作“未入账”，先查 `RefundVerifier` 回执，再按余额快照核对（已到账只补写终态），余额被外部交易改动或不可读则保持 REFUNDING 等待人工核对。回滚到旧版本前运行 `bash verification/check-rollback-safe.sh [claims.journal]`：存在未决 REFUNDING 时退出码 1 并阻止回滚，已完成/无记录时退出码 0 并提示备份。
 - 同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()`、`LootTable.save(File)` 在服务器主线程/区域线程立即拒绝且不执行文件 IO，热重载统一使用 `reloadAllAsync`
 - 多语言消息：`messages.yml` 支持颜色与占位符
 
@@ -36,13 +36,15 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 | Paper | 1.16.5 | 实机已验证 | 启动、4 条命令、1.13+ 扁平化模式、真实协议客户端开箱；`verification/logs/server-matrix-1.5.44-r4.log`、`verification/logs/real-player-1.16.5-h2-bot-r4-1.5.44.log` |
 | Folia | 26.3 | 实机已验证 | 启动、区域线程执行命令、H2 与点位加载、退出重进开箱；`verification/logs/server-matrix-1.5.44-r4.log`、`verification/logs/real-player-folia-26.3-quit-rejoin-r4-1.5.44.log` |
 | Paper | 26.4 RC2 | 实机已验证 | 启动、4 条命令与网页编辑器启动、重载与关服；`verification/logs/server-matrix-1.5.44-r4.log` |
-| Paper / Purpur / Folia | 1.20.4 | CI 冒烟已验证（仅启动/重载/状态/关服） | `.github/workflows/ci.yml` 的 server-matrix job；未覆盖开箱与图形客户端 |
+| Paper | 1.20.4 | 实机已验证 | 启动、重载、状态、关服；`verification/logs/server-matrix-1.5.44-r7.log`、`verification/logs/server-paper-1.20.4-r7-console.log` |
+| Purpur | 1.20.4 | 实机已验证 | 启动、重载、状态、关服；`verification/logs/server-matrix-1.5.44-r7.log`、`verification/logs/server-purpur-1.20.4-r7-console.log` |
+| Folia | 1.20.4 | 实机已验证 | 启动、重载、状态、关服；`verification/logs/server-matrix-1.5.44-r7.log`、`verification/logs/server-folia-1.20.4-r7-console.log` |
 | Spigot | 1.8.8 ~ 26.4 各版本 | 代码声明支持，未实机验证 | 无（同类 Paper 已验证，Spigot 未逐版本跑） |
 | Purpur | 除 1.20.4 外各版本 | 代码声明支持，未实机验证 | 无 |
 | Paper / Folia | 1.9 ~ 1.21.x 其余小版本 | 代码声明支持，未实机验证 | 无 |
 | 官方 Mojang 图形客户端 | 全部版本 | 未验证 | 仓库内只有协议客户端（mineflayer）与命令级实机记录 |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（229 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（233 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11，1.20.4 实机使用 Java 17。
 
 ## 构建
 
@@ -88,6 +90,7 @@ mvn clean package
 ./build.sh
 ./scripts/bootstrap-maven.sh
 mvn -B verify
+bash verification/check-rollback-safe.sh
 ```
 
 ## 命令与权限

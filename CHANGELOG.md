@@ -2,6 +2,15 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-18 第七轮整改（剩余风险闭环：Vault 三态、回滚检查、7 台矩阵、构建规范化与 429 重试）
+
+- Vault 异常/入账未知边界：`VaultHook` 新增 `depositStatus(UUID,double)` 与常量 `DEPOSIT_FAILED/DEPOSIT_SUCCESS/DEPOSIT_UNKNOWN`，旧 `deposit(UUID,double)` 保持兼容；`SearchManagerDataLayer.attemptDepositAndFinalize` 收到 UNKNOWN 时先查 `RefundVerifier` 回执，再按退款前余额快照核对（已到账只补写 `REFUNDED` 不再加款；外部交易改动余额或 NaN 保持 `REFUNDING` 待人工核对）；`ReconciliationConcurrencyTest` 新增 4 个边界测试（全量 229→233 tests）。
+- 回滚安全：新增 `verification/check-rollback-safe.sh`，按 operationId 取 WAL 最后状态，存在未决 `REFUNDING` 时退出码 1 阻止回滚，否则退出码 0 并提示备份；README 已补回滚前检查步骤。
+- 服务端矩阵：本机新增 Paper/Purpur/Folia 1.20.4（Java 17）实机验证，矩阵 4→7 台；`run-server-matrix.sh` 输出并记录被测 JAR SHA-256，确保实机日志与 Release 资产同一哈希。
+- 构建与稳定性：`build.sh` 将 MANIFEST `Created-By` 规范化为 `XrSearch reproducible build`（同 JDK 17 下本地与 Release 构建字节一致；跨 JDK 主版本字节码不同，不作跨主版本字节一致承诺）；新增 `.mvn/maven.config` 429 重试参数与 `verification/maven-429-retry-probe.py` 可复现探针（带配置成功/不带配置失败）。
+- 外部边界：评审基线归档 SHA-256 `bd7eba9c…` 多格式多提交复算仍不可复现，记录于 `verification/logs/baseline-archive-sha-1.5.44-r7.log`；Spigot 全版本、Purpur 其余版本、1.9~1.21.x 其余小版本与官方 Mojang 图形客户端仍按“代码声明支持、未实机验证”标注。
+- 验证结果见 `VERIFICATION.md` 第七轮小节与 `verification/logs/*-r7*`；公共 API/命令/配置键/权限/WAL 格式保持兼容。
+
 ## 1.5.44 — 2026-12-18 第六轮整改（P0-01 人工对账并发互斥与持久化 REFUNDING/REFUNDED 退款状态机）
 
 - P0-01 持久化退款状态机：`ClaimJournal.State` 追加 `REFUNDING`、`REFUNDED`（原 6 个状态声明顺序不变）；`ClaimRecord` 新增 `balanceBeforeRefund` 退款前余额快照（WAL 第 8 列，6/7/8 列旧日志全部可读）；`doMarkRefunding` 只允许从 `WITHDRAWING/PAID` 原子转入并作为唯一退款权门槛，`doMarkRefunded` 只允许从 `REFUNDING` 转入（已是 `REFUNDED` 幂等成功），`doRollback` 拒绝 `REFUNDING/REFUNDED`，`doCommit`/`doMark` 拒绝退款链状态，`pending()` 与压缩排除 `REFUNDED`。新增同步/异步 `markRefunding(Async)`、`markRefunded(Async)` 以及 `Storage/YamlStorage/SqlStorage` 的 `markClaimRefundingNow/Async`、`markClaimRefundedNow/Async`（默认方法兼容外部 Storage）。

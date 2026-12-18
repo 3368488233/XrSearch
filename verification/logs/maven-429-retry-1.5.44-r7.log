@@ -1,0 +1,18 @@
+== 有 .mvn/maven.config（count=8, interval=2000ms）==
+[with-config] exit=0 requests=36 429_responses=30 max_attempts_per_path=6
+  [INFO] Downloading from mock: http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.pom
+  [WARNING] Could not validate integrity of download from http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.pom
+  [WARNING] Checksum validation failed, no checksums available from mock for http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.pom
+  [INFO] Downloaded from mock: http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.pom (224 B at 14 B/s)
+  [INFO] Downloading from mock: http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.jar
+  [WARNING] Could not validate integrity of download from http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.jar
+  [WARNING] Checksum validation failed, no checksums available from mock for http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.jar
+  [INFO] Downloaded from mock: http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.jar (163 B at 10 B/s)
+== 无 .mvn/maven.config（Maven 默认重试）==
+[without-config] exit=1 requests=4 429_responses=4 max_attempts_per_path=4
+  [INFO] Downloading from mock: http://127.0.0.1:8899/repo/probe/probe-retry/1.0/probe-retry-1.0.pom
+  [INFO] Downloading from central: https://repo.maven.apache.org/maven2/probe/probe-retry/1.0/probe-retry-1.0.pom
+  [INFO] BUILD FAILURE
+  [ERROR] Failed to read artifact descriptor for probe:probe-retry:jar:1.0
+  [ERROR] 	Caused by: The following artifacts could not be resolved: probe:probe-retry:pom:1.0 (absent): Could not transfer artifact probe:probe-retry:pom:1.0 from/to mock (http://127.0.0.1:8899/repo): status code: 429, reason phrase: Too Many Requests (429)
+RESULT=PASS with_config_exit=0 with_config_requests=36 without_config_exit=1 without_config_requests=4

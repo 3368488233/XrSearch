@@ -1,0 +1,80 @@
+=== stage=before_charge (WITHDRAWING 落盘后、真实扣费前 SIGKILL) ===
+  setup pid=26425 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=before_charge op=crash-before_charge-61e10dde-9341-4e78-95b2-b415a7ba35e3 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=100.0
+[probe] VERIFY_OK stage=before_charge action=normal op=crash-before_charge-61e10dde-9341-4e78-95b2-b415a7ba35e3 pendingBefore=1 recovered=1 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=before_charge action=normal op=crash-before_charge-61e10dde-9341-4e78-95b2-b415a7ba35e3 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 未扣费崩溃直接回滚不退款 余额=100.0 无重复退款/发奖
+=== stage=after_charge (真实扣费后 PAID 前 SIGKILL) ===
+  setup pid=26529 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_charge op=crash-after_charge-441f4b25-beab-4dde-ad59-89626083fcde point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_OK stage=after_charge action=normal op=crash-after_charge-441f4b25-beab-4dde-ad59-89626083fcde pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=after_charge action=normal op=crash-after_charge-441f4b25-beab-4dde-ad59-89626083fcde pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 自动恢复不退款 -> 人工确认退款一次 -> 净损失=0.0 无重复退款/发奖
+=== stage=vault_missing (Vault 缺失保留未决 + 重试成功) ===
+  setup pid=26637 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=vault_missing op=crash-vault_missing-87c0b517-24e3-48b2-9bd1-4550d19cb55f point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=vault_missing action=no-vault op=crash-vault_missing-87c0b517-24e3-48b2-9bd1-4550d19cb55f pending=1 state=WITHDRAWING balance=87.5 items=0 recovered=0 depositCalls=0
+[probe] VERIFY_OK stage=vault_missing action=normal op=crash-vault_missing-87c0b517-24e3-48b2-9bd1-4550d19cb55f pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=vault_missing action=normal op=crash-vault_missing-87c0b517-24e3-48b2-9bd1-4550d19cb55f pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: Vault 缺失未误删未决，重试退款后净损失=0.0 无重复退款/发奖
+=== stage=refund_fail_return (退款失败 refund-return-false 保留未决 + 重试成功) ===
+  setup pid=26768 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=refund_fail_return op=crash-refund_fail_return-191ca539-c5bd-4b8f-9ee5-718457bedeef point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=refund_fail_return action=refund-return-false op=crash-refund_fail_return-191ca539-c5bd-4b8f-9ee5-718457bedeef pending=1 balance=87.5 items=0 recovered=0 depositCalls=1 depositMode=1
+[probe] VERIFY_OK stage=refund_fail_return action=normal op=crash-refund_fail_return-191ca539-c5bd-4b8f-9ee5-718457bedeef pendingBefore=1 recovered=1 adminApplied=0 adminRefunds=0 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=refund_fail_return action=normal op=crash-refund_fail_return-191ca539-c5bd-4b8f-9ee5-718457bedeef pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 人工对账退款失败仍保留未决，重试成功后净损失=0.0 无重复退款/发奖
+=== stage=refund_fail_throw (退款失败 refund-throw 保留未决 + 重试成功) ===
+  setup pid=26901 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=refund_fail_throw op=crash-refund_fail_throw-bf76299f-bb11-4cbd-b202-01371a045c42 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=refund_fail_throw action=refund-throw op=crash-refund_fail_throw-bf76299f-bb11-4cbd-b202-01371a045c42 pending=1 balance=87.5 items=0 recovered=0 depositCalls=1 depositMode=2
+[probe] VERIFY_OK stage=refund_fail_throw action=normal op=crash-refund_fail_throw-bf76299f-bb11-4cbd-b202-01371a045c42 pendingBefore=1 recovered=1 adminApplied=0 adminRefunds=0 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=refund_fail_throw action=normal op=crash-refund_fail_throw-bf76299f-bb11-4cbd-b202-01371a045c42 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 人工对账退款失败仍保留未决，重试成功后净损失=0.0 无重复退款/发奖
+=== stage=second_crash (扣费后崩溃 + 恢复前二次 SIGKILL) ===
+  setup pid=27029 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=second_crash op=crash-second_crash-efbd16bd-4dbb-4cda-b5bd-8424d3f24a35 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+  二次恢复 pid=27082 kill_signal=SIGKILL(kill -9) ready=1 (尚未退款)
+[probe] RECOVER_READY op=crash-second_crash-efbd16bd-4dbb-4cda-b5bd-8424d3f24a35 pending=1 balance=87.5
+[probe] VERIFY_OK stage=second_crash action=normal op=crash-second_crash-efbd16bd-4dbb-4cda-b5bd-8424d3f24a35 pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=second_crash action=normal op=crash-second_crash-efbd16bd-4dbb-4cda-b5bd-8424d3f24a35 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 二次崩溃后仍只退款一次 净损失=0.0 无重复退款/发奖
+=== stage=nan_balance (WITHDRAWING + NaN 余额快照，未扣费即 SIGKILL) ===
+  setup pid=27179 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=nan_balance op=crash-nan_balance-899c290f-801a-4930-89d8-7d46dc644ec2 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=100.0
+[probe] VERIFY_OK stage=nan_balance action=normal op=crash-nan_balance-899c290f-801a-4930-89d8-7d46dc644ec2 pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=nan_balance action=normal op=crash-nan_balance-899c290f-801a-4930-89d8-7d46dc644ec2 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: NaN 快照不调用 deposit、余额不变、未决保留 -> 管理员核销一次 净损失=0.0
+=== stage=external_tx (WITHDRAWING + 外部交易导致余额不匹配) ===
+  setup pid=27290 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=external_tx op=crash-external_tx-0f3e78d3-eea1-4b34-a76e-994c71ecc784 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=70.0
+[probe] VERIFY_OK stage=external_tx action=normal op=crash-external_tx-0f3e78d3-eea1-4b34-a76e-994c71ecc784 pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=0 depositCalls=0 balance=70.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=external_tx action=normal op=crash-external_tx-0f3e78d3-eea1-4b34-a76e-994c71ecc784 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=70.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 外部交易不误判、不退款、未决保留 -> 管理员核销一次 净损失=0.0
+=== stage=admin_concurrent (真实扣费后 SIGKILL + 16 线程并发人工退款) ===
+  setup pid=27400 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=admin_concurrent op=crash-admin_concurrent-d1304030-ff28-482a-8025-c3572b6332e0 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_OK stage=admin_concurrent action=concurrent-refund op=crash-admin_concurrent-d1304030-ff28-482a-8025-c3572b6332e0 pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1 concurrentWins=1 depositCalls=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=admin_concurrent action=normal op=crash-admin_concurrent-d1304030-ff28-482a-8025-c3572b6332e0 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 16 线程并发人工退款仅 1 次生效 余额=100.0 净损失=0.0 无重复退款/发奖
+=== stage=refunding_crash (REFUNDING 落盘 + deposit 成功 + REFUNDED 终态前 SIGKILL) ===
+  setup pid=27531 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=refunding_crash op=crash-refunding_crash-983d1d31-3e4d-4ef2-a21c-e0066f84f92c point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+  hold pid=27585 kill_signal=SIGKILL(kill -9) ready=1 (REFUNDING 已落盘且 deposit 已成功一次)
+[probe] RECOVER_READY op=crash-refunding_crash-983d1d31-3e4d-4ef2-a21c-e0066f84f92c pending=1 state=REFUNDING balance=100.0 depositCalls=1 adminRefunds=1
+[probe] VERIFY_OK stage=refunding_crash action=normal op=crash-refunding_crash-983d1d31-3e4d-4ef2-a21c-e0066f84f92c pendingBefore=1 recovered=1 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=refunding_crash action=normal op=crash-refunding_crash-983d1d31-3e4d-4ef2-a21c-e0066f84f92c pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: REFUNDING 崩溃恢复只核对补写终态 余额=100.0 净损失=0.0 无重复退款/发奖
+=== stage=after_reveal (已发奖/已提交回归) ===
+  setup pid=27689 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_reveal op=crash-after_reveal-59ec57c3-88e5-48be-a5a0-7891433ac613 point=world:61:64:61 wal=after_reveal balance=87.5
+[probe] VERIFY_OK stage=after_reveal action=normal op=crash-after_reveal-59ec57c3-88e5-48be-a5a0-7891433ac613 pendingBefore=1 recovered=1 adminApplied=0 adminRefunds=0 depositCalls=0 balance=87.5 items=1 cooldown=1797604139753 netLoss=12.5 repeatRecovered=0
+[probe] VERIFY_OK stage=after_reveal action=normal op=crash-after_reveal-59ec57c3-88e5-48be-a5a0-7891433ac613 pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=87.5 items=1 cooldown=1797604139753 netLoss=12.5 repeatRecovered=0
+  结果: 余额=87.5 已发奖=1 冷却已恢复 无重复退款/发奖
+=== stage=after_commit (已发奖/已提交回归) ===
+  setup pid=27798 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_commit op=crash-after_commit-3764f924-9b74-43a3-987d-28b0273f954d point=world:61:64:61 wal=after_commit balance=87.5
+[probe] VERIFY_OK stage=after_commit action=normal op=crash-after_commit-3764f924-9b74-43a3-987d-28b0273f954d pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=87.5 items=1 cooldown=1797604143605 netLoss=12.5 repeatRecovered=0
+[probe] VERIFY_OK stage=after_commit action=normal op=crash-after_commit-3764f924-9b74-43a3-987d-28b0273f954d pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0 depositCalls=0 balance=87.5 items=1 cooldown=1797604143605 netLoss=12.5 repeatRecovered=0
+  结果: 余额=87.5 已发奖=1 冷却已恢复 无重复退款/发奖
+CRASH_RECOVERY_PASS=12 FAIL=0

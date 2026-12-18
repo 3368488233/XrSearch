@@ -1,0 +1,18 @@
+== XrSearch 1.5.44 评审基线归档 SHA-256 复算审计（r7）==
+评审声明归档 SHA-256: bd7eba9c9fa5ee91b5e393dcab9320f3b17826da57c3f3d26ec3c436ec6410e5
+候选基线提交: b3efd2cce3aa336863d5d423262e3560b01dea61 (版本 1.5.44, 221 tests)
+
+-- 候选格式复算（均不匹配）--
+git archive --format=tar b3efd2c | gzip -n : 871b4b72d6f19cba356ac3f1dff6054ec52f4939cdc1f10529d2d6a8f4840f31
+git archive --format=tar.gz b3efd2c (同 codeload tar.gz): 9d700f7ab15fa4a399d7d654a273f0ea59b21a392a253fc7eedaf4334866f0a2
+git archive --format=zip b3efd2c (无前缀): fa980c83d6342d99275a3e82003781546305cc6ae7537669269a02add0daa58b
+git archive --format=zip --prefix=XrSearch-b3efd2c/ : 5b034a0b68072e2cc06af375f9f1d35c05b0cc6b30f10052d288cfba5128e8cb
+codeload zip b3efd2c: ad26f2c948ac2a1632eba6e89f1154c2aa36860a8052eef603ea5edd6d9aa90b
+git archive --format=tar --prefix=XrSearch-b3efd2c/ | gzip -n: 9d700f7ab15fa4a399d7d654a273f0ea59b21a392a253fc7eedaf4334866f0a2
+
+-- 其他提交 codeload tar.gz/zip 检索 --
+00de6e4 / 0689a65 / 90c2ef1 / 92e5cf9 / 68d7a19 / be5e958 / 0b5265d / 8b4e6c4 的 codeload tar.gz 与 zip SHA-256 均不匹配 bd7eba9c…
+
+结论: 评审归档字节未随评审输入提供，仓库可复现的 git/codeload 归档格式均无法复算该 SHA-256。
+可复核基线事实: b3efd2c 的 pom.xml/plugin.yml/build.sh 版本均为 1.5.44，修复前测试 221 项。
+边界: 该项为评审外部输入，不伪造一致结果；如需逐字节核对，请提供原始归档文件。

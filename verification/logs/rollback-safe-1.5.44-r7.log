@@ -1,0 +1,14 @@
+== 合成 WAL：最新状态 REFUNDING ==
+[FAIL] 发现 1 条最新状态为 REFUNDING 的记录，禁止直接回滚到旧版本：
+  op=op-r
+请先在当前版本用 /xrs claims list 查看，并以 /xrs claims refund <operationId> 或人工核对处理（REFUNDING 只能核对，不可 writeoff）。
+并先备份: cp '/tmp/rb-pending.tsv' '/tmp/rb-pending.tsv.bak'
+exit=1
+== 合成 WAL：已完成 REFUNDED ==
+[OK] 最新状态中无 REFUNDING（REFUNDED=1，其他未决=0）。
+[NOTE] 存在 1 条已终态 REFUNDED：回滚后旧版本会忽略这些行（不会再次退款）；回滚前请先备份 WAL。
+备份命令: cp '/tmp/rb-done.tsv' '/tmp/rb-done.tsv.bak'
+exit=0
+== 缺文件 ==
+[OK] 未找到领奖 WAL（/tmp/rb-none.tsv），没有 REFUNDING/REFUNDED 记录，可以回滚。
+exit=0
