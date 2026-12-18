@@ -156,6 +156,12 @@ EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
 GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 GIT_SHORT="$(git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
 GIT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+# 回滚/发布一致性：CI 在 tag 上处于 detached HEAD（branch=HEAD），本地在 master 构建（branch=master），
+# 同一提交会因此产生不同 JAR。提交恰好指向某个 tag 时统一写 tag 名（如 v1.5.44），否则写分支名。
+GIT_TAG="$(git describe --tags --exact-match HEAD 2>/dev/null || true)"
+if [ -n "$GIT_TAG" ]; then
+  GIT_BRANCH="$GIT_TAG"
+fi
 cat > "$BASE/.build/stage/build-info.properties" <<INFO
 version=${VERSION}
 git.commit=${GIT_COMMIT}
