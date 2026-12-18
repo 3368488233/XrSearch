@@ -1,0 +1,22 @@
+== XrSearch 1.5.44 第五轮远端证据（提交 0689a65f6a913ff415c49001f0bc59ebc606fc41）==
+
+-- CI (workflow run 50292859764) jobs --
+静态检查 + 依赖漏洞扫描 + 覆盖率                      completed/success
+JDK 25 build + verify                    completed/success
+JDK 8 build + verify                     completed/success
+JDK 17 build + verify                    completed/success
+JDK 21 build + verify                    completed/success
+服务端矩阵冒烟（Paper / Purpur / Folia）          completed/success
+
+-- Release (workflow run 50292871573) jobs --
+发布门禁：质量 / OSV / 许可证                      completed/success
+发布门禁：JDK 矩阵测试 (25)                       completed/success
+发布门禁：JDK 矩阵测试 (21)                       completed/success
+发布门禁：JDK 矩阵测试 (8)                        completed/success
+发布门禁：JDK 矩阵测试 (17)                       completed/success
+发布 GitHub Release                        completed/success
+
+-- Release assets (tag v1.5.44) --
+XrSearch-1.5.44-build.log                 185 sha256:ae51722964f4c7aaff2631ee83c981a4a01980262ff459a8ade22026713f4acb
+XrSearch-1.5.44-SHA256.txt                 86 sha256:00e910924f325797c4742598ce1ae8e93e8962381c23210445eaad39807b9ec9
+XrSearch-1.5.44.jar                   5493484 sha256:8aa2a70aae9ae2fde0ce2451dc0f78ca8f66b914e40820edd58a627cd3986d59
