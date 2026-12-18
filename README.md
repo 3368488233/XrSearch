@@ -3,8 +3,10 @@
 XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件：玩家打开绑定的容器后，界面按品质节奏逐格揭示战利品，可配合冷却、权限、花费、全局模式、子奖池与命令/消息奖励使用。
 
 - 编译基准：Spigot API 1.8.8，字节码固定 Java 8（`--release 8`）
-- 运行范围：Bukkit / Spigot / Paper / Folia 1.8 ~ 26.4，高版本 API 全部通过反射与版本探测调用
-- Folia：支持区域线程模型，调度统一经 `Scheduler` 适配
+- 代码兼容范围（编译/反射层的“声明支持”，**不等于逐版本实机已验证**）：Bukkit API 1.8 ~ 26.4；高版本 API 通过反射与版本探测调用，差异集中在 `Compat` 层
+- 实机已验证服务端（仓库内有可复核日志）：Paper 1.8.8、Paper 1.16.5、Folia 26.3、Paper 26.4；CI 冒烟另覆盖 Paper / Purpur / Folia 1.20.4（只做启动、重载、状态、关服）
+- 未逐版本实机验证：Spigot 各版本、Purpur 除 1.20.4 CI 冒烟外的组合、1.9 ~ 1.21.x 其余小版本、官方 Mojang 图形客户端；这些环境按“代码声明支持、未实机验证”对待
+- Folia：支持区域线程模型，调度统一经 `Scheduler` 适配（仅 Folia 26.3 有实机日志）
 - 存储：H2（默认）/ MySQL / MariaDB，失败时显式降级 YAML，可用 `/xrs migrate` 合并回数据库
 - 依赖：不引入任何新的运行时依赖；H2 与 MySQL 驱动以独立 jar 内嵌，运行时由隔离 ClassLoader 加载
 
@@ -18,23 +20,29 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 可选挂钩：Vault、PlaceholderAPI、ItemsAdder、CraftEngine、WorldGuard、WorldEdit
 - 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
 - 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
-- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志）；恢复时先比对当前余额区分“未扣费/已扣费/状态未知”，未扣费直接回滚不退款，已扣费或未知状态仅在 Vault 启用且退款回执明确成功后回滚，Vault 不可用/退款失败保留未决重试，重复恢复不重复退款或发奖
+- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次
+- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；退款 false/异常时记录保持未决可重试，重复对账会被拒绝
 - 同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()`、`LootTable.save(File)` 在服务器主线程/区域线程立即拒绝且不执行文件 IO，热重载统一使用 `reloadAllAsync`
 - 多语言消息：`messages.yml` 支持颜色与占位符
 
 ## 兼容矩阵
 
-下表只列有仓库内验证证据的环境；完整记录与日志见 [VERIFICATION.md](VERIFICATION.md) 与 `verification/logs/`。
+“实机已验证”= 仓库内有对应日志；“代码声明支持”= 走兼容层但仓库内没有逐版本实机日志，**不得当作已验证**。
+完整记录与日志见 [VERIFICATION.md](VERIFICATION.md) 与 `verification/logs/`。
 
-| 服务端 | 版本 | 仓库内实机验证证据 |
-| --- | --- | --- |
-| Paper（Spigot API 1.8.8 编译基准） | 1.8.8 | 实机启动、`/xrs version/status/compat/points`、H2、网页编辑器启动；2026-12-17 1.5.44 复验启动/`xrs reload`/`xrs status`/关服通过 |
-| Paper | 1.16.5 | 实机启动、同上 4 条命令、1.13+ 扁平化模式；2026-12-17 复验重载与关服通过 |
-| Folia | 26.3 | 实机启动、区域线程执行命令、H2 与点位加载；2026-12-17 复验重载与关服通过（Java 25） |
-| Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动；2026-12-17 复验重载与关服通过（Java 25） |
-| 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
+| 服务端 | 版本 | 状态 | 仓库内证据 |
+| --- | --- | --- | --- |
+| Paper（Spigot API 1.8.8 编译基准） | 1.8.8 | 实机已验证 | 启动、`/xrs version/status/compat/points`、H2、网页编辑器；`verification/logs/server-matrix-1.5.44-r4.log`、`verification/logs/real-player-1.8.8-h2-bot-r4-1.5.44.log` |
+| Paper | 1.16.5 | 实机已验证 | 启动、4 条命令、1.13+ 扁平化模式、真实协议客户端开箱；`verification/logs/server-matrix-1.5.44-r4.log`、`verification/logs/real-player-1.16.5-h2-bot-r4-1.5.44.log` |
+| Folia | 26.3 | 实机已验证 | 启动、区域线程执行命令、H2 与点位加载、退出重进开箱；`verification/logs/server-matrix-1.5.44-r4.log`、`verification/logs/real-player-folia-26.3-quit-rejoin-r4-1.5.44.log` |
+| Paper | 26.4 RC2 | 实机已验证 | 启动、4 条命令与网页编辑器启动、重载与关服；`verification/logs/server-matrix-1.5.44-r4.log` |
+| Paper / Purpur / Folia | 1.20.4 | CI 冒烟已验证（仅启动/重载/状态/关服） | `.github/workflows/ci.yml` 的 server-matrix job；未覆盖开箱与图形客户端 |
+| Spigot | 1.8.8 ~ 26.4 各版本 | 代码声明支持，未实机验证 | 无（同类 Paper 已验证，Spigot 未逐版本跑） |
+| Purpur | 除 1.20.4 外各版本 | 代码声明支持，未实机验证 | 无 |
+| Paper / Folia | 1.9 ~ 1.21.x 其余小版本 | 代码声明支持，未实机验证 | 无 |
+| 官方 Mojang 图形客户端 | 全部版本 | 未验证 | 仓库内只有协议客户端（mineflayer）与命令级实机记录 |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（216 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（221 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 
@@ -117,6 +125,9 @@ mvn -B verify
 | `/xrs status` | 存储、会话、网页状态 | `xrsearch.command.info` |
 | `/xrs migrate` | 把 `data.yml` 合并到当前数据库 | `xrsearch.command.migrate` |
 | `/xrs clean` | 清理过期数据 | `xrsearch.command.clean` |
+| `/xrs claims list` | 列出待人工对账的领奖记录 | `xrsearch.command.claims` |
+| `/xrs claims refund <operationId>` | 人工对账：确认已扣费并退款一次 | `xrsearch.command.claims` |
+| `/xrs claims writeoff <operationId>` | 人工对账：核销（确认未扣费，不退款） | `xrsearch.command.claims` |
 | `/xrs test <表>`、`/xrs touch` | 调试预览 | `xrsearch.command.debug` |
 | `/xrs reload` | 重载配置与战利品表 | `xrsearch.command.reload` |
 | `/xrs version` | 版本与兼容信息 | 无 |

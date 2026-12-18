@@ -63,6 +63,24 @@ public class SearchManager extends SearchManagerPointLayer {
         this.persistence = new SearchPersistence(plugin.getLogger(), file, points, fallback);
     }
 
+    /** P1-01：当前等待人工对账的领奖记录（无法从余额/回执确认经济状态的 WITHDRAWING）。 */
+    @Override
+    public java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pendingReconciliations() {
+        return super.pendingReconciliations();
+    }
+
+    /** P1-01：指定 operationId 是否仍在人工对账队列中。 */
+    @Override
+    public boolean isPendingReconciliation(String operationId) {
+        return super.isPendingReconciliation(operationId);
+    }
+
+    /** P1-01：管理员显式处理一条未决领奖（refund=确认已扣费并退款一次，writeoff=核销不退款）。 */
+    @Override
+    public boolean resolveReconciliation(String operationId, boolean refund, String actor) {
+        return super.resolveReconciliation(operationId, refund, actor);
+    }
+
     /**
      * 删除战利品表前取得独占闸门。
      * <p>
@@ -623,6 +641,18 @@ public class SearchManager extends SearchManagerPointLayer {
                 // P0-02：真正扣费前持久化 WITHDRAWING + 扣费前余额快照（operationId 经济账本），
                 // 恢复时据此区分未扣费/已扣费/余额无法确认，避免扣费前崩溃重复退款。
                 double balanceBefore = cost > 0 ? VaultHook.balanceOrNaN(player) : Double.NaN;
+                if (cost > 0 && Double.isNaN(balanceBefore)) {
+                    // P1-01 fail-closed：读不到扣费前余额时不能把 NaN 快照写成 WITHDRAWING，
+                    // 否则崩溃恢复无法判断是否已扣费，会凭空退款。直接回滚 BEGIN，不扣费。
+                    plugin.getLogger().warning("无法读取扣费前余额，按 fail-closed 中止本次领奖"
+                            + "（不写 WITHDRAWING、不调用扣费）: op=" + claimOperationId
+                            + " 玩家=" + player.getName() + " 金额=" + cost);
+                    storage.rollbackClaimNow(claimOperationId);
+                    activeClaimOperations.remove(claimOperationId);
+                    releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "general.no-economy");
+                    return false;
+                }
                 if (cost > 0 && !storage.markClaimWithdrawingNow(claimOperationId, balanceBefore)) {
                     storage.rollbackClaimNow(claimOperationId);
                     activeClaimOperations.remove(claimOperationId);
@@ -885,8 +915,35 @@ public class SearchManager extends SearchManagerPointLayer {
     }
 
     private void submitClaimWithdrawingAsync(final ClaimStartContext ctx, final Thread origin) {
+        // P1-01：扣费前余额读不到（Vault 未启用 / getBalance 抛异常）时必须 fail-closed。
+        // 不能把 NaN 快照写进 WAL：崩溃恢复无法判断是否已扣费，会把“没扣过钱”的记录退款。
+        double probe;
         try {
-            final double balanceBefore = VaultHook.balanceOrNaN(ctx.player);
+            probe = VaultHook.balanceOrNaN(ctx.player);
+        } catch (Throwable failure) {
+            probe = Double.NaN;
+        }
+        if (ctx.cost > 0.0D && Double.isNaN(probe)) {
+            plugin.getLogger().warning("无法读取扣费前余额，按 fail-closed 中止本次领奖（不写 WITHDRAWING、不调用扣费）: op="
+                    + ctx.claimOperationId + " 玩家=" + ctx.player.getName() + " 金额=" + ctx.cost);
+            try {
+                storage.rollbackClaimAsync(ctx.claimOperationId, null);
+            } catch (Throwable rollbackFailure) {
+                plugin.getLogger().warning("fail-closed 回滚 BEGIN 失败，保留未决记录: "
+                        + rollbackFailure.getMessage());
+            }
+            cleanupClaimStart(ctx, true, true);
+            try {
+                if (ctx.player.isOnline()) {
+                    plugin.getMessages().send(ctx.player, "general.no-economy");
+                }
+            } catch (Throwable t) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:claim-no-balance", t);
+            }
+            return;
+        }
+        try {
+            final double balanceBefore = probe;
             storage.markClaimWithdrawingAsync(ctx.claimOperationId, balanceBefore, new Consumer<Boolean>() {
                 @Override
                 public void accept(final Boolean ok) {

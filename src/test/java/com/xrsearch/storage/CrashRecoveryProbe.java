@@ -36,8 +36,15 @@ public final class CrashRecoveryProbe {
         static volatile Path balanceFile;
         static volatile int depositMode = 0; // 0=成功，1=返回 transactionSuccess=false，2=抛异常
         static volatile int withdrawMode = 0;
+        /** 1=getBalance 抛异常（模拟经济插件读余额失败，P1-01 NaN 快照来源）。 */
+        static volatile int balanceMode = 0;
+        static volatile int depositCalls = 0;
+        static volatile int depositSuccesses = 0;
 
         public double getBalance(OfflinePlayer player) {
+            if (balanceMode == 1) {
+                throw new IllegalStateException("injected balance read failure");
+            }
             try {
                 return readBalance(balanceFile);
             } catch (Exception failure) {
@@ -69,6 +76,7 @@ public final class CrashRecoveryProbe {
         }
 
         public Response depositPlayer(OfflinePlayer player, double amount) {
+            depositCalls++;
             try {
                 if (depositMode == 2) {
                     throw new IllegalStateException("injected deposit exception");
@@ -79,6 +87,7 @@ public final class CrashRecoveryProbe {
                 }
                 double after = readBalance(balanceFile) + amount;
                 writeBalance(balanceFile, after);
+                depositSuccesses++;
                 System.out.println("[probe] 离线退款 " + player.getUniqueId() + " +" + amount + " -> " + after);
                 return new Response(true);
             } catch (RuntimeException failure) {
@@ -162,17 +171,31 @@ public final class CrashRecoveryProbe {
         Storage storage = plugin.getStorage();
         String op = "crash-" + stage + "-" + UUID.randomUUID();
         long now = System.currentTimeMillis();
+        Player player = FakeBukkit.createPlayer("Probe", "world");
         if (!storage.beginClaimNow(op, OWNER, point.key(), now, PRICE)) {
             throw new IllegalStateException("beginClaimNow 失败");
         }
-        if (!storage.markClaimWithdrawingNow(op, INITIAL)) {
+        double snapshot = INITIAL;
+        if ("nan_balance".equals(stage)) {
+            // P1-01 复现：经济插件读余额抛异常时，旧实现会把 NaN 快照写进 WITHDRAWING，
+            // 崩溃恢复便无法判断是否扣费。探针按旧实现原样落盘这枚 NaN。
+            FakeEconomy.balanceMode = 1;
+            snapshot = VaultHook.balanceOrNaN(player);
+            FakeEconomy.balanceMode = 0;
+            if (!Double.isNaN(snapshot)) {
+                throw new IllegalStateException("getBalance 抛异常时应得到 NaN 快照: " + snapshot);
+            }
+        }
+        if (!storage.markClaimWithdrawingNow(op, snapshot)) {
             throw new IllegalStateException("markClaimWithdrawingNow(balanceBefore) 失败");
         }
-        if ("before_charge".equals(stage)) {
-            // operationId 经济账本：WITHDRAWING + 扣费前余额已落盘，但尚未调用 Vault 扣费即崩溃。
+        if ("before_charge".equals(stage) || "nan_balance".equals(stage)) {
+            // operationId 经济账本：WITHDRAWING 已落盘，但尚未调用 Vault 扣费即崩溃。
+        } else if ("external_tx".equals(stage)) {
+            // 尚未扣本次费用，但崩溃窗口内玩家在别的系统花了 30：余额 70 与 100/87.5 都不匹配。
+            writeBalance(balanceFile, 70.0D);
         } else {
             // P0-02：走真实 Vault 扣费，余额 100 -> 87.5；随后在写 PAID 前崩溃。
-            Player player = FakeBukkit.createPlayer("Probe", "world");
             if (!VaultHook.withdraw(player, PRICE)) {
                 throw new IllegalStateException("真实 Vault 扣费失败");
             }
@@ -208,6 +231,7 @@ public final class CrashRecoveryProbe {
         }
         System.out.println("[probe] READY stage=" + stage + " op=" + op + " point=" + point.key()
                 + " wal=" + ("after_charge".equals(stage) || "before_charge".equals(stage)
+                || "nan_balance".equals(stage) || "external_tx".equals(stage)
                 || "vault_missing".equals(stage) || "refund_fail_return".equals(stage)
                 || "refund_fail_throw".equals(stage) || "second_crash".equals(stage)
                 ? "WITHDRAWING(no-PAID)" : stage)
@@ -219,7 +243,7 @@ public final class CrashRecoveryProbe {
 
     private static void recover(Path dir, String stage, String action) throws Exception {
         String[] meta = new String(Files.readAllBytes(dir.resolve("probe-op.txt")), StandardCharsets.UTF_8)
-                .trim().split("\\n");
+                .trim().split("\n");
         String op = meta[0];
         String pointKey = meta[1];
         String setupStage = meta.length >= 3 ? meta[2].trim() : stage;
@@ -258,44 +282,134 @@ public final class CrashRecoveryProbe {
         manager.load();
         Storage storage = plugin.getStorage();
         int pendingBefore = storage.pendingClaims().size();
-        int recovered = manager.recoverPendingClaims();
-        pumpScheduler();
-        int pendingAfter = storage.pendingClaims().size();
-        List<ClaimJournal.ClaimRecord> remaining = storage.pendingClaims();
 
-        boolean expectRetain = noVault || depositMode != 0;
-        if (expectRetain) {
-            check(pendingBefore == 1, "保留场景崩溃后应有 1 条未决记录，实际 " + pendingBefore);
-            check(recovered == 0, "Vault 不可用/退款失败时不得处理未决记录: recovered=" + recovered);
-            check(pendingAfter == 1, "Vault 不可用/退款失败时不得删除未决记录: pending=" + pendingAfter);
-            check(remaining.get(0).state == ClaimJournal.State.WITHDRAWING
-                            || remaining.get(0).state == ClaimJournal.State.PAID,
-                    "未决状态应保持 WITHDRAWING/PAID: " + remaining.get(0).state);
-            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
-                    "保留场景余额不得被改动: expected=" + CHARGED + " actual=" + readBalance(balanceFile));
-            check(itemCount(itemsFile) == 0, "保留场景不得发奖");
+        boolean chargedCrash = "after_charge".equals(setupStage) || "vault_missing".equals(setupStage)
+                || "refund_fail_return".equals(setupStage) || "refund_fail_throw".equals(setupStage)
+                || "second_crash".equals(setupStage);
+        boolean nanStage = "nan_balance".equals(setupStage);
+        boolean externalStage = "external_tx".equals(setupStage);
+        boolean awaitingReward = "after_reveal".equals(setupStage) || "after_commit".equals(setupStage);
+        boolean refundDecision = chargedCrash;
+
+        // 该阶段“处理完成”后的最终账本，第一次恢复与幂等重跑都用它做断言。
+        double finalBalance;
+        int finalItems;
+        boolean finalCooldown;
+        if (awaitingReward) {
+            finalBalance = CHARGED;
+            finalItems = 1;
+            finalCooldown = true;
+        } else if (externalStage) {
+            finalBalance = 70.0D;
+            finalItems = 0;
+            finalCooldown = false;
+        } else {
+            // before_charge / nan_balance：未扣费回滚；charged：管理员确认后退款一次。
+            finalBalance = INITIAL;
+            finalItems = 0;
+            finalCooldown = false;
+        }
+
+        if (pendingBefore == 0) {
+            // 幂等重跑：第一条恢复已经处理完，这里只允许“什么都不做”。
+            int depositsBefore = FakeEconomy.depositCalls;
+            int recovered = manager.recoverPendingClaims();
+            check(recovered == 0, "幂等重跑不得再处理未决记录: " + recovered);
+            check(FakeEconomy.depositCalls == depositsBefore, "幂等重跑不得再次退款");
+            check(!manager.isPendingReconciliation(op), "已处理的操作不得重新进入对账队列");
+            check(Math.abs(readBalance(balanceFile) - finalBalance) < 0.0001D,
+                    "幂等重跑改变了余额: expected=" + finalBalance + " actual=" + readBalance(balanceFile));
+            check(itemCount(itemsFile) == finalItems,
+                    "幂等重跑改变了物品账本: " + itemCount(itemsFile));
+            check(storage.pendingClaims().isEmpty(), "幂等重跑后仍有未决记录");
+            long idleCooldown = storage.getLastLoot(OWNER, pointKey);
             storage.close();
-            System.out.println("[probe] VERIFY_RETAINED_OK stage=" + setupStage + " action=" + action
-                    + " op=" + op + " pending=" + pendingAfter + " state=" + remaining.get(0).state
-                    + " balance=" + readBalance(balanceFile) + " items=0 recovered=" + recovered);
+            System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
+                    + " pendingBefore=0 recovered=0 adminApplied=0 adminRefunds=0"
+                    + " depositCalls=" + FakeEconomy.depositCalls
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " cooldown=" + idleCooldown
+                    + " netLoss=" + (INITIAL - readBalance(balanceFile) - (externalStage ? 30.0D : 0.0D))
+                    + " repeatRecovered=0");
             clearVault();
             return;
         }
 
-        boolean chargedCrash = "after_charge".equals(setupStage) || "before_charge".equals(setupStage)
-                || "vault_missing".equals(setupStage) || "refund_fail_return".equals(setupStage)
-                || "refund_fail_throw".equals(setupStage) || "second_crash".equals(setupStage);
-        double expectedBalance = chargedCrash ? INITIAL : CHARGED;
-        int expectedItems = chargedCrash ? 0 : 1;
-        boolean expectedCooldown = !chargedCrash;
+        int recovered = manager.recoverPendingClaims();
+        pumpScheduler();
+        int pendingAfter = storage.pendingClaims().size();
+        List<ClaimJournal.ClaimRecord> remaining = storage.pendingClaims();
+        int depositsDuringRecovery = FakeEconomy.depositCalls;
 
-        check(pendingAfter == 0, "恢复后不得残留未决日志: " + pendingAfter);
-        check(Math.abs(readBalance(balanceFile) - expectedBalance) < 0.0001D,
-                "余额不一致: expected=" + expectedBalance + " actual=" + readBalance(balanceFile));
-        check(itemCount(itemsFile) == expectedItems,
-                "物品账本次数不一致: expected=" + expectedItems + " actual=" + itemCount(itemsFile));
+        if (noVault) {
+            // Vault 不可用时只能保留：不删除未决、不动钱包、不发奖。
+            check(pendingBefore == 1, "Vault 缺失场景应有 1 条未决记录，实际 " + pendingBefore);
+            check(recovered == 0, "Vault 缺失时不得处理未决记录: recovered=" + recovered);
+            check(pendingAfter == 1, "Vault 缺失时不得删除未决记录: pending=" + pendingAfter);
+            check(depositsDuringRecovery == 0, "Vault 缺失时不得调用 deposit");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "Vault 缺失时余额不得被改动: expected=" + CHARGED + " actual=" + readBalance(balanceFile));
+            check(manager.isPendingReconciliation(op), "Vault 缺失时记录必须进入人工对账队列");
+            storage.close();
+            System.out.println("[probe] VERIFY_RETAINED_OK stage=" + setupStage + " action=" + action
+                    + " op=" + op + " pending=" + pendingAfter + " state=" + remaining.get(0).state
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " recovered=0 depositCalls=0");
+            clearVault();
+            return;
+        }
+
+        if (!awaitingReward) {
+            double afterCrash = externalStage ? 70.0D : (chargedCrash ? CHARGED : INITIAL);
+            check(pendingBefore == 1, "崩溃后应有 1 条未决记录，实际 " + pendingBefore);
+            check(depositsDuringRecovery == 0,
+                    "自动恢复绝不能调用 deposit（余额差不是退款的充分证据），实际 " + depositsDuringRecovery);
+            check(Math.abs(readBalance(balanceFile) - afterCrash) < 0.0001D,
+                    "自动恢复阶段余额不得变化: expected=" + afterCrash + " actual=" + readBalance(balanceFile));
+            check(itemCount(itemsFile) == 0, "未决领奖不得发奖");
+            if ("before_charge".equals(setupStage)) {
+                check(recovered == 1, "余额未动的 WITHDRAWING 必须自动回滚: recovered=" + recovered);
+                check(pendingAfter == 0, "余额未动时应清空未决记录: pending=" + pendingAfter);
+                check(!manager.isPendingReconciliation(op), "未扣费记录不应进入人工对账队列");
+            } else {
+                check(recovered == 0, "无法确认经济状态时不得自动处理: recovered=" + recovered);
+                check(pendingAfter == 1, "无法确认经济状态时必须保留未决: pending=" + pendingAfter);
+                check(manager.isPendingReconciliation(op), "无法确认经济状态的记录必须进入人工对账队列");
+            }
+        }
+
+        int adminRefunds = 0;
+        boolean adminApplied = false;
+        if (!"before_charge".equals(setupStage) && !awaitingReward) {
+            boolean resolved = manager.resolveReconciliation(op, refundDecision, "probe-admin");
+            if (depositMode != 0) {
+                // 管理员确认退款时经济插件仍失败：必须留在队列里可重试，不能丢单。
+                check(!resolved, "退款失败时人工对账必须返回 false");
+                check(storage.pendingClaims().size() == 1, "退款失败后未决记录必须保留");
+                check(manager.isPendingReconciliation(op), "退款失败后记录必须仍在人工对账队列");
+                check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                        "退款失败时余额不得变化: " + readBalance(balanceFile));
+                storage.close();
+                System.out.println("[probe] VERIFY_RETAINED_OK stage=" + setupStage + " action=" + action
+                        + " op=" + op + " pending=1 balance=" + readBalance(balanceFile)
+                        + " items=0 recovered=0 depositCalls=" + FakeEconomy.depositCalls
+                        + " depositMode=" + depositMode);
+                clearVault();
+                return;
+            }
+            check(resolved, "管理员确认后必须处理成功: op=" + op + " refund=" + refundDecision);
+            adminApplied = true;
+            adminRefunds = refundDecision ? 1 : 0;
+        }
+
+        check(storage.pendingClaims().isEmpty(), "处理后不得残留未决日志: "
+                + storage.pendingClaims().size());
+        check(Math.abs(readBalance(balanceFile) - finalBalance) < 0.0001D,
+                "余额不一致: expected=" + finalBalance + " actual=" + readBalance(balanceFile));
+        check(itemCount(itemsFile) == finalItems,
+                "物品账本次数不一致: expected=" + finalItems + " actual=" + itemCount(itemsFile));
         long persistedCooldown = storage.getLastLoot(OWNER, pointKey);
-        check(expectedCooldown ? persistedCooldown > 0L : persistedCooldown == 0L,
+        check(finalCooldown ? persistedCooldown > 0L : persistedCooldown == 0L,
                 "冷却内存状态不一致: stage=" + setupStage + " cooldown=" + persistedCooldown);
         storage.close();
 
@@ -306,20 +420,27 @@ public final class CrashRecoveryProbe {
         int persistedPending = reopened.getStorage().pendingClaims().size();
         check(persistedPending == 0, "重启后磁盘仍残留未决日志: " + persistedPending);
         long diskCooldown = reopened.getStorage().getLastLoot(OWNER, pointKey);
-        check(expectedCooldown ? diskCooldown > 0L : diskCooldown == 0L,
+        check(finalCooldown ? diskCooldown > 0L : diskCooldown == 0L,
                 "冷却磁盘状态不一致: stage=" + setupStage + " cooldown=" + diskCooldown);
+        int depositsBeforeRepeat = FakeEconomy.depositCalls;
         int again = reopened.getSearchManager().recoverPendingClaims();
         check(again == 0, "二次恢复不得重复处理: " + again);
-        check(Math.abs(readBalance(balanceFile) - expectedBalance) < 0.0001D, "二次恢复导致资金重复变化");
-        check(itemCount(itemsFile) == expectedItems, "二次恢复导致物品重复发放");
+        check(FakeEconomy.depositCalls == depositsBeforeRepeat, "二次恢复不得再次退款");
+        check(!reopened.getSearchManager().resolveReconciliation(op, refundDecision, "probe-admin"),
+                "已处理的 operationId 不得重复对账");
+        check(Math.abs(readBalance(balanceFile) - finalBalance) < 0.0001D, "二次恢复导致资金重复变化");
+        check(itemCount(itemsFile) == finalItems, "二次恢复导致物品重复发放");
         check(reopened.getStorage().pendingClaims().isEmpty(), "二次恢复后仍有未决记录");
         reopened.getStorage().close();
 
+        double externalSpend = externalStage ? 30.0D : 0.0D;
+        double netLoss = INITIAL - readBalance(balanceFile) - externalSpend;
         System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
                 + " pendingBefore=" + pendingBefore + " recovered=" + recovered
+                + " adminApplied=" + (adminApplied ? 1 : 0) + " adminRefunds=" + adminRefunds
+                + " depositCalls=" + FakeEconomy.depositCalls
                 + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
-                + " cooldown=" + diskCooldown + " netLoss="
-                + (INITIAL - readBalance(balanceFile)) + " repeatRecovered=0");
+                + " cooldown=" + diskCooldown + " netLoss=" + netLoss + " repeatRecovered=0");
         clearVault();
     }
 
@@ -345,6 +466,9 @@ public final class CrashRecoveryProbe {
         FakeEconomy.balanceFile = balanceFile;
         FakeEconomy.depositMode = depositMode;
         FakeEconomy.withdrawMode = 0;
+        FakeEconomy.balanceMode = 0;
+        FakeEconomy.depositCalls = 0;
+        FakeEconomy.depositSuccesses = 0;
         setStatic("getBalance", FakeEconomy.class.getMethod("getBalance", OfflinePlayer.class));
         setStatic("has", FakeEconomy.class.getMethod("has", OfflinePlayer.class, double.class));
         setStatic("withdraw", FakeEconomy.class.getMethod("withdrawPlayer", OfflinePlayer.class, double.class));

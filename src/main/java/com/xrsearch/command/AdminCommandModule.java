@@ -142,6 +142,78 @@ class AdminCommandModule extends CommandModuleSupport {
     }
 
 
+    /**
+     * P1-01 人工对账：列出 WITHDRAWING 崩溃后无法自动判定经济状态的领奖记录，并由管理员显式处理。
+     * <p>
+     * 用法：{@code /xrs claims list}、{@code /xrs claims refund <operationId>}、
+     * {@code /xrs claims writeoff <operationId>}。退款会走 Vault 并只执行一次，
+     * 退款失败或 Vault 未启用时记录保持未决，可安全重试。
+     */
+    public void claims(final CommandSender sender, String[] args, String sub) {
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
+        if ("list".equals(action)) {
+            java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> queue =
+                    plugin.getSearchManager().pendingReconciliations();
+            if (queue.isEmpty()) {
+                plugin.getMessages().send(sender, "claims.list-empty");
+                return;
+            }
+            plugin.getMessages().send(sender, "claims.list-header",
+                    "count", String.valueOf(queue.size()));
+            for (com.xrsearch.storage.ClaimJournal.ClaimRecord record : queue) {
+                plugin.getMessages().sendRaw(sender, "claims.list-line",
+                        "op", record.operationId,
+                        "player", String.valueOf(record.owner),
+                        "point", record.pointKey,
+                        "cost", String.valueOf(record.cost),
+                        "before", formatBalance(record.balanceBefore));
+            }
+            return;
+        }
+        if (!"refund".equals(action) && !"writeoff".equals(action)) {
+            plugin.getMessages().send(sender, "claims.usage");
+            return;
+        }
+        if (args.length < 3) {
+            plugin.getMessages().send(sender, "claims.usage");
+            return;
+        }
+        final boolean refund = "refund".equals(action);
+        final String operationId = args[2];
+        final String actor = sender.getName();
+        // 退款/回滚都要碰经济插件与 WAL 文件，必须离开主线程。
+        Scheduler.runAsync(new Runnable() {
+            @Override
+            public void run() {
+                final boolean done = plugin.getSearchManager()
+                        .resolveReconciliation(operationId, refund, actor);
+                Runnable feedback = new Runnable() {
+                    @Override
+                    public void run() {
+                        if (done) {
+                            plugin.getMessages().send(sender, refund ? "claims.refund-ok" : "claims.writeoff-ok",
+                                    "op", operationId);
+                        } else {
+                            plugin.getMessages().send(sender, "claims.failed", "op", operationId);
+                        }
+                    }
+                };
+                try {
+                    Scheduler.run(feedback);
+                } catch (Throwable refused) {
+                    plugin.getLogger().warning("领奖对账反馈调度失败（已放弃主线程回调）: " + refused.getMessage());
+                }
+            }
+        });
+        return;
+    }
+
+    /** 余额快照展示：NaN 表示崩溃时读不到余额（未写入第 7 列）。 */
+    private static String formatBalance(double balance) {
+        return Double.isNaN(balance) ? "未知" : String.valueOf(balance);
+    }
+
+
     public void backup(CommandSender sender, String[] args, String sub) {
         handleBackup(sender, args);
         return;

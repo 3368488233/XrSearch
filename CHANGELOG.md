@@ -2,6 +2,17 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-18 第五轮整改（P1-01 未知余额 fail-closed 与人工对账、P2-01 兼容范围与实机证据分离）
+
+- P1-01 扣费入口 fail-closed：`SearchManager` 在 `cost > 0` 且扣费前 `VaultHook.balanceOrNaN` 为 NaN（含 Vault 未启用、`getBalance` 抛异常）时 **不写 WITHDRAWING、不调用 `withdrawStatus`**，回滚 BEGIN、释放点位锁并提示 `general.no-economy`；异步 WAL fence 与同步兼容路径都加了这道闸门，杜绝把 NaN 快照写进 WAL。
+- P1-01 恢复不再用余额差当退款凭证：`SearchManagerDataLayer.recoverPendingClaims` 重构为“证据优先”——WITHDRAWING 只在 (a) provider 幂等回执明确回答未扣费，或 (b) 当前余额与 `balanceBefore` 完全一致（余额未动）时自动回滚且**不退款**；余额差恰好等于 cost、余额未知/NaN、外部交易造成不匹配一律保留未决并进入人工对账队列。PAID（本次扣费同步成功回执）与 provider 回执确认已扣费的记录仍自动退款一次；零成本记录直接回滚。
+- P1-01 人工对账队列与命令：新增 `pendingReconciliations()/isPendingReconciliation()/resolveReconciliation(op, refund, actor)`，无法判定经济状态的 WITHDRAWING 在启动恢复时以 warning 列出并排队；新增 `/xrs claims list`、`/xrs claims refund <operationId>`、`/xrs claims writeoff <operationId>`（权限 `xrsearch.command.claims`，default=false，纳入 `xrsearch.*` 与 `xrsearch.admin` 子权限），退款 false/异常或 Vault 未启用时记录保持未决可重试，已处理的 operationId 重复对账会被拒绝。消息新增 `claims.*` 段。
+- P1-01 provider 回执 SPI：`VaultHook.DebitVerifier`（`Boolean debited(String operationId)`，TRUE/FALSE/未知）+ `setDebitVerifier/verifyDebited`，为支持交易号/幂等回执的经济实现提供明确证据入口；未安装时返回 `null`，恢复逻辑按“未知”处理，绝不据此退款。
+- P1-01 回归测试：`PaymentRecoveryAtomicityTest` 9→14 tests，新增“getBalance 抛异常 -> 不写 WITHDRAWING/不扣费”、“NaN 快照不退款并排队 + 管理员核销一次”、“外部交易余额不匹配不退款”、“恢复期余额不可读保留未决”、“provider 回执 TRUE/FALSE 分别退款/不退款”；既有 WITHDRAWING 用例改为断言“自动恢复 0 退款 + 人工确认后只退一次”。全量测试 216→221。
+- P1-01 崩溃探针与脚本：`CrashRecoveryProbe` 新增 `nan_balance`（`getBalance` 抛异常得到的 NaN 快照，未扣费即 SIGKILL）与 `external_tx`（崩溃窗口内外部交易使余额 70）两个阶段，恢复流程改为“自动恢复不退款 -> 模拟管理员 `/xrs claims` 决策 -> 幂等重跑”；`verification/crash-recovery-test.sh` 由 8 场景增至 10 场景，`CRASH_RECOVERY_PASS=10 FAIL=0`。
+- P2-01 兼容范围与实机证据分离：README 首页把“代码兼容范围（声明支持）”与“实机已验证”拆成两条，并显式列出未验证边界；兼容矩阵增加“状态/仓库内证据”两列，逐行标注实机已验证（Paper 1.8.8/1.16.5、Folia 26.3、Paper 26.4，附日志路径）、CI 冒烟已验证（Paper/Purpur/Folia 1.20.4，仅启动/重载/状态/关服）、代码声明支持未实机验证（Spigot 全版本、Purpur 其余版本、1.9~1.21.x 其余小版本）、未验证（官方 Mojang 图形客户端）；VERIFICATION.md 同步该边界。
+- 验证结果见 `VERIFICATION.md` 2026-12-18 第五轮小节与 `verification/logs/*-r5*`；公共 API、配置键、命令名与别名、消息占位符、WAL 6/7 列数据格式均保持兼容。
+
 ## 1.5.44 — 2026-12-18 第四轮 r4 补齐闭环（operationId 余额账本与真实客户端复验）
 
 - P0-02 operationId 余额快照账本：`ClaimJournal.ClaimRecord` 新增 `balanceBefore`，WAL `WITHDRAWING` 可选第 7 列持久化扣费前 Vault 余额快照；`VaultHook.balanceOrNaN(Player/UUID)` 提供余额读取；`Storage/YamlStorage/SqlStorage` 新增带快照同步/异步重载并保留旧签名兼容；`SearchManager` 在 WITHDRAWING 前记录快照；`SearchManagerDataLayer.recoverPendingClaims` 比对当前余额与快照/扣除成本：未扣费直接回滚不退款，已扣费走确认退款，未知保留未决重试，彻底消除“WITHDRAWING 落盘但尚未扣费”被错误退款窗口。

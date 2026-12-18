@@ -2,6 +2,21 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-18 第五轮整改验收（P1-01 未知余额 fail-closed + 人工对账；P2-01 兼容范围拆分）
+
+- 基线：master `8b4e6c4d623d98c96f92511d310d923eafc1d3c9`（第四轮 r4 发布提交），版本 1.5.44；本轮完成后发布提交以 `git rev-parse HEAD` 与 `v1.5.44` tag 解引用一致为准。
+- P1-01 代码：`SearchManager` 扣费入口 fail-closed（NaN 快照不写 WITHDRAWING、不扣费）；`SearchManagerDataLayer.recoverPendingClaims` 只把“provider 回执确认未扣费”和“余额与扣费前完全一致”当作可自动回滚的证据，其余（含余额差恰等于 cost、NaN、外部交易）保留未决进人工对账队列；`VaultHook` 新增 `DebitVerifier` 回执 SPI；新增 `/xrs claims list|refund|writeoff`（权限 `xrsearch.command.claims` default=false）。
+- P1-01 回归测试：`PaymentRecoveryAtomicityTest` 9→14 tests（新增 fail-closed、NaN 快照、外部交易、恢复期余额不可读、provider 回执 5 个用例，既有 WITHDRAWING 用例改为“自动不退款 + 人工确认一次”）；全量由 216 增至 **221 tests**。
+- 定向回归：`JAVA_HOME=/home/user/tools/jdk17 mvn -B -Dtest=ClaimJournalIoAffinityTest,PaymentRecoveryAtomicityTest,LegacySyncApiGuardTest test` → **23 tests（7+14+2），0 failures/errors/skips，BUILD SUCCESS**；日志 `verification/logs/targeted-r5-tests-1.5.44.log`。
+- 全量测试矩阵：JDK 8、17、21、25 分别执行 `mvn -B clean verify`，全部 **BUILD SUCCESS**，每个 JDK 均 **221 tests, 0 failures, 0 errors, 0 skipped**，JaCoCo 门槛通过；日志 `verification/logs/mvn-verify-1.5.44-r5-jdk{8,17,21,25}.log`。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，Checkstyle 0 violations、SpotBugs BugInstance size 0、依赖漏洞扫描 4 组件 0 已知漏洞、JaCoCo “All coverage checks have been met.”；日志 `verification/logs/quality-verify-1.5.44-r5.log`。
+- 许可证：`bash verification/check-release-licenses.sh` 退出码 0，build.sh 与 Maven 两种构建 JAR 均含 GPLv3 LICENSE、THIRD_PARTY_NOTICES、H2/MySQL 驱动许可且文本一致；日志 `verification/logs/licenses-1.5.44-r5.log`。
+- 真实进程 kill -9 崩溃恢复：`bash verification/crash-recovery-test.sh` 退出码 0，`CRASH_RECOVERY_PASS=10 FAIL=0`；场景 before_charge（余额未动自动回滚）、after_charge/second_crash（真实扣费 100→87.5 后 PAID 前 SIGKILL，自动恢复 0 退款 -> 管理员确认退款一次 -> 100，netLoss=0）、vault_missing（无 Vault 保留未决且不删记录，装回后人工确认退款）、refund_fail_return/refund_fail_throw（人工对账退款失败保留未决，重试成功一次）、nan_balance（getBalance 抛异常的 NaN 快照不调用 deposit、余额 100 不变、未决保留 -> 管理员核销）、external_tx（余额 70 与 100/87.5 都不匹配时不自动退款 -> 管理员核销，余额仍 70）、after_reveal/after_commit（不重复发奖、冷却恢复）；日志 `verification/logs/crash-recovery-1.5.44-r5.log`。
+- 服务端矩阵：`bash verification/run-server-matrix.sh` 退出码 0，Paper 1.8.8（Java 8/H2）、Paper 1.16.5（Java 11/MariaDB MYSQL）、Folia 26.3（Java 25/H2）、Paper 26.4（Java 25/MariaDB MYSQL）**PASS=4 FAIL=0**，四份日志均 0 个 ERROR/SEVERE/ThreadAccess；汇总日志 `verification/logs/server-matrix-1.5.44-r5.log`。
+- P2-01 文档范围：README 首页拆成“代码兼容范围（声明支持，非逐版本验证）/实机已验证（附日志）/未逐版本实机验证/未验证”四条；兼容矩阵新增状态与证据列，Paper 1.8.8、Paper 1.16.5、Folia 26.3、Paper 26.4 标“实机已验证”，Paper/Purpur/Folia 1.20.4 标“CI 冒烟已验证（仅启动/重载/状态/关服）”，Spigot 全版本、Purpur 其余版本、1.9~1.21.x 其余小版本标“代码声明支持，未实机验证”，官方 Mojang 图形客户端标“未验证”；`bash verification/check-doc-links.sh` 退出码 0（版本一致、本地链接有效、Actions 完整 SHA、未声明未核实 CI 结论），日志 `verification/logs/check-doc-links-1.5.44-r5.log`。
+- 默认权限：`plugin.yml` 保持 `xrsearch.use: default=true`，`xrsearch.admin`/`xrsearch.bypass` 与全部 `xrsearch.command.*`（新增 claims）default=false，输出 `verification/logs/permissions-1.5.44-r5.txt`。
+- 兼容性与剩余风险：公共 API 未删除；`Storage`/`VaultHook` 只做新增（`DebitVerifier`、`resolveReconciliation` 等），WAL 仍兼容 6/7 列；行为变化是“WITHDRAWING 不再凭余额差自动退款”，需要管理员用 `/xrs claims` 确认，升级前请先处理完未决记录。Vault 标准 `EconomyResponse` 不含交易号，因此未安装 `DebitVerifier` 时无法自动区分“已扣费但余额恰好被外部交易抵消”的极端情况，只能人工对账。回滚方案：`git revert` 本轮提交；WAL 与数据库结构无变化，旧版本可直接读取现有日志。
+
 ## 2026-12-18 第四轮 r4 补齐闭环验收
 
 - 基线：master `0b5265d8c9767d159ec0c6856fdcc7c34426de9d`（1.5.44 第三轮整改发布提交），版本 1.5.44；本轮完成后发布提交以 `git rev-parse HEAD` 与 `v1.5.44` tag 解引用一致为准。

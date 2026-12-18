@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# P0-01/P0-02 真实进程 kill -9 + 重启恢复验证。
-# 覆盖：真实 Vault 扣费前崩溃不误退款、真实 Vault 扣费后 PAID 前崩溃净损失 0、Vault 缺失保留未决、
-# 退款 false/异常可重试、恢复前二次崩溃、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
+# P0-01/P0-02/P1-01 真实进程 kill -9 + 重启恢复验证。
+# 覆盖：真实 Vault 扣费前崩溃不误退款、真实扣费后 PAID 前崩溃（余额差不足以退款 -> 人工对账）、
+# Vault 缺失保留未决、退款 false/异常可重试、恢复前二次崩溃、NaN 余额快照不误退款、
+# 外部交易造成余额不匹配不误退款、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -99,9 +100,13 @@ charged_stage_basic() {
   setup_and_kill "$stage" "$dir" || return 1
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 净损失非 0"; return 1; }
+  grep -q "adminRefunds=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 人工确认未退款或重复退款"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 净损失非 0"; return 1; }
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
-  echo "  结果: 净损失=0.0 退款一次 无重复退款/发奖"
+  grep -q "adminRefunds=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复发生了重复退款"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用了 deposit"; return 1; }
+  echo "  结果: 自动恢复不退款 -> 人工确认退款一次 -> 净损失=0.0 无重复退款/发奖"
 }
 
 # Vault 缺失保留未决；安装 Vault 后重试退款成功。
@@ -133,7 +138,7 @@ stage_refund_fail() {
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-retry.log" || { echo "[FAIL] 重试退款后净损失非 0"; return 1; }
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
-  echo "  结果: 退款失败保留 PAID/WITHDRAWING 未决，重试后净损失=0.0 无重复退款/发奖"
+  echo "  结果: 人工对账退款失败仍保留未决，重试成功后净损失=0.0 无重复退款/发奖"
 }
 
 # 恢复进程在真正退款前再次被 SIGKILL，第三次启动仍只退款一次。
@@ -153,6 +158,41 @@ stage_second_crash() {
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 重复退款"; return 1; }
   echo "  结果: 二次崩溃后仍只退款一次 净损失=0.0 无重复退款/发奖"
+}
+
+# P1-01：getBalance 抛异常时旧实现落盘的 NaN 快照崩溃后不得凭空退款，必须进人工对账队列。
+stage_nan_balance() {
+  local stage="nan_balance"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (WITHDRAWING + NaN 余额快照，未扣费即 SIGKILL) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=100.0" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] NaN 场景初始余额异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] NaN 快照发生误退款"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] NaN 快照不得调用 deposit"; return 1; }
+  grep -q "adminRefunds=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] NaN 快照被核销为退款"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] NaN 场景净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  echo "  结果: NaN 快照不调用 deposit、余额不变、未决保留 -> 管理员核销一次 净损失=0.0"
+}
+
+# P1-01：崩溃窗口内发生外部经济交易（余额 70 与 100/87.5 都不匹配）时不得自动退款。
+stage_external_tx() {
+  local stage="external_tx"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (WITHDRAWING + 外部交易导致余额不匹配) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=70.0" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 外部交易场景余额异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=70.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 外部交易不匹配时发生自动退款"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 余额不匹配时不得调用 deposit"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 外部交易场景净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=70.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  echo "  结果: 外部交易不误判、不退款、未决保留 -> 管理员核销一次 净损失=0.0"
 }
 
 # 回归：已揭示(AWARDED)/已提交(COMMITTED) 不退款、不重复发奖，冷确恢复正确。
@@ -185,6 +225,8 @@ run_case vault_missing stage_vault_missing
 run_case refund_fail_return stage_refund_fail refund_fail_return refund-return-false
 run_case refund_fail_throw stage_refund_fail refund_fail_throw refund-throw
 run_case second_crash stage_second_crash
+run_case nan_balance stage_nan_balance
+run_case external_tx stage_external_tx
 run_case after_reveal stage_awarded_or_committed after_reveal 87.5
 run_case after_commit stage_awarded_or_committed after_commit 87.5
 

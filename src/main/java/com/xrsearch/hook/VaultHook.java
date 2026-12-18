@@ -138,6 +138,46 @@ public final class VaultHook {
     /** 扣费结果：调用抛异常，无法确认银行侧是否已扣款，必须保留未决 WAL 走恢复 */
     public static final int WITHDRAW_UNKNOWN = -1;
 
+    /**
+     * P1-01 可选的经济 provider 回执校验器。
+     * <p>
+     * Vault 标准接口只返回 {@code EconomyResponse}，没有幂等交易号，进程在
+     * “已扣费但未写 PAID”窗口崩溃后无法从 Vault 侧回查。支持交易号/幂等回执的
+     * 经济实现（或附属插件）可以通过本接口给出明确结论，从而让恢复线程区分
+     * “已扣费”和“未扣费”；没有安装时返回 {@code null}，恢复线程一律进入人工对账队列。
+     */
+    public interface DebitVerifier {
+        /**
+         * @param operationId XrSearch 领奖 operationId（同一次领取全局唯一）
+         * @return {@link Boolean#TRUE} 已扣费 / {@link Boolean#FALSE} 未扣费 / {@code null} 无法确认
+         */
+        Boolean debited(String operationId);
+    }
+
+    private static volatile DebitVerifier debitVerifier;
+
+    /** 安装/清除 provider 回执校验器（传 null 表示仅使用 Vault 标准接口）。 */
+    public static void setDebitVerifier(DebitVerifier verifier) {
+        debitVerifier = verifier;
+    }
+
+    /**
+     * 查询 provider 侧是否已扣费。没有校验器、或校验器无法回答时返回 {@code null}，
+     * 调用方必须按“未知”处理，不得据此自动退款。
+     */
+    public static Boolean verifyDebited(String operationId) {
+        DebitVerifier verifier = debitVerifier;
+        if (verifier == null || operationId == null) {
+            return null;
+        }
+        try {
+            return verifier.debited(operationId);
+        } catch (Throwable failure) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:debitVerifier", failure);
+            return null;
+        }
+    }
+
     /** 扣钱（兼容签名：仅 transactionSuccess==true 返回 true）。 */
     public static boolean withdraw(Player player, double amount) {
         return withdrawStatus(player, amount) == WITHDRAW_SUCCESS;

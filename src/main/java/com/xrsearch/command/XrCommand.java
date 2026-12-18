@@ -130,6 +130,9 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
             {"status", "查看存储/会话/网页状态", "xrsearch.command.info"},
             {"migrate", "把 data.yml 合并到当前数据库", "xrsearch.command.migrate"},
             {"clean", "清理过期数据", "xrsearch.command.clean"},
+            {"claims list", "列出待人工对账的领奖记录", "xrsearch.command.claims"},
+            {"claims refund <op>", "人工对账：确认已扣费并退款一次", "xrsearch.command.claims"},
+            {"claims writeoff <op>", "人工对账：核销（确认未扣费，不退款）", "xrsearch.command.claims"},
             {"test <表>", "调试：模拟一次搜刮（不记冷却）", "xrsearch.command.debug"},
             {"touch", "调试：模拟右键最近搜刮点", "xrsearch.command.debug"},
             {"reload", "重载配置与战利品表", "xrsearch.command.reload"},
@@ -172,6 +175,7 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
         register("xrsearch.command.reset", player::reset, "reset");
         register("xrsearch.command.list", player::points, "points");
         register("xrsearch.command.clean", admin::clean, "clean");
+        register("xrsearch.command.claims", admin::claims, "claims");
     }
 
     @Override

@@ -1,0 +1,25 @@
+== XrSearch 默认权限核对（1.5.44 r5）==
+xrsearch.*                         default=False
+xrsearch.admin                     default=False
+xrsearch.bypass                    default=False
+xrsearch.command.backup            default=False
+xrsearch.command.claims            default=False
+xrsearch.command.clean             default=False
+xrsearch.command.create            default=False
+xrsearch.command.debug             default=False
+xrsearch.command.delete            default=False
+xrsearch.command.edit              default=False
+xrsearch.command.give              default=False
+xrsearch.command.info              default=False
+xrsearch.command.link              default=False
+xrsearch.command.list              default=False
+xrsearch.command.manage            default=False
+xrsearch.command.migrate           default=False
+xrsearch.command.reload            default=False
+xrsearch.command.reset             default=False
+xrsearch.command.spill             default=False
+xrsearch.command.unlink            default=False
+xrsearch.speed.10                  default=False
+xrsearch.speed.50                  default=False
+xrsearch.use                       default=True
+PERMISSIONS_OK

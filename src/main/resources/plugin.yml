@@ -43,6 +43,7 @@ permissions:
       xrsearch.command.debug: true
       xrsearch.command.backup: true
       xrsearch.command.migrate: true
+      xrsearch.command.claims: true
   xrsearch.speed.10:
     description: 搜刮速度 +10%
     default: false
@@ -69,6 +70,7 @@ permissions:
       xrsearch.command.backup: true
       xrsearch.command.migrate: true
       xrsearch.command.give: true
+      xrsearch.command.claims: true
   xrsearch.use:
     description: 允许搜刮容器
     default: true
@@ -119,6 +121,9 @@ permissions:
     default: false
   xrsearch.command.backup:
     description: 允许备份与恢复配置
+    default: false
+  xrsearch.command.claims:
+    description: 允许处理领奖 WAL 人工对账（退款/核销）
     default: false
   xrsearch.command.migrate:
     description: 允许把 data.yml 合并到数据库

@@ -71,6 +71,14 @@ abstract class SearchManagerDataLayer {
      * 旧会话的收尾可能把新会话刚拿到的锁删掉；Folia 多区域线程下这会变成偶发双开会话。
      */
     protected Object pointLockMonitor = new Object();
+    /**
+     * P1-01 人工对账队列：WITHDRAWING 崩溃后无法从余额/回执确认经济状态的记录。
+     * 队列由 WAL 派生，只保存 operationId 到记录的快照，不会自行退款；
+     * 必须由管理员通过 /xrs claims refund|writeoff 显式处理。
+     */
+    private final java.util.Map<String, com.xrsearch.storage.ClaimJournal.ClaimRecord> reconciliationQueue =
+            java.util.Collections.synchronizedMap(
+                    new java.util.LinkedHashMap<String, com.xrsearch.storage.ClaimJournal.ClaimRecord>());
     /** 全局冷却（含虚拟点）使用的固定 UUID */
     public static final UUID GLOBAL_UUID = new UUID(0L, 0L);
     /**
@@ -170,35 +178,39 @@ abstract class SearchManagerDataLayer {
                     }
                     continue;
                 }
-                if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
-                        || record.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING) {
+                    /*
+                     * P1-01：WITHDRAWING 只代表“即将/正在扣费”，不是扣费回执。该窗口内崩溃后，
+                     * 余额差既可能来自本次扣费，也可能来自外部经济交易，因此只有两类证据可自动处理：
+                     *   1) provider 幂等回执明确回答“未扣费” -> 回滚，不退款；
+                     *   2) 当前余额与扣费前快照一致（余额未动） -> 回滚，不退款。
+                     * 其余情况（含快照 NaN、当前余额 NaN、余额差恰好等于 cost）一律保留未决并进入
+                     * 人工对账队列：宁可让管理员确认，也不能凭空退款。
+                     */
                     if (record.cost <= 0.0D) {
                         if (storage.rollbackClaimNow(record.operationId)) {
                             recovered++;
                         }
                         continue;
                     }
-                    if (!com.xrsearch.hook.VaultHook.isEnabled()) {
-                        plugin.getLogger().warning("恢复领奖 WAL 时 Vault 未初始化/未启用，"
-                                + "保留未决记录等待重试: op=" + record.operationId
-                                + " 状态=" + record.state + " 玩家=" + record.owner);
+                    Boolean receipt = com.xrsearch.hook.VaultHook.verifyDebited(record.operationId);
+                    if (receipt != null && !receipt.booleanValue()) {
+                        if (storage.rollbackClaimNow(record.operationId)) {
+                            recovered++;
+                            plugin.getLogger().info("恢复领奖 WAL：provider 回执确认未扣费，回滚不退款: op="
+                                    + record.operationId + " 玩家=" + record.owner);
+                        }
                         continue;
                     }
-                    /*
-                     * P0-02 operationId 经济账本：WITHDRAWING 记录携带扣费前余额快照时，
-                     * 先读取当前余额区分两种真实结果：
-                     *   1) 当前余额 == 扣费前余额：Vault 侧未扣费，直接回滚，不退款；
-                     *   2) 当前余额 == 扣费前余额 - cost：确认已扣费，走已确认退款再回滚；
-                     *   3) 其他余额（存在外部经济操作/无法确认）：保持未决重试，绝不猜测退款。
-                     * 旧日志无快照或状态已推进到 PAID（扣费回执明确成功）时沿用确认退款语义。
-                     */
-                    if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
-                            && !Double.isNaN(record.balanceBefore)) {
+                    if (receipt == null) {
+                        if (!com.xrsearch.hook.VaultHook.isEnabled()) {
+                            retainForReconciliation(record, "Vault 未初始化/未启用，无法确认经济状态");
+                            continue;
+                        }
                         double currentBalance =
                                 com.xrsearch.hook.VaultHook.balanceOrNaN(record.owner);
-                        if (Double.isNaN(currentBalance)) {
-                            plugin.getLogger().warning("恢复领奖 WAL 时无法读取余额，保留未决记录等待重试: op="
-                                    + record.operationId + " 玩家=" + record.owner);
+                        if (Double.isNaN(record.balanceBefore) || Double.isNaN(currentBalance)) {
+                            retainForReconciliation(record, "扣费前余额快照或当前余额未知");
                             continue;
                         }
                         double tolerance = Math.max(1e-6D, Math.abs(record.cost) * 1e-6D);
@@ -210,13 +222,21 @@ abstract class SearchManagerDataLayer {
                             }
                             continue;
                         }
-                        if (Math.abs(currentBalance - (record.balanceBefore - record.cost)) > tolerance) {
-                            plugin.getLogger().warning("恢复领奖 WAL 时余额与扣费前后快照均不匹配，"
-                                    + "无法确认经济状态，保留未决记录等待重试: op=" + record.operationId
-                                    + " 余额=" + currentBalance + " 扣费前=" + record.balanceBefore
-                                    + " 金额=" + record.cost);
-                            continue;
+                        retainForReconciliation(record, "余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）");
+                        continue;
+                    }
+                    // provider 明确确认已扣费：落到下方“确认退款”路径。
+                }
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
+                        || record.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
+                    // 走到这里的只有两类：PAID（本次扣费的同步成功回执），
+                    // 或 provider 回执确认已扣费的 WITHDRAWING。
+                    if (record.cost <= 0.0D) {
+                        // 零成本记录没有经济副作用，直接回滚，不需要 Vault。
+                        if (storage.rollbackClaimNow(record.operationId)) {
+                            recovered++;
                         }
+                        continue;
                     }
                     boolean refunded = false;
                     String refundFailure = null;
@@ -292,7 +312,126 @@ abstract class SearchManagerDataLayer {
                         + saveFailure.getMessage());
             }
         }
+        pruneReconciliationQueue();
         return recovered;
+    }
+
+    /** 把无法自动判定的 WITHDRAWING 记录放入人工对账队列（只记录，不动钱包）。 */
+    private void retainForReconciliation(com.xrsearch.storage.ClaimJournal.ClaimRecord record,
+                                         String reason) {
+        boolean added = !reconciliationQueue.containsKey(record.operationId);
+        reconciliationQueue.put(record.operationId, record);
+        if (added) {
+            plugin.getLogger().warning("领奖 WAL 进入人工对账队列: op=" + record.operationId
+                    + " 玩家=" + record.owner + " 点位=" + record.pointKey
+                    + " 金额=" + record.cost + " 扣费前余额=" + record.balanceBefore
+                    + " 原因=" + reason
+                    + "；确认经济结果后执行 /xrs claims refund " + record.operationId
+                    + " 或 /xrs claims writeoff " + record.operationId);
+        }
+    }
+
+    /** 清掉已经不在 WAL 里的对账项（例如被管理员处理或被其它路径回滚）。 */
+    private void pruneReconciliationQueue() {
+        if (reconciliationQueue.isEmpty()) {
+            return;
+        }
+        java.util.Set<String> live = new java.util.HashSet<String>();
+        java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        if (pending != null) {
+            for (com.xrsearch.storage.ClaimJournal.ClaimRecord record : pending) {
+                live.add(record.operationId);
+            }
+        }
+        java.util.List<String> stale = new java.util.ArrayList<String>();
+        synchronized (reconciliationQueue) {
+            for (String op : reconciliationQueue.keySet()) {
+                if (!live.contains(op)) {
+                    stale.add(op);
+                }
+            }
+        }
+        for (String op : stale) {
+            reconciliationQueue.remove(op);
+        }
+    }
+
+    /** 当前等待人工对账的领奖记录（只读快照，按进入队列顺序）。 */
+    public java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pendingReconciliations() {
+        synchronized (reconciliationQueue) {
+            return new java.util.ArrayList<com.xrsearch.storage.ClaimJournal.ClaimRecord>(
+                    reconciliationQueue.values());
+        }
+    }
+
+    /** 指定 operationId 是否仍在人工对账队列里。 */
+    public boolean isPendingReconciliation(String operationId) {
+        return operationId != null && reconciliationQueue.containsKey(operationId);
+    }
+
+    /**
+     * 管理员显式处理一条无法自动判定的 WITHDRAWING 记录。
+     *
+     * @param operationId 领奖 operationId
+     * @param refund      true=确认已扣费并退款一次；false=核销（确认未扣费，只回滚 WAL）
+     * @param actor       操作人（写入日志，便于对账审计）
+     * @return true 表示已处理完成（退款成功且 WAL 回滚成功，或核销成功）；false 表示条件不满足，
+     *         记录保持未决，可安全重试
+     */
+    public boolean resolveReconciliation(String operationId, boolean refund, String actor) {
+        if (operationId == null || operationId.trim().isEmpty()) {
+            return false;
+        }
+        com.xrsearch.storage.ClaimJournal.ClaimRecord record = reconciliationQueue.get(operationId);
+        if (record == null) {
+            java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+            if (pending != null) {
+                for (com.xrsearch.storage.ClaimJournal.ClaimRecord candidate : pending) {
+                    if (operationId.equals(candidate.operationId)) {
+                        record = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+        if (record == null) {
+            return false;
+        }
+        if (record.state != com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
+                && record.state != com.xrsearch.storage.ClaimJournal.State.PAID) {
+            return false;
+        }
+        if (activeClaimOperations.contains(record.operationId)) {
+            return false;
+        }
+        if (refund) {
+            if (!com.xrsearch.hook.VaultHook.isEnabled()) {
+                plugin.getLogger().warning("人工对账退款被拒绝：Vault 未启用，记录保持未决: op=" + operationId);
+                return false;
+            }
+            boolean paid = false;
+            try {
+                paid = com.xrsearch.hook.VaultHook.deposit(record.owner, record.cost);
+            } catch (Throwable failure) {
+                plugin.getLogger().warning("人工对账退款异常，记录保持未决: op=" + operationId
+                        + " 原因=" + failure.getMessage());
+                return false;
+            }
+            if (!paid) {
+                plugin.getLogger().warning("人工对账退款未确认成功，记录保持未决: op=" + operationId);
+                return false;
+            }
+        }
+        if (!storage.rollbackClaimNow(record.operationId)) {
+            plugin.getLogger().warning("人工对账写回滚 WAL 失败，请人工核对: op=" + operationId);
+            return false;
+        }
+        reconciliationQueue.remove(record.operationId);
+        plugin.getLogger().info("人工对账已处理领奖 WAL: op=" + operationId
+                + " 决定=" + (refund ? "退款" : "核销不退款")
+                + " 金额=" + record.cost + " 玩家=" + record.owner
+                + " 操作人=" + (actor == null ? "未知" : actor));
+        return true;
     }
 
     /** P0-02：异步线程读取并解析 points.yml，返回不触碰运行期状态的快照。 */
