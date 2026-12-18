@@ -177,7 +177,8 @@ if command -v python3 >/dev/null 2>&1; then
 python3 - "$BASE/target/XrSearch-${VERSION}.jar" "$EPOCH" <<'PY_REPRO'
 import sys, zipfile, os, time, io
 path, epoch = sys.argv[1], int(sys.argv[2])
-t = time.localtime(epoch)[:6]
+# zip DOS 时间戳无时区信息：统一用 UTC 拆分，避免本地时区（UTC+8）与 CI（UTC）产物字节不同。
+t = time.gmtime(epoch)[:6]
 t = (max(1980, t[0]), t[1], t[2], t[3], t[4], t[5])
 tmp = path + ".repro"
 with zipfile.ZipFile(path, "r") as src, zipfile.ZipFile(tmp, "w") as dst:
