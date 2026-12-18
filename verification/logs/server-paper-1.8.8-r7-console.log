@@ -1,0 +1,297 @@
+Loading libraries, please wait...
+[23:00:37 INFO]: Starting minecraft server version 1.8.8
+[23:00:37 INFO]: Loading properties
+[23:00:37 INFO]: Default game type: SURVIVAL
+[23:00:37 INFO]: This server is running CraftBukkit version git-PaperSpigot-445 (MC: 1.8.8) (Implementing API version 1.8.8-R0.1-SNAPSHOT)
+[23:00:37 INFO]: Spigot Timings: true - Verbose: true - Interval: 5m - Length: 60m
+[23:00:37 INFO]: Server Ping Player Sample Count: 12
+[23:00:37 INFO]: Using 4 threads for Netty based IO
+[23:00:37 INFO]: Debug logging is disabled
+[23:00:37 INFO]: Data value allowed items: 
+[23:00:37 INFO]: Generating keypair
+[23:00:37 INFO]: Starting Minecraft server on *:25565
+[23:00:37 INFO]: Using epoll channel type
+[23:00:37 INFO]: Set PluginClassLoader as parallel capable
+[23:00:37 INFO]: [XrSearch] Loading XrSearch v1.5.44
+[23:00:37 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[23:00:37 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[23:00:37 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[23:00:37 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[23:00:37 INFO]: **** Beginning UUID conversion, this may take A LONG time ****
+[23:00:37 INFO]: Preparing level "world"
+[23:00:37 INFO]: -------- World Settings For [world] --------
+[23:00:37 INFO]: Anti X-Ray: true
+[23:00:37 INFO]: 	Engine Mode: 1
+[23:00:37 INFO]: 	Hidden Blocks: [14, 15, 16, 21, 48, 49, 54, 56, 73, 74, 82, 129, 130]
+[23:00:37 INFO]: 	Replace Blocks: [1, 5]
+[23:00:37 INFO]: Nerfing mobs spawned from spawners: false
+[23:00:37 INFO]: Cactus Growth Modifier: 100%
+[23:00:37 INFO]: Cane Growth Modifier: 100%
+[23:00:37 INFO]: Melon Growth Modifier: 100%
+[23:00:37 INFO]: Mushroom Growth Modifier: 100%
+[23:00:37 INFO]: Pumpkin Growth Modifier: 100%
+[23:00:37 INFO]: Sapling Growth Modifier: 100%
+[23:00:37 INFO]: Wheat Growth Modifier: 100%
+[23:00:37 INFO]: NetherWart Growth Modifier: 100%
+[23:00:37 INFO]: Random Lighting Updates: false
+[23:00:37 INFO]: Structure Info Saving: true
+[23:00:37 INFO]: Sending up to 10 chunks per packet
+[23:00:37 INFO]: Max Entity Collisions: 8
+[23:00:37 INFO]: Custom Map Seeds:  Village: 10387312 Feature: 14357617
+[23:00:37 INFO]: Max TNT Explosions: 100
+[23:00:37 INFO]: Tile Max Tick Time: 50ms Entity max Tick Time: 50ms
+[23:00:37 INFO]: Mob Spawn Range: 4
+[23:00:37 INFO]: Entity Activation Range: An 32 / Mo 32 / Mi 16
+[23:00:37 INFO]: Entity Tracking Range: Pl 48 / An 48 / Mo 48 / Mi 32 / Other 64
+[23:00:37 INFO]: Hopper Transfer: 8 Hopper Check: 8 Hopper Amount: 1
+[23:00:37 INFO]: Allow Zombie Pigmen to spawn from portal blocks: true
+[23:00:37 INFO]: Item Despawn Rate: 6000
+[23:00:37 INFO]: Item Merge Radius: 2.5
+[23:00:37 INFO]: Arrow Despawn Rate: 1200
+[23:00:37 INFO]: View Distance: 4
+[23:00:37 INFO]: Zombie Aggressive Towards Villager: true
+[23:00:37 INFO]: Chunks to Grow per Tick: 650
+[23:00:37 INFO]: Clear tick list: false
+[23:00:37 INFO]: Experience Merge Radius: 3.0
+[23:00:37 INFO]: -------- World Settings For [world] --------
+[23:00:37 INFO]: Max height for cactus growth 3. Max height for reed growth 3
+[23:00:37 INFO]: Living Entity Despawn Ranges:  Soft: 32 Hard: 128
+[23:00:37 INFO]: Remove invalid mob spawner tile entities: true
+[23:00:37 INFO]: Player blocking damage multiplier set to 0.5
+[23:00:37 INFO]: Squids will spawn between Y: 45.0 and Y: 63.0
+[23:00:37 INFO]: Water over lava flow speed: 5
+[23:00:37 INFO]: Fix TNT cannons: false
+[23:00:37 INFO]: Keep spawn chunk loaded: true
+[23:00:37 INFO]: Allow undead horse types to be leashed: false
+[23:00:37 INFO]: World async lighting: false
+[23:00:37 INFO]: WorldServer TickNextTick cap set at 10000
+[23:00:37 INFO]: WorldServer TickNextTickList cap always processes redstone: false
+[23:00:38 INFO]: -------- World Settings For [world_nether] --------
+[23:00:38 INFO]: Anti X-Ray: true
+[23:00:38 INFO]: 	Engine Mode: 1
+[23:00:38 INFO]: 	Hidden Blocks: [14, 15, 16, 21, 48, 49, 54, 56, 73, 74, 82, 129, 130]
+[23:00:38 INFO]: 	Replace Blocks: [1, 5]
+[23:00:38 INFO]: Nerfing mobs spawned from spawners: false
+[23:00:38 INFO]: Cactus Growth Modifier: 100%
+[23:00:38 INFO]: Cane Growth Modifier: 100%
+[23:00:38 INFO]: Melon Growth Modifier: 100%
+[23:00:38 INFO]: Mushroom Growth Modifier: 100%
+[23:00:38 INFO]: Pumpkin Growth Modifier: 100%
+[23:00:38 INFO]: Sapling Growth Modifier: 100%
+[23:00:38 INFO]: Wheat Growth Modifier: 100%
+[23:00:38 INFO]: NetherWart Growth Modifier: 100%
+[23:00:38 INFO]: Random Lighting Updates: false
+[23:00:38 INFO]: Structure Info Saving: true
+[23:00:38 INFO]: Sending up to 10 chunks per packet
+[23:00:38 INFO]: Max Entity Collisions: 8
+[23:00:38 INFO]: Custom Map Seeds:  Village: 10387312 Feature: 14357617
+[23:00:38 INFO]: Max TNT Explosions: 100
+[23:00:38 INFO]: Tile Max Tick Time: 50ms Entity max Tick Time: 50ms
+[23:00:38 INFO]: Mob Spawn Range: 4
+[23:00:38 INFO]: Entity Activation Range: An 32 / Mo 32 / Mi 16
+[23:00:38 INFO]: Entity Tracking Range: Pl 48 / An 48 / Mo 48 / Mi 32 / Other 64
+[23:00:38 INFO]: Hopper Transfer: 8 Hopper Check: 8 Hopper Amount: 1
+[23:00:38 INFO]: Allow Zombie Pigmen to spawn from portal blocks: true
+[23:00:38 INFO]: Item Despawn Rate: 6000
+[23:00:38 INFO]: Item Merge Radius: 2.5
+[23:00:38 INFO]: Arrow Despawn Rate: 1200
+[23:00:38 INFO]: View Distance: 4
+[23:00:38 INFO]: Zombie Aggressive Towards Villager: true
+[23:00:38 INFO]: Chunks to Grow per Tick: 650
+[23:00:38 INFO]: Clear tick list: false
+[23:00:38 INFO]: Experience Merge Radius: 3.0
+[23:00:38 INFO]: -------- World Settings For [world_nether] --------
+[23:00:38 INFO]: Max height for cactus growth 3. Max height for reed growth 3
+[23:00:38 INFO]: Living Entity Despawn Ranges:  Soft: 32 Hard: 128
+[23:00:38 INFO]: Remove invalid mob spawner tile entities: true
+[23:00:38 INFO]: Player blocking damage multiplier set to 0.5
+[23:00:38 INFO]: Squids will spawn between Y: 45.0 and Y: 63.0
+[23:00:38 INFO]: Water over lava flow speed: 5
+[23:00:38 INFO]: Fix TNT cannons: false
+[23:00:38 INFO]: Keep spawn chunk loaded: true
+[23:00:38 INFO]: Allow undead horse types to be leashed: false
+[23:00:38 INFO]: World async lighting: false
+[23:00:38 INFO]: WorldServer TickNextTick cap set at 10000
+[23:00:38 INFO]: WorldServer TickNextTickList cap always processes redstone: false
+[23:00:38 INFO]: -------- World Settings For [world_the_end] --------
+[23:00:38 INFO]: Anti X-Ray: true
+[23:00:38 INFO]: 	Engine Mode: 1
+[23:00:38 INFO]: 	Hidden Blocks: [14, 15, 16, 21, 48, 49, 54, 56, 73, 74, 82, 129, 130]
+[23:00:38 INFO]: 	Replace Blocks: [1, 5]
+[23:00:38 INFO]: Nerfing mobs spawned from spawners: false
+[23:00:38 INFO]: Cactus Growth Modifier: 100%
+[23:00:38 INFO]: Cane Growth Modifier: 100%
+[23:00:38 INFO]: Melon Growth Modifier: 100%
+[23:00:38 INFO]: Mushroom Growth Modifier: 100%
+[23:00:38 INFO]: Pumpkin Growth Modifier: 100%
+[23:00:38 INFO]: Sapling Growth Modifier: 100%
+[23:00:38 INFO]: Wheat Growth Modifier: 100%
+[23:00:38 INFO]: NetherWart Growth Modifier: 100%
+[23:00:38 INFO]: Random Lighting Updates: false
+[23:00:38 INFO]: Structure Info Saving: true
+[23:00:38 INFO]: Sending up to 10 chunks per packet
+[23:00:38 INFO]: Max Entity Collisions: 8
+[23:00:38 INFO]: Custom Map Seeds:  Village: 10387312 Feature: 14357617
+[23:00:38 INFO]: Max TNT Explosions: 100
+[23:00:38 INFO]: Tile Max Tick Time: 50ms Entity max Tick Time: 50ms
+[23:00:38 INFO]: Mob Spawn Range: 4
+[23:00:38 INFO]: Entity Activation Range: An 32 / Mo 32 / Mi 16
+[23:00:38 INFO]: Entity Tracking Range: Pl 48 / An 48 / Mo 48 / Mi 32 / Other 64
+[23:00:38 INFO]: Hopper Transfer: 8 Hopper Check: 8 Hopper Amount: 1
+[23:00:38 INFO]: Allow Zombie Pigmen to spawn from portal blocks: true
+[23:00:38 INFO]: Item Despawn Rate: 6000
+[23:00:38 INFO]: Item Merge Radius: 2.5
+[23:00:38 INFO]: Arrow Despawn Rate: 1200
+[23:00:38 INFO]: View Distance: 4
+[23:00:38 INFO]: Zombie Aggressive Towards Villager: true
+[23:00:38 INFO]: Chunks to Grow per Tick: 650
+[23:00:38 INFO]: Clear tick list: false
+[23:00:38 INFO]: Experience Merge Radius: 3.0
+[23:00:38 INFO]: -------- World Settings For [world_the_end] --------
+[23:00:38 INFO]: Max height for cactus growth 3. Max height for reed growth 3
+[23:00:38 INFO]: Living Entity Despawn Ranges:  Soft: 32 Hard: 128
+[23:00:38 INFO]: Remove invalid mob spawner tile entities: true
+[23:00:38 INFO]: Player blocking damage multiplier set to 0.5
+[23:00:38 INFO]: Squids will spawn between Y: 45.0 and Y: 63.0
+[23:00:38 INFO]: Water over lava flow speed: 5
+[23:00:38 INFO]: Fix TNT cannons: false
+[23:00:38 INFO]: Keep spawn chunk loaded: true
+[23:00:38 INFO]: Allow undead horse types to be leashed: false
+[23:00:38 INFO]: World async lighting: false
+[23:00:38 INFO]: WorldServer TickNextTick cap set at 10000
+[23:00:38 INFO]: WorldServer TickNextTickList cap always processes redstone: false
+[23:00:38 INFO]: Preparing start region for level 0 (Seed: 8151594577748904617)
+[23:00:38 INFO]: Preparing start region for level 1 (Seed: 8151594577748904617)
+[23:00:38 INFO]: Preparing start region for level 2 (Seed: 8151594577748904617)
+[23:00:39 INFO]: [XrSearch] Enabling XrSearch v1.5.44
+[23:00:39 WARN]: [com/xrsearch/compat/Compat.java:185] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+	at java.net.URLClassLoader.findClass(URLClassLoader.java:387) ~[?:1.8.0_514]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:102) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:87) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:418) ~[?:1.8.0_514]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:351) ~[?:1.8.0_514]
+	at java.lang.Class.forName0(Native Method) ~[?:1.8.0_514]
+	at java.lang.Class.forName(Class.java:264) ~[?:1.8.0_514]
+	at com.xrsearch.compat.Compat.init(Compat.java:184) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.enableComponents(XrSearch.java:112) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.onEnable(XrSearch.java:94) [XrSearch-1.5.44.jar:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:321) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.JavaPluginLoader.enablePlugin(JavaPluginLoader.java:332) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:407) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.loadPlugin(CraftServer.java:359) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.enablePlugins(CraftServer.java:318) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.s(MinecraftServer.java:408) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.k(MinecraftServer.java:372) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.a(MinecraftServer.java:327) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.DedicatedServer.init(DedicatedServer.java:267) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.run(MinecraftServer.java:563) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.Thread.run(Thread.java:750) [?:1.8.0_514]
+[23:00:39 INFO]: [XrSearch] 已加载 3 张战利品表。
+[23:00:39 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：org.h2.Driver（h2-2.2.224.jar）
+[23:00:39 INFO]: [XrSearch] H2 存储已就绪：/home/user/xrs-test-188/plugins/XrSearch/xrsearch.mv.db
+[23:00:39 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[23:00:39 WARN]: [com/xrsearch/hook/VaultHook.java:65] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+	at java.net.URLClassLoader.findClass(URLClassLoader.java:387) ~[?:1.8.0_514]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:102) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:87) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:418) ~[?:1.8.0_514]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:351) ~[?:1.8.0_514]
+	at java.lang.Class.forName0(Native Method) ~[?:1.8.0_514]
+	at java.lang.Class.forName(Class.java:264) ~[?:1.8.0_514]
+	at com.xrsearch.hook.VaultHook.init(VaultHook.java:42) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.enableComponents(XrSearch.java:134) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.onEnable(XrSearch.java:94) [XrSearch-1.5.44.jar:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:321) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.JavaPluginLoader.enablePlugin(JavaPluginLoader.java:332) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:407) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.loadPlugin(CraftServer.java:359) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.enablePlugins(CraftServer.java:318) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.s(MinecraftServer.java:408) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.k(MinecraftServer.java:372) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.a(MinecraftServer.java:327) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.DedicatedServer.init(DedicatedServer.java:267) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.run(MinecraftServer.java:563) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.Thread.run(Thread.java:750) [?:1.8.0_514]
+[23:00:39 WARN]: [com/xrsearch/hook/PlaceholderHook.java:50] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+	at java.net.URLClassLoader.findClass(URLClassLoader.java:387) ~[?:1.8.0_514]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:102) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:87) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:418) ~[?:1.8.0_514]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:351) ~[?:1.8.0_514]
+	at java.lang.Class.forName0(Native Method) ~[?:1.8.0_514]
+	at java.lang.Class.forName(Class.java:264) ~[?:1.8.0_514]
+	at com.xrsearch.hook.PlaceholderHook.tryInit(PlaceholderHook.java:48) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.hook.PlaceholderHook.init(PlaceholderHook.java:30) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.enableComponents(XrSearch.java:135) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.onEnable(XrSearch.java:94) [XrSearch-1.5.44.jar:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:321) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.JavaPluginLoader.enablePlugin(JavaPluginLoader.java:332) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:407) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.loadPlugin(CraftServer.java:359) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.enablePlugins(CraftServer.java:318) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.s(MinecraftServer.java:408) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.k(MinecraftServer.java:372) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.a(MinecraftServer.java:327) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.DedicatedServer.init(DedicatedServer.java:267) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.run(MinecraftServer.java:563) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.Thread.run(Thread.java:750) [?:1.8.0_514]
+[23:00:39 WARN]: [XrSearch] web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。
+[23:00:39 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[23:00:39 WARN]: [XrSearch] 本次临时访问地址：http://127.0.0.1:8765/（token 已隐藏，指纹 8292058e970b；请在游戏内执行 /xrs editor 查看完整地址）
+[23:00:39 WARN]: [com/xrsearch/gui/ChatInputManager.java:138] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: io.papermc.paper.event.player.AsyncChatEvent
+java.lang.ClassNotFoundException: io.papermc.paper.event.player.AsyncChatEvent
+	at java.net.URLClassLoader.findClass(URLClassLoader.java:387) ~[?:1.8.0_514]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:102) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:87) ~[patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:418) ~[?:1.8.0_514]
+	at java.lang.ClassLoader.loadClass(ClassLoader.java:351) ~[?:1.8.0_514]
+	at java.lang.Class.forName0(Native Method) ~[?:1.8.0_514]
+	at java.lang.Class.forName(Class.java:264) ~[?:1.8.0_514]
+	at com.xrsearch.gui.ChatInputManager.registerModernChatEvent(ChatInputManager.java:103) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.enableComponents(XrSearch.java:147) [XrSearch-1.5.44.jar:?]
+	at com.xrsearch.XrSearch.onEnable(XrSearch.java:94) [XrSearch-1.5.44.jar:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:321) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.java.JavaPluginLoader.enablePlugin(JavaPluginLoader.java:332) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:407) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.loadPlugin(CraftServer.java:359) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at org.bukkit.craftbukkit.v1_8_R3.CraftServer.enablePlugins(CraftServer.java:318) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.s(MinecraftServer.java:408) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.k(MinecraftServer.java:372) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.a(MinecraftServer.java:327) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.DedicatedServer.init(DedicatedServer.java:267) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at net.minecraft.server.v1_8_R3.MinecraftServer.run(MinecraftServer.java:563) [patched_1.8.8.jar:git-PaperSpigot-445]
+	at java.lang.Thread.run(Thread.java:750) [?:1.8.0_514]
+[23:00:39 INFO]: [XrSearch] ==============================================
+[23:00:39 INFO]: [XrSearch]   XrSearch v1.5.44 启动完成
+[23:00:39 INFO]: [XrSearch]   服务端: 1.8.8 (1.8 传统模式)
+[23:00:39 INFO]: [XrSearch]   战利品表: 3 张
+[23:00:39 INFO]: [XrSearch]   搜刮点: 1 个
+[23:00:39 INFO]: [XrSearch]   存储: H2
+[23:00:39 INFO]: [XrSearch]   经济: 未安装 Vault
+[23:00:39 INFO]: [XrSearch]   耗时: 411 ms
+[23:00:39 INFO]: [XrSearch] ==============================================
+[23:00:39 INFO]: Server permissions file permissions.yml is empty, ignoring it
+[23:00:39 INFO]: Done (1.611s)! For help, type "help" or "?"
+[23:00:39 INFO]: Timings Reset
+[23:00:40 INFO]: [XrSearch] 已加载 3 张战利品表。
+[23:00:40 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[23:00:40 INFO]: [XrSearch] web-editor.token 为空，沿用本次运行已生成的临时 token。
+[23:00:40 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8765/（token 已设置，访问时请附加 ?token=...）
+[23:00:40 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 104 ms。
+[23:00:41 INFO]: -------- XrSearch 状态 --------
+[23:00:41 INFO]: 版本: 1.5.44 | 服务端: 1.8.8-R0.1-SNAPSHOT
+[23:00:41 INFO]: 存储: H2
+[23:00:41 INFO]: 战利品表: 3 | 搜刮点: 1 | 会话: 0
+[23:00:41 INFO]: 网页编辑器: 运行中 | 地址: http://127.0.0.1:8765/（token 已隐藏，指纹 8292058e970b）
+[23:00:42 INFO]: Stopping the server
+[23:00:42 INFO]: Stopping server
+[23:00:42 INFO]: [XrSearch] Disabling XrSearch v1.5.44
+[23:00:42 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+[23:00:42 INFO]: Saving players
+[23:00:42 INFO]: Saving worlds
+[23:00:42 INFO]: Saving chunks for level 'world'/Overworld
+[23:00:42 INFO]: Saving chunks for level 'world_nether'/Nether
+[23:00:42 INFO]: Saving chunks for level 'world_the_end'/The End

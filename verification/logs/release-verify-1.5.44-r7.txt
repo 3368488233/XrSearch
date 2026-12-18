@@ -1,0 +1,33 @@
+== Release 资产复核（v1.5.44 → 源提交 3e4a93056a97eb1c6305709f4eee4aa6a473d9b6）==
+Release API:
+release_id=486477591 tag=v1.5.44 target_commitish=master
+## XrSearch 1.5.44
+
+- 源提交：`3e4a93056a97eb1c6305709f4eee4aa6a473d9b6`
+- 版本：`1.5.44`
+- 构建命令：`SOURCE_DATE_EPOCH=<commit timestamp> ./build.sh`（CI 同款，固定 `project.build.outputTimestamp`）
+- 门禁：JDK 8/17/21/25 `mvn -B clean verify`、`mvn -B -Pquality verify`（Checkstyle/SpotBugs/OSV）、许可证合规全部通过
+- 资产 SHA-256：`5ab5b4903d5d98fc4ad5667064aff7d8734b63eece3b70af808c7e43f74b1405`
+- 下载后校验：`sha256sum -c XrSearch-1.5.44-SHA256.txt`
+
+asset XrSearch-1.5.44-build.log 185 sha256:76ff323148c8e00f0b306ce94b431ce030d5b5831f31b0b0d85bd911fa472301
+asset XrSearch-1.5.44-SHA256.txt 86 sha256:911de7859b90e7d6ab06331cb5b0d9c1f2254f8c416f4150a5dee82a4ae847c1
+asset XrSearch-1.5.44.jar 5503359 sha256:5ab5b4903d5d98fc4ad5667064aff7d8734b63eece3b70af808c7e43f74b1405
+下载校验:
+XrSearch-1.5.44.jar: OK
+包内 build-info.properties:
+version=1.5.44
+git.commit=3e4a93056a97eb1c6305709f4eee4aa6a473d9b6
+git.commit.short=3e4a9305
+git.branch=v1.5.44
+build.epoch=1797605385
+MANIFEST:
+Manifest-Version: 1.0
+Created-By: XrSearch reproducible build
+
+本地同命令重建 sha256: 5ab5b4903d5d98fc4ad5667064aff7d8734b63eece3b70af808c7e43f74b1405
+本地构建与 Release 资产 cmp: 逐字节一致 (BYTE_IDENTICAL=YES)
+大小: 5503359 bytes
+Build log:
+构建完成: /home/runner/work/XrSearch/XrSearch/target/XrSearch-1.5.44.jar
+-rw-r--r-- 1 runner runner 5.3M Dec 18 14:49 /home/runner/work/XrSearch/XrSearch/target/XrSearch-1.5.44.jar

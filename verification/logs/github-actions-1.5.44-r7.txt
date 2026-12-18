@@ -1,0 +1,19 @@
+== GitHub Actions 最终提交 3e4a93056a97eb1c6305709f4eee4aa6a473d9b6 (v1.5.44) ==
+--- run 50319536521 ---
+name=CI event=push head_sha=3e4a93056a97eb1c6305709f4eee4aa6a473d9b6 status=completed conclusion=success attempt=1 html=https://github.com/3368488233/XrSearch/actions/runs/50319536521
+  job: 静态检查 + 依赖漏洞扫描 + 覆盖率 => success
+  job: JDK 25 build + verify => success
+  job: JDK 21 build + verify => success
+  job: JDK 17 build + verify => success
+  job: JDK 8 build + verify => success
+  job: 服务端矩阵冒烟（Paper / Purpur / Folia） => success
+--- run 50319541089 ---
+name=Release event=push head_sha=3e4a93056a97eb1c6305709f4eee4aa6a473d9b6 status=completed conclusion=success attempt=1 html=https://github.com/3368488233/XrSearch/actions/runs/50319541089
+  job: 发布门禁：质量 / OSV / 许可证 => success
+  job: 发布门禁：JDK 矩阵测试 (17) => success
+  job: 发布门禁：JDK 矩阵测试 (21) => success
+  job: 发布门禁：JDK 矩阵测试 (25) => success
+  job: 发布门禁：JDK 矩阵测试 (8) => success
+  job: 发布 GitHub Release => success
+--- 历史记录：中间提交 2f776f2 的 Release run 50316051971 ---
+head_sha=2f776f2467d6c8b3d5c4e03780326d26faa03218 status=completed conclusion=success attempt=2（attempt1 JDK17 遇 Maven Central 429，rerun-failed-jobs 后 attempt2 success；最终提交 3e4a930 的 CI/Release 均 attempt1 success）
