@@ -178,6 +178,19 @@ with zipfile.ZipFile(path, "r") as src, zipfile.ZipFile(tmp, "w") as dst:
     names = sorted(src.namelist())
     for name in names:
         data = src.read(name)
+        # 抹平 JDK 补丁号差异：jar 工具会把当前 JDK 版本写进 MANIFEST.MF 的 Created-By，
+        # 导致同一提交在不同补丁版 JDK（如 17.0.21 与 17.0.21.1）构建出的字节不同。
+        if name == "META-INF/MANIFEST.MF":
+            text = data.decode("utf-8")
+            lines = text.split("\r\n")
+            replaced = False
+            for idx, line in enumerate(lines):
+                if line.startswith("Created-By:"):
+                    lines[idx] = "Created-By: XrSearch reproducible build"
+                    replaced = True
+            if not replaced:
+                lines.insert(1, "Created-By: XrSearch reproducible build")
+            data = "\r\n".join(lines).encode("utf-8")
         info = zipfile.ZipInfo(name, date_time=t)
         info.compress_type = zipfile.ZIP_DEFLATED
         if name.endswith("/"):

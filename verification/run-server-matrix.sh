@@ -18,6 +18,9 @@ if [ -z "$JAR" ]; then
   JAR="$(ls -1 target/XrSearch-*.jar | grep -vE -- '(-sources|-javadoc|-plain)\.jar$' | head -n1)"
 fi
 JAR="$(cd "$(dirname "$JAR")" && pwd)/$(basename "$JAR")"
+JAR_SHA="$(sha256sum "$JAR" 2>/dev/null | awk '{print $1}' || true)"
+echo "[matrix] 被测插件 JAR: $JAR"
+echo "[matrix] 被测插件 SHA-256: ${JAR_SHA:-unknown}"
 
 entries=()
 if [ "$#" -gt 0 ]; then
@@ -28,6 +31,9 @@ else
   for spec in \
     "Paper-1.8.8|/home/user/xrs-test-188|/home/user/tools/jdk8" \
     "Paper-1.16.5|/home/user/xrs-test-1165|/usr/lib/jvm/java-11-openjdk-amd64" \
+    "Paper-1.20.4|/home/user/xrs-test-ci/paper|/home/user/tools/jdk17" \
+    "Purpur-1.20.4|/home/user/xrs-test-ci/purpur|/home/user/tools/jdk17" \
+    "Folia-1.20.4|/home/user/xrs-test-ci/folia|/home/user/tools/jdk17" \
     "Folia-26.3|/home/user/xrs-test-folia|/home/user/tools/jdk-25.0.5+8" \
     "Paper-26.4|/home/user/xrs-test-264|/home/user/tools/jdk-25.0.5+8"; do
     dir="$(echo "$spec" | cut -d'|' -f2)"
@@ -151,7 +157,7 @@ run_one() {
     fail=$((fail + 1))
     return 1
   fi
-  RESULTS+=("PASS  $label（启动/重载/状态/关服均成功，日志 $log）")
+  RESULTS+=("PASS  $label（启动/重载/状态/关服均成功，JAR_SHA256=$JAR_SHA，日志 $log）")
   pass=$((pass + 1))
   return 0
 }
@@ -166,5 +172,5 @@ done
 
 echo "================ 服务端矩阵结果 ================"
 for line in "${RESULTS[@]}"; do echo "$line"; done
-echo "PASS=$pass FAIL=$fail"
+echo "PASS=$pass FAIL=$fail JAR_SHA256=${JAR_SHA:-unknown}"
 [ "$fail" -eq 0 ] && [ "$pass" -gt 0 ]

@@ -506,21 +506,35 @@ public int recoverPendingClaims() {
         }
         // 已进入 REFUNDING 的记录必须持续出现在人工对账队列中，便于 /xrs claims list 查看与安全重试。
         reconciliationQueue.put(record.operationId, record);
-        return attemptDepositAndFinalize(record, actor);
+        return attemptDepositAndFinalize(record, balanceBeforeRefund, actor);
     }
 
     /** 持有 REFUNDING 持久化意图的线程执行唯一一次 deposit，成功后写 REFUNDED 终态。 */
     private boolean attemptDepositAndFinalize(com.xrsearch.storage.ClaimJournal.ClaimRecord record,
-                                              String actor) {
-        boolean paid;
+                                              double balanceBeforeRefund, String actor) {
+        int status;
         try {
-            paid = com.xrsearch.hook.VaultHook.deposit(record.owner, record.cost);
+            status = com.xrsearch.hook.VaultHook.depositStatus(record.owner, record.cost);
         } catch (Throwable failure) {
+            status = com.xrsearch.hook.VaultHook.DEPOSIT_UNKNOWN;
+        }
+        if (status == com.xrsearch.hook.VaultHook.DEPOSIT_UNKNOWN) {
+            // 退款调用抛异常时经济结果未知：先看 provider 回执或余额快照是否已明确显示到账，
+            // 已到账则直接补写终态（不再加款），否则保持 REFUNDING 交给重试/恢复核对。
+            Boolean receipt = com.xrsearch.hook.VaultHook.verifyRefunded(record.operationId);
+            boolean credited = receipt != null
+                    ? receipt.booleanValue()
+                    : balanceMatches(record, balanceBeforeRefund + record.cost);
+            if (credited) {
+                plugin.getLogger().warning("退款调用异常但回执/余额确认已到账，只补写 REFUNDED 终态: op="
+                        + record.operationId);
+                return confirmRefunded(record, false, actor);
+            }
             plugin.getLogger().warning("退款调用异常，记录保持 REFUNDING 可重试（重试会先核对余额回执，"
-                    + "不会重复加款）: op=" + record.operationId + " 原因=" + failure.getMessage());
+                    + "不会重复加款）: op=" + record.operationId);
             return false;
         }
-        if (!paid) {
+        if (status != com.xrsearch.hook.VaultHook.DEPOSIT_SUCCESS) {
             plugin.getLogger().warning("退款未确认成功，记录保持 REFUNDING 可重试: op=" + record.operationId);
             return false;
         }
@@ -534,6 +548,34 @@ public int recoverPendingClaims() {
                 + " 金额=" + record.cost + " 玩家=" + record.owner
                 + " 操作人=" + (actor == null ? "未知" : actor));
         return true;
+    }
+
+    /** 当前余额是否与期望值一致；快照未知、Vault 不可用或读取失败一律返回 false。 */
+    private boolean balanceMatches(com.xrsearch.storage.ClaimJournal.ClaimRecord record, double expected) {
+        if (Double.isNaN(expected) || !com.xrsearch.hook.VaultHook.isEnabled()) {
+            return false;
+        }
+        double current = com.xrsearch.hook.VaultHook.balanceOrNaN(record.owner);
+        if (Double.isNaN(current)) {
+            return false;
+        }
+        double tolerance = Math.max(1e-6D, Math.abs(record.cost) * 1e-6D);
+        return Math.abs(current - expected) <= tolerance;
+    }
+
+    /** 回执/余额已确认到账：仅补写 REFUNDED 终态，绝不再次调用 deposit。 */
+    private boolean confirmRefunded(com.xrsearch.storage.ClaimJournal.ClaimRecord record,
+                                    boolean recovery, String actor) {
+        final String op = record.operationId;
+        if (storage.markClaimRefundedNow(op)) {
+            reconciliationQueue.remove(op);
+            plugin.getLogger().info((recovery
+                    ? "恢复领奖 WAL：退款回执/余额核对确认已到账并补写 REFUNDED 终态: op="
+                    : "人工对账：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=") + op);
+            return true;
+        }
+        plugin.getLogger().warning("核对确认已退款但写入 REFUNDED 终态失败，保持 REFUNDING 等待重试: op=" + op);
+        return false;
     }
 
     /**
@@ -580,22 +622,14 @@ public int recoverPendingClaims() {
             }
         }
         if (refunded) {
-            if (storage.markClaimRefundedNow(op)) {
-                reconciliationQueue.remove(op);
-                plugin.getLogger().info((recovery
-                        ? "恢复领奖 WAL：退款回执/余额核对确认已到账并补写 REFUNDED 终态: op="
-                        : "人工对账：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=") + op);
-                return true;
-            }
-            plugin.getLogger().warning("核对确认已退款但写入 REFUNDED 终态失败，保持 REFUNDING 等待重试: op=" + op);
-            return false;
+            return confirmRefunded(record, recovery, actor);
         }
         // 回执/余额快照明确回答“尚未退款”：才允许重试一次 deposit（成功后仍由 attemptDepositAndFinalize 落终态）。
         if (!com.xrsearch.hook.VaultHook.isEnabled()) {
             plugin.getLogger().warning("REFUNDING 记录等待退款但 Vault 未启用，保持未决: op=" + op);
             return false;
         }
-        return attemptDepositAndFinalize(record, actor);
+        return attemptDepositAndFinalize(record, balanceBeforeRefund, actor);
     }
 
     /** P0-02：异步线程读取并解析 points.yml，返回不触碰运行期状态的快照。 */

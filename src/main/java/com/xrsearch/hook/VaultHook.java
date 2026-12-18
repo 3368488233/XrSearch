@@ -253,21 +253,40 @@ public final class VaultHook {
         }
     }
 
-    /** P0-03 崩溃恢复：玩家不在线时按 UUID 退还已扣费用（通过 OfflinePlayer 调用 Vault）。 */
+    /** P0-01 退款结果：明确失败（未入账） */
+    public static final int DEPOSIT_FAILED = 0;
+    /** P0-01 退款结果：EconomyResponse.transactionSuccess() == true */
+    public static final int DEPOSIT_SUCCESS = 1;
+    /** P0-01 退款结果：调用抛异常，无法确认银行侧是否已入账，必须按 REFUNDING 证据（回执/余额）核对 */
+    public static final int DEPOSIT_UNKNOWN = -1;
+
+    /**
+     * P0-03 崩溃恢复：玩家不在线时按 UUID 退还已扣费用（通过 OfflinePlayer 调用 Vault）。
+     * 兼容签名：仅明确成功返回 true。
+     */
     public static boolean deposit(UUID playerId, double amount) {
+        return depositStatus(playerId, amount) == DEPOSIT_SUCCESS;
+    }
+
+    /**
+     * P0-01 退款状态版：区分“明确失败”与“调用异常结果未知”。
+     * 后者绝不能被上层当作未退款而盲目重试，必须先用 provider 回执或退款前余额快照核对是否已到账。
+     */
+    public static int depositStatus(UUID playerId, double amount) {
         if (!isEnabled() || playerId == null || amount <= 0.0D) {
-            return false;
+            return DEPOSIT_FAILED;
         }
         try {
             OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
             if (offline == null) {
-                return false;
+                return DEPOSIT_FAILED;
             }
             Object response = deposit.invoke(economy, offline, amount);
-            return response != null && (Boolean) success.invoke(response);
+            return response != null && (Boolean) success.invoke(response)
+                    ? DEPOSIT_SUCCESS : DEPOSIT_FAILED;
         } catch (Throwable t) {
-            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:139", t);
-            return false;
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:depositStatus", t);
+            return DEPOSIT_UNKNOWN;
         }
     }
 

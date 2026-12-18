@@ -57,7 +57,7 @@ class PaymentRecoveryAtomicityTest {
 
     public static final class FakeVault {
         static volatile Path balanceFile;
-        static volatile int depositMode = 0; // 0=ok, 1=false, 2=throw
+        static volatile int depositMode = 0; // 0=ok, 1=false, 2=throw（未入账）, 3=入账后抛异常（结果未知）
         static volatile boolean withdrawOk = true;
         static volatile boolean withdrawThrowsAfterDebit = false;
         /** true 时 getBalance 抛异常，模拟经济插件读余额失败（P1-01 NaN 快照来源）。 */
@@ -100,6 +100,9 @@ class PaymentRecoveryAtomicityTest {
             }
             write(read() + amount);
             depositSuccesses++;
+            if (depositMode == 3) {
+                throw new IllegalStateException("injected deposit exception after credit");
+            }
             return new Response(true);
         }
 
