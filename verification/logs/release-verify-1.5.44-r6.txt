@@ -1,0 +1,22 @@
+# 1.5.44 第六轮 GitHub Release 核验（tag v1.5.44 -> 92e5cf9c37067865a1702d18a2092fe1ec53273f）
+release: https://github.com/3368488233/XrSearch/releases/tag/v1.5.44 (id=486477591)
+workflow run: https://github.com/3368488233/XrSearch/actions/runs/50306708370 (run_attempt=2)
+  event=push tag=v1.5.44 | head_sha=92e5cf9c37067865a1702d18a2092fe1ec53273f | status=completed | conclusion=success
+  jobs: 发布门禁：JDK 矩阵测试 (8) success；发布门禁：JDK 矩阵测试 (17) success；发布门禁：JDK 矩阵测试 (21) success；发布门禁：JDK 矩阵测试 (25) success；发布门禁：质量 / OSV / 许可证 success；发布 GitHub Release success
+tag: annotated tag v1.5.44 解引用 -> 92e5cf9c37067865a1702d18a2092fe1ec53273f
+Release 正文源提交: 92e5cf9c37067865a1702d18a2092fe1ec53273f（与 tag 解引用一致，由 Release 工作流自动写入 release-notes.md）
+Release 正文记录资产 SHA-256: 06f8e6df02a449c574fc9b429d8fda26db8ed6ab8f355384748538488236a4b8
+build: SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" ./build.sh（Release 工作流内执行）
+assets（GitHub Releases API 实测）:
+  XrSearch-1.5.44.jar (5503047 bytes) sha256=06f8e6df02a449c574fc9b429d8fda26db8ed6ab8f355384748538488236a4b8
+  XrSearch-1.5.44-SHA256.txt (86 bytes): 06f8e6df02a449c574fc9b429d8fda26db8ed6ab8f355384748538488236a4b8  XrSearch-1.5.44.jar
+  XrSearch-1.5.44-build.log (185 bytes): 构建完成 target/XrSearch-1.5.44.jar（5.3M）
+download verify: 从 GitHub Release 下载 XrSearch-1.5.44.jar、SHA256.txt、build.log 后执行 sha256sum -c XrSearch-1.5.44-SHA256.txt -> XrSearch-1.5.44.jar: OK
+build-info.properties（unzip -p XrSearch-1.5.44.jar build-info.properties）:
+  version=1.5.44
+  git.commit=92e5cf9c37067865a1702d18a2092fe1ec53273f
+  git.commit.short=92e5cf9c
+  git.branch=HEAD
+  build.epoch=1797601065
+包内许可: LICENSE（GPLv3，35149 bytes）、THIRD_PARTY_NOTICES、licenses/LICENSE-H2.txt、licenses/LICENSE-MYSQL-CONNECTOR-J.txt
+本地副本: 项目目录 XrSearch-1.5.44-Release-r6.jar（5,503,047 bytes，SHA-256 同上）与 XrSearch-1.5.44-SHA256-r6.txt

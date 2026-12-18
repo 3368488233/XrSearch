@@ -1,0 +1,38 @@
+== XrSearch 1.5.44 第六轮远端证据（代码/证据提交 92e5cf9c37067865a1702d18a2092fe1ec53273f，tag v1.5.44 解引用同此提交）==
+
+-- 第 1 次尝试（run_attempt=1，2026-12-18T13:37Z 触发）--
+CI      50306703445：JDK 17 build + verify 的 quality profile 失败、Release 50306708370：JDK 矩阵测试 (25) 失败。
+两份失败日志根因一致：Maven Central 返回 HTTP 429 Too Many Requests，插件 pom 无法下载（maven-checkstyle-plugin:3.1.2 / maven-clean-plugin:3.2.0），非代码或测试失败。
+处理：对两个 run 执行 GitHub API “rerun-failed-jobs”（run_attempt=2），未修改任何代码/工作流。
+
+-- CI（workflow run 50306703445，run_attempt=2，event=push，head=92e5cf9c37067865a1702d18a2092fe1ec53273f，conclusion=success）--
+https://github.com/3368488233/XrSearch/actions/runs/50306703445
+JDK 17 build + verify                         completed/success
+JDK 8 build + verify                          completed/success
+JDK 21 build + verify                         completed/success
+JDK 25 build + verify                         completed/success
+静态检查 + 依赖漏洞扫描 + 覆盖率                 completed/success
+服务端矩阵冒烟（Paper / Purpur / Folia）          completed/success
+
+-- Release（workflow run 50306708370，run_attempt=2，event=push，head=92e5cf9c37067865a1702d18a2092fe1ec53273f，conclusion=success）--
+https://github.com/3368488233/XrSearch/actions/runs/50306708370
+发布门禁：JDK 矩阵测试 (8)                      completed/success
+发布门禁：JDK 矩阵测试 (17)                     completed/success
+发布门禁：JDK 矩阵测试 (21)                     completed/success
+发布门禁：JDK 矩阵测试 (25)                     completed/success
+发布门禁：质量 / OSV / 许可证                    completed/success
+发布 GitHub Release                          completed/success
+
+-- Release assets（GitHub Releases API /repos/3368488233/XrSearch/releases/tags/v1.5.44 实测）--
+XrSearch-1.5.44.jar          5503047 bytes  sha256:06f8e6df02a449c574fc9b429d8fda26db8ed6ab8f355384748538488236a4b8
+XrSearch-1.5.44-SHA256.txt        86 bytes  sha256:d3fcf2bcca5d1880ff3c98eed613fa26d1e467036c8adb1ab1f49b956f682a8f
+XrSearch-1.5.44-build.log        185 bytes  sha256:63a00189fe74b1c3c49597ffc8fd6462391e32886f1ad7439e63d5527546d785
+-- 第 2 次推送（文档/证据提交 a95b19c72bc5aae8d51c2ff26c637da4cd037727，仅 VERIFICATION.md 与 verification/logs 变更）--
+CI（workflow run 50308840019，run_attempt=1，event=push，head=a95b19c72bc5aae8d51c2ff26c637da4cd037727，conclusion=success）--
+https://github.com/3368488233/XrSearch/actions/runs/50308840019
+静态检查 + 依赖漏洞扫描 + 覆盖率                 completed/success
+JDK 8 build + verify                          completed/success
+JDK 17 build + verify                         completed/success
+JDK 21 build + verify                         completed/success
+JDK 25 build + verify                         completed/success
+服务端矩阵冒烟（Paper / Purpur / Folia）          completed/success
