@@ -1,0 +1,785 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.44
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/home/user/Doubao/chats/38458560756367362/XrSearch/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] Copying 2 resources from lib to target/classes/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /home/user/Doubao/chats/38458560756367362/XrSearch/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrSearch ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrsearch.LegacySyncApiGuardTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.590 s -- in com.xrsearch.LegacySyncApiGuardTest
+[INFO] Running com.xrsearch.storage.ClaimJournalIoAffinityTest
+Dec 18, 2026 9:32:09 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:09 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/search/SlotProgress.java:197] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: org.bukkit.inventory.meta.ItemMeta.setMaxStackSize(java.lang.Integer)
+java.lang.NoSuchMethodException: org.bukkit.inventory.meta.ItemMeta.setMaxStackSize(java.lang.Integer)
+	at java.base/java.lang.Class.getMethod(Class.java:2229)
+	at com.xrsearch.search.SlotProgress.resolveMaxStackSizeMethod(SlotProgress.java:198)
+	at com.xrsearch.search.SlotProgress.createTemplate(SlotProgress.java:143)
+	at com.xrsearch.search.SlotProgress.createForDisplay(SlotProgress.java:96)
+	at com.xrsearch.search.SearchSessionRenderer.buildUnknownItem(SearchSessionRenderer.java:62)
+	at com.xrsearch.search.SearchSessionRenderer.updateSlotProgress(SearchSessionRenderer.java:146)
+	at com.xrsearch.search.SearchSessionRenderer.refreshSlotProgress(SearchSessionRenderer.java:195)
+	at com.xrsearch.search.SearchSession.open(SearchSession.java:190)
+	at com.xrsearch.search.SearchManager.openSessionAfterAsyncClaimLocked(SearchManager.java:1150)
+	at com.xrsearch.search.SearchManager.onClaimPaidDone(SearchManager.java:1043)
+	at com.xrsearch.search.SearchManager.access$700(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$6$1.run(SearchManager.java:1016)
+	at com.xrsearch.search.SearchManager$7.run(SearchManager.java:1188)
+	at com.xrsearch.testsupport.FakeScheduler$Task.run(FakeScheduler.java:40)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest$Driver.driveUntil(ClaimJournalIoAffinityTest.java:269)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.warmUpHotPath(ClaimJournalIoAffinityTest.java:77)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptLifecycleMethod(TimeoutExtension.java:128)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptBeforeAllMethod(TimeoutExtension.java:70)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeBeforeAllMethods$13(ClassBasedTestDescriptor.java:412)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeBeforeAllMethods(ClassBasedTestDescriptor.java:410)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.before(ClassBasedTestDescriptor.java:216)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.before(ClassBasedTestDescriptor.java:85)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:148)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+
+Dec 18, 2026 9:32:10 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:13 PM com.xrsearch.search.SearchSessionSettlement$1 accept
+WARNING: 领取 WAL 异步回滚失败，保留未决记录供重启恢复: op=c7e54be9-c9bf-406c-bf15-009fddd6263b
+Dec 18, 2026 9:32:13 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:16 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/compat/Compat.java:353] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: org.bukkit.entity.Player.sendTitle(java.lang.String,java.lang.String,int,int,int)
+java.lang.NoSuchMethodException: org.bukkit.entity.Player.sendTitle(java.lang.String,java.lang.String,int,int,int)
+	at java.base/java.lang.Class.getMethod(Class.java:2229)
+	at com.xrsearch.compat.Compat.resolveTitle(Compat.java:357)
+	at com.xrsearch.compat.Compat.sendTitle(Compat.java:327)
+	at com.xrsearch.search.SearchSessionSettlement.finishSearch(SearchSessionSettlement.java:386)
+	at com.xrsearch.search.SearchSession.tickInternal(SearchSession.java:371)
+	at com.xrsearch.search.SearchSession.tick(SearchSession.java:276)
+	at com.xrsearch.search.SearchSession.access$000(SearchSession.java:48)
+	at com.xrsearch.search.SearchSession$1.run(SearchSession.java:211)
+	at com.xrsearch.testsupport.FakeScheduler$Task.run(FakeScheduler.java:40)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.assertServerTaskQuick(ClaimJournalIoAffinityTest.java:301)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.commitWriteFailureOnNormalCompletionKeepsPendingAndServerThreadFree(ClaimJournalIoAffinityTest.java:636)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+
+Dec 18, 2026 9:32:17 PM com.xrsearch.search.SearchSessionSettlement commitClaimSafely
+WARNING: 领取 WAL 提交失败，保留未决记录供重启恢复: op=023291c8-0553-4ac2-9cee-e3a6d84082a4
+Dec 18, 2026 9:32:17 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:20 PM com.xrsearch.search.SearchSessionSettlement onClaimAwardResult
+WARNING: 领取 WAL 标记 AWARDED 失败，奖励保持隐藏并保留未决记录供恢复: op=d28760ce-086f-43eb-b684-27003c849ac3
+Dec 18, 2026 9:32:21 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:25 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:30 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.75 s -- in com.xrsearch.storage.ClaimJournalIoAffinityTest
+[INFO] Running com.xrsearch.storage.PaymentRecoveryAtomicityTest
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=crash-charge-e267fd39-b019-4510-aa4f-08f377178ef5 玩家=4ab1fdf4-54f9-41eb-b166-a8c79e284a0a 点位=world:81:64:81 金额=12.5 扣费前余额=NaN 原因=扣费前余额快照或当前余额未知；确认经济结果后执行 /xrs claims refund crash-charge-e267fd39-b019-4510-aa4f-08f377178ef5 或 /xrs claims writeoff crash-charge-e267fd39-b019-4510-aa4f-08f377178ef5
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=crash-charge-e267fd39-b019-4510-aa4f-08f377178ef5 金额=12.5 玩家=4ab1fdf4-54f9-41eb-b166-a8c79e284a0a 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+INFO: 恢复领奖 WAL：余额与扣费前一致，确认未扣费并回滚: op=before-debit-4652a40b-0b57-4d0e-9aa6-ecc7bac331a4 玩家=847e1f6b-33de-480c-99be-528b6046ef07
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=receipt-true-35d6d4f6-3d39-4861-82f8-c22190a70c0f 金额=12.5 玩家=15efb05a-fabe-49fa-a33c-9f27b08ac027 操作人=recovery
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+INFO: 恢复领奖 WAL：provider 回执确认未扣费，回滚不退款: op=receipt-false-8622a413-5c2d-4d5a-944e-822cd5b9740a 玩家=da395004-8668-4f45-84e0-4c2827a89629
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:83] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.invokeBalance(VaultHook.java:112)
+	at com.xrsearch.hook.VaultHook.balanceOrNaN(VaultHook.java:90)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:643)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:475)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:483)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:468)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:815)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:811)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:811)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:468)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:450)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:358)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:212)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:161)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.balanceReadFailureFailsClosedWithoutWithdrawingOrDebit(PaymentRecoveryAtomicityTest.java:581)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected balance failure
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.getBalance(PaymentRecoveryAtomicityTest.java:71)
+	... 92 more
+
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: 无法读取扣费前余额，按 fail-closed 中止本次领奖（不写 WITHDRAWING、不调用扣费）: op=137efd49-22b0-42d6-ae17-4d2cf0c3a826 玩家=NoBalance 金额=5.0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=external-tx-ea14e2d6-5122-4f49-b32b-7b92c328b20c 玩家=74f9d934-5ae3-436a-bf46-adfb4d433086 点位=world:10:64:10 金额=12.5 扣费前余额=100.0 原因=余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）；确认经济结果后执行 /xrs claims refund external-tx-ea14e2d6-5122-4f49-b32b-7b92c328b20c 或 /xrs claims writeoff external-tx-ea14e2d6-5122-4f49-b32b-7b92c328b20c
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=external-tx-ea14e2d6-5122-4f49-b32b-7b92c328b20c 决定=核销不退款 金额=12.5 玩家=74f9d934-5ae3-436a-bf46-adfb4d433086 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=unknown-balance-14f3cab7-dcc2-4c03-b123-661bee9c5240 玩家=7217e42e-0236-4823-8811-ba3151b282bf 点位=world:8:64:8 金额=12.5 扣费前余额=100.0 原因=余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）；确认经济结果后执行 /xrs claims refund unknown-balance-14f3cab7-dcc2-4c03-b123-661bee9c5240 或 /xrs claims writeoff unknown-balance-14f3cab7-dcc2-4c03-b123-661bee9c5240
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=unknown-balance-14f3cab7-dcc2-4c03-b123-661bee9c5240 金额=12.5 玩家=7217e42e-0236-4823-8811-ba3151b282bf 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:109] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.withdrawStatus(VaultHook.java:233)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:668)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:475)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:483)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:468)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:815)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:811)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:811)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:468)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:450)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:358)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:212)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:161)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.withdrawExceptionKeepsWithdrawingPendingAndRecoversAfterConfirmedRefund(PaymentRecoveryAtomicityTest.java:473)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected withdraw exception after debit
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.withdrawPlayer(PaymentRecoveryAtomicityTest.java:88)
+	... 91 more
+
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: 扣费调用异常，无法确认经济状态，保留未决记录待恢复: op=a444ac24-73c6-4825-a2ab-175a98adbd87 玩家=WithdrawUnknown 金额=5.0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=a444ac24-73c6-4825-a2ab-175a98adbd87 玩家=1cd6afeb-f786-44a4-bc43-e473b9d865f3 点位=world:86:64:86 金额=5.0 扣费前余额=100.0 原因=余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）；确认经济结果后执行 /xrs claims refund a444ac24-73c6-4825-a2ab-175a98adbd87 或 /xrs claims writeoff a444ac24-73c6-4825-a2ab-175a98adbd87
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=a444ac24-73c6-4825-a2ab-175a98adbd87 金额=5.0 玩家=1cd6afeb-f786-44a4-bc43-e473b9d865f3 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=recovery-unknown-balance-5093577a-1ef1-4cfa-ad42-7b439ffd209e 玩家=7b528e3d-6ef6-4f5d-a764-e5a2f8d652eb 点位=world:11:64:11 金额=12.5 扣费前余额=100.0 原因=扣费前余额快照或当前余额未知；确认经济结果后执行 /xrs claims refund recovery-unknown-balance-5093577a-1ef1-4cfa-ad42-7b439ffd209e 或 /xrs claims writeoff recovery-unknown-balance-5093577a-1ef1-4cfa-ad42-7b439ffd209e
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+INFO: 恢复领奖 WAL：余额与扣费前一致，确认未扣费并回滚: op=recovery-unknown-balance-5093577a-1ef1-4cfa-ad42-7b439ffd209e 玩家=7b528e3d-6ef6-4f5d-a764-e5a2f8d652eb
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=85299c00-be5e-4a10-aa39-939a257387e9 金额=5.0 玩家=21ec61b0-54f5-42ec-a549-39b26009673b 操作人=recovery
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:122] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.deposit(VaultHook.java:248)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:693)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:475)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:483)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:468)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:815)
+	at com.xrsearch.search.SearchManagerDataLayer$5.accept(SearchManagerDataLayer.java:811)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:811)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:468)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:450)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:358)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:212)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:161)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.markPaidFailureWithRefundExceptionRetainsPendingForRetry(PaymentRecoveryAtomicityTest.java:405)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected deposit failure
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.depositPlayer(PaymentRecoveryAtomicityTest.java:96)
+	... 91 more
+
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op=62e5fea8-f94c-4a94-b774-238109bca3ec 玩家=PaidFailThrow 金额=5.0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=62e5fea8-f94c-4a94-b774-238109bca3ec 玩家=e3b92aae-55d8-4983-9d42-d637dc40fded 点位=world:84:64:84 金额=5.0 扣费前余额=100.0 原因=余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）；确认经济结果后执行 /xrs claims refund 62e5fea8-f94c-4a94-b774-238109bca3ec 或 /xrs claims writeoff 62e5fea8-f94c-4a94-b774-238109bca3ec
+Dec 18, 2026 9:32:31 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:139] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.deposit(VaultHook.java:266)
+	at com.xrsearch.search.SearchManagerDataLayer.attemptDepositAndFinalize(SearchManagerDataLayer.java:517)
+	at com.xrsearch.search.SearchManagerDataLayer.startRefund(SearchManagerDataLayer.java:509)
+	at com.xrsearch.search.SearchManagerDataLayer.resolveReconciliationClaimed(SearchManagerDataLayer.java:478)
+	at com.xrsearch.search.SearchManagerDataLayer.resolveReconciliation(SearchManagerDataLayer.java:431)
+	at com.xrsearch.search.SearchManager.resolveReconciliation(SearchManager.java:81)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.markPaidFailureWithRefundExceptionRetainsPendingForRetry(PaymentRecoveryAtomicityTest.java:414)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected deposit failure
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.depositPlayer(PaymentRecoveryAtomicityTest.java:96)
+	... 82 more
+
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功，记录保持 REFUNDING 可重试: op=62e5fea8-f94c-4a94-b774-238109bca3ec
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=62e5fea8-f94c-4a94-b774-238109bca3ec 金额=5.0 玩家=e3b92aae-55d8-4983-9d42-d637dc40fded 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=nan-snapshot-5c9257b0-a625-4bfb-9431-6adeffafee3b 玩家=8f14340a-a960-4ba8-aab0-70b4d07cb90e 点位=world:9:64:9 金额=12.5 扣费前余额=NaN 原因=扣费前余额快照或当前余额未知；确认经济结果后执行 /xrs claims refund nan-snapshot-5c9257b0-a625-4bfb-9431-6adeffafee3b 或 /xrs claims writeoff nan-snapshot-5c9257b0-a625-4bfb-9431-6adeffafee3b
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=nan-snapshot-5c9257b0-a625-4bfb-9431-6adeffafee3b 决定=核销不退款 金额=12.5 玩家=8f14340a-a960-4ba8-aab0-70b4d07cb90e 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op=7accf138-c10a-4407-8936-65bbcccb53ae 玩家=PaidFail 金额=5.0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=7accf138-c10a-4407-8936-65bbcccb53ae 玩家=6731a83e-8450-4b61-a939-140bbc676090 点位=world:82:64:82 金额=5.0 扣费前余额=100.0 原因=余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）；确认经济结果后执行 /xrs claims refund 7accf138-c10a-4407-8936-65bbcccb53ae 或 /xrs claims writeoff 7accf138-c10a-4407-8936-65bbcccb53ae
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=7accf138-c10a-4407-8936-65bbcccb53ae 金额=5.0 玩家=6731a83e-8450-4b61-a939-140bbc676090 操作人=test-admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+WARNING: 恢复领奖 WAL 退款等待 Vault 启用，保留未决: op=paid-vault-missing-c45e8ebb-9262-456f-afb9-c419df7c26a9 状态=PAID
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=paid-vault-missing-c45e8ebb-9262-456f-afb9-c419df7c26a9 金额=5.0 玩家=3b8f8aa9-cfaa-40e5-bc17-9d5893982fd5 操作人=recovery
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.207 s -- in com.xrsearch.storage.PaymentRecoveryAtomicityTest
+[INFO] Running com.xrsearch.storage.ReconciliationConcurrencyTest
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功，记录保持 REFUNDING 可重试: op=recon-9a184d32-1a60-4e58-adb2-ba7f217087f9
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 记录缺少退款前余额快照且无 provider 退款回执，保持未决等待人工核对: op=recon-9a184d32-1a60-4e58-adb2-ba7f217087f9
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+INFO: 人工对账：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-9a184d32-1a60-4e58-adb2-ba7f217087f9
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功，记录保持 REFUNDING 可重试: op=recon-3878d1fa-d00b-41fd-b0ad-52109a47e4a1
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+WARNING: 人工对账核销被拒绝：记录已持久化 REFUNDING 退款意图，只能等待退款结果核对后写入 REFUNDED 终态: op=recon-3878d1fa-d00b-41fd-b0ad-52109a47e4a1 操作人=admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=recon-3878d1fa-d00b-41fd-b0ad-52109a47e4a1 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=recovery
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款已成功但写入 REFUNDED 终态失败，记录保持 REFUNDING；重试只会核对余额/回执后补写终态，不会再次加款: op=recon-2d819bf6-b731-495e-8737-abebb5b5fe58
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+INFO: 人工对账：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-2d819bf6-b731-495e-8737-abebb5b5fe58
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-1
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-10
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-9
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-11
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-8
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-2
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-12
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-7
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-13
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-6
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-14
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=writeoff-admin-15
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-5
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-4
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 操作人=refund-admin-3
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=recon-fc4d8bd1-2f51-485e-95f0-f3c11b56c776 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=refund-admin-0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-1
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-10
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-9
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-8
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-2
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-7
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-6
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-5
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-3
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-4
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-15
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-0
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-14
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-13
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-12
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-1d865368-ab64-4ed8-889c-ea37b75e48d5 操作人=admin-11
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款已成功但写入 REFUNDED 终态失败，记录保持 REFUNDING；重试只会核对余额/回执后补写终态，不会再次加款: op=recon-fc96f0d4-7625-4ba6-9695-d5345f05eb11
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+INFO: 恢复领奖 WAL：退款回执/余额核对确认已到账并补写 REFUNDED 终态: op=recon-fc96f0d4-7625-4ba6-9695-d5345f05eb11
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer startRefund
+WARNING: 持久化 REFUNDING 意图失败，未调用 Vault 退款: op=recon-1841f4ab-5a8b-474e-84da-e3fbc30b031c 状态=WITHDRAWING 操作人=admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=recon-1841f4ab-5a8b-474e-84da-e3fbc30b031c 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功，记录保持 REFUNDING 可重试: op=recon-7a1ab83c-2ed7-4edb-a497-34d4e949e04c
+Dec 18, 2026 9:32:31 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 人工对账已退款并写入 REFUNDED 终态: op=recon-7a1ab83c-2ed7-4edb-a497-34d4e949e04c 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in com.xrsearch.storage.ReconciliationConcurrencyTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jacoco:0.8.14:report (report) @ XrSearch ---
+[INFO] Loading execution data file /home/user/Doubao/chats/38458560756367362/XrSearch/target/jacoco.exec
+[INFO] Analyzed bundle 'XrSearch' with 278 classes
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  30.560 s
+[INFO] Finished at: 2026-12-18T21:32:34+08:00
+[INFO] ------------------------------------------------------------------------

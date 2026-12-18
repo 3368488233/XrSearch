@@ -20,8 +20,8 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 可选挂钩：Vault、PlaceholderAPI、ItemsAdder、CraftEngine、WorldGuard、WorldEdit
 - 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
 - 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
-- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次
-- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；退款 false/异常时记录保持未决可重试，重复对账会被拒绝
+- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK，以及退款专用 REFUNDING → REFUNDED 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志），进入 REFUNDING 时记录退款前余额快照（第 8 列，兼容旧 6/7 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次。所有退款（自动/人工）都必须先持久化 REFUNDING 意图再调用 `Vault.deposit`，成功后写 REFUNDED 终态；REFUNDING 记录恢复时只按 provider 退款回执或余额快照核对（等于“退款前+金额”视为已到账、只补写终态不再加款；等于“退款前”才重试一次 deposit；NaN/不匹配保持未决）
+- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；同一 operationId 的管理员命令与启动恢复线程共用 per-operation 原子互斥标记（`reconciliationInFlight`），并发重复调用只有抢占成功的线程可把 WITHDRAWING/PAID 转为 REFUNDING 并调用一次 `Vault.deposit`；退款成功后 REFUNDED 终态写入失败时记录保持 REFUNDING，重试只核对余额/回执补写终态而不会第二次加款；对 REFUNDING 记录的核销一律拒绝；并发 refund/writeoff 只有一方生效
 - 同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()`、`LootTable.save(File)` 在服务器主线程/区域线程立即拒绝且不执行文件 IO，热重载统一使用 `reloadAllAsync`
 - 多语言消息：`messages.yml` 支持颜色与占位符
 
@@ -42,7 +42,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 | Paper / Folia | 1.9 ~ 1.21.x 其余小版本 | 代码声明支持，未实机验证 | 无 |
 | 官方 Mojang 图形客户端 | 全部版本 | 未验证 | 仓库内只有协议客户端（mineflayer）与命令级实机记录 |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（221 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（229 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 

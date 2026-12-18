@@ -1,0 +1,91 @@
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-e2a83e3b-4b5b-4026-b0b5-46f5b4b35749 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-c5103998-da4c-4766-91b0-109148c1185b 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=refund-admin-0
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-c5103998-da4c-4766-91b0-109148c1185b 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=refund-admin-3
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-c5103998-da4c-4766-91b0-109148c1185b 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=refund-admin-2
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-c5103998-da4c-4766-91b0-109148c1185b 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=refund-admin-4
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-1
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-3
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-4
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-2
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-0
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-f920fb07-5777-404b-80e7-2460e9c57997 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin-5
+Dec 18, 2026 9:08:47 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+INFO: 人工对账已处理领奖 WAL: op=recon-ab05e0ba-794d-4683-a75d-5cf294b5523f 决定=退款 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 操作人=admin
+[ERROR] Tests run: 4, Failures: 4, Errors: 0, Skipped: 0, Time elapsed: 0.821 s <<< FAILURE! -- in com.xrsearch.storage.ReconciliationConcurrencyTest
+[ERROR] com.xrsearch.storage.ReconciliationConcurrencyTest.terminalStateWriteFailureRetriesWithoutSecondDeposit(Path) -- Time elapsed: 0.713 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: REFUNDED 终态写入失败时不得报告对账成功 ==> expected: <false> but was: <true>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertFalse.failNotFalse(AssertFalse.java:63)
+	at org.junit.jupiter.api.AssertFalse.assertFalse(AssertFalse.java:36)
+	at org.junit.jupiter.api.Assertions.assertFalse(Assertions.java:239)
+	at com.xrsearch.storage.ReconciliationConcurrencyTest.terminalStateWriteFailureRetriesWithoutSecondDeposit(ReconciliationConcurrencyTest.java:147)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] com.xrsearch.storage.ReconciliationConcurrencyTest.concurrentRefundAndWriteoffOnlyOneWins(Path) -- Time elapsed: 0.024 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 同一 operationId 的 refund/writeoff 只能有一个成功 ==> expected: <1> but was: <4>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:563)
+	at com.xrsearch.storage.ReconciliationConcurrencyTest.concurrentRefundAndWriteoffOnlyOneWins(ReconciliationConcurrencyTest.java:254)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] com.xrsearch.storage.ReconciliationConcurrencyTest.concurrentRefundDepositsExactlyOnce(Path) -- Time elapsed: 0.019 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: 同一 operationId 只能有一个线程完成退款 ==> expected: <1> but was: <6>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertEquals.failNotEqual(AssertEquals.java:197)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+	at org.junit.jupiter.api.Assertions.assertEquals(Assertions.java:563)
+	at com.xrsearch.storage.ReconciliationConcurrencyTest.concurrentRefundDepositsExactlyOnce(ReconciliationConcurrencyTest.java:125)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] com.xrsearch.storage.ReconciliationConcurrencyTest.crashAfterDepositBeforeTerminalStateDoesNotRefundAgainOnRestart(Path) -- Time elapsed: 0.006 s <<< FAILURE!
+org.opentest4j.AssertionFailedError: expected: <false> but was: <true>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertionFailureBuilder.buildAndThrow(AssertionFailureBuilder.java:132)
+	at org.junit.jupiter.api.AssertFalse.failNotFalse(AssertFalse.java:63)
+	at org.junit.jupiter.api.AssertFalse.assertFalse(AssertFalse.java:36)
+	at org.junit.jupiter.api.AssertFalse.assertFalse(AssertFalse.java:31)
+	at org.junit.jupiter.api.Assertions.assertFalse(Assertions.java:231)
+	at com.xrsearch.storage.ReconciliationConcurrencyTest.crashAfterDepositBeforeTerminalStateDoesNotRefundAgainOnRestart(ReconciliationConcurrencyTest.java:179)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+
+[ERROR] Failures: 
+[ERROR]   ReconciliationConcurrencyTest.concurrentRefundAndWriteoffOnlyOneWins:254 同一 operationId 的 refund/writeoff 只能有一个成功 ==> expected: <1> but was: <4>
+[ERROR]   ReconciliationConcurrencyTest.concurrentRefundDepositsExactlyOnce:125 同一 operationId 只能有一个线程完成退款 ==> expected: <1> but was: <6>
+[ERROR]   ReconciliationConcurrencyTest.crashAfterDepositBeforeTerminalStateDoesNotRefundAgainOnRestart:179 expected: <false> but was: <true>
+[ERROR]   ReconciliationConcurrencyTest.terminalStateWriteFailureRetriesWithoutSecondDeposit:147 REFUNDED 终态写入失败时不得报告对账成功 ==> expected: <false> but was: <true>
+[ERROR] Tests run: 4, Failures: 4, Errors: 0, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test (default-test) on project XrSearch: There are test failures.
+[ERROR] 
+[ERROR] Please refer to /home/user/Doubao/chats/38458560756367362/XrSearch/target/surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

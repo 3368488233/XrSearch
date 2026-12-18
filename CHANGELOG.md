@@ -2,6 +2,16 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-18 第六轮整改（P0-01 人工对账并发互斥与持久化 REFUNDING/REFUNDED 退款状态机）
+
+- P0-01 持久化退款状态机：`ClaimJournal.State` 追加 `REFUNDING`、`REFUNDED`（原 6 个状态声明顺序不变）；`ClaimRecord` 新增 `balanceBeforeRefund` 退款前余额快照（WAL 第 8 列，6/7/8 列旧日志全部可读）；`doMarkRefunding` 只允许从 `WITHDRAWING/PAID` 原子转入并作为唯一退款权门槛，`doMarkRefunded` 只允许从 `REFUNDING` 转入（已是 `REFUNDED` 幂等成功），`doRollback` 拒绝 `REFUNDING/REFUNDED`，`doCommit`/`doMark` 拒绝退款链状态，`pending()` 与压缩排除 `REFUNDED`。新增同步/异步 `markRefunding(Async)`、`markRefunded(Async)` 以及 `Storage/YamlStorage/SqlStorage` 的 `markClaimRefundingNow/Async`、`markClaimRefundedNow/Async`（默认方法兼容外部 Storage）。
+- P0-01 per-operation 互斥与恢复/命令统一抢占：`SearchManagerDataLayer` 新增 `reconciliationInFlight` 原子集合；`resolveReconciliation` 必须先抢占成功才读取/推进记录，`recoverPendingClaims` 对每条记录同样先抢占再重读 WAL 最新状态，管理员命令与启动恢复线程共用同一把锁；`findLatestClaimRecord` 始终以 WAL 最新记录为准，不再使用队列里的旧快照。
+- P0-01 退款流程：任何退款（自动/人工）都先 `markClaimRefundingNow(op, 退款前余额)` 落盘再调用 `VaultHook.deposit`，成功后才 `markClaimRefundedNow(op)` 写终态；`REFUNDING` 记录重试/恢复只按 `VaultHook.verifyRefunded`（新增 `VaultHook.RefundVerifier` SPI）或退款前余额快照核对：余额等于“退款前 + 金额”视为已到账只补写终态不再加款，等于“退款前”才重试一次 deposit，NaN/不匹配保持未决；对 `REFUNDING` 的核销一律拒绝；`Vault` 未启用时保持原 `PAID/WITHDRAWING` 状态不写 `REFUNDING`；退款成功后 `REFUNDED` 终态写入失败返回 false 且记录保持 `REFUNDING`，重试不会第二次加款。
+- P0-01 回归测试：新增 `ReconciliationConcurrencyTest`（8 tests）——16 线程并发 `resolveReconciliation(refund=true)` deposit 恰好 1 次、REFUNDED 终态写失败重试不二次 deposit、deposit 成功后终态落盘前崩溃重启不重复加款、并发 refund/writeoff 仅一方成功、REFUNDING 意图写失败不调用 deposit、deposit 失败保留 REFUNDING 且恢复只重试一次、NaN 快照等待 provider 回执、回执 FALSE 允许恰好一次重试。修复前基线运行 4/4 失败（6 个线程同时退款成功、4 个线程并发成功、终态写失败仍报告成功、无 REFUNDING 状态），日志 `verification/logs/reconciliation-concurrency-before-1.5.44.log`。全量测试 221→229。
+- P0-01 崩溃探针与脚本：`CrashRecoveryProbe` 新增 `admin_concurrent`（真实扣费后 SIGKILL + 16 线程并发人工退款只退一次）与 `refunding_crash`（REFUNDING 落盘 + deposit 成功一次 + REFUNDED 终态写入失败后 SIGKILL，重启只核对补写终态不再加款）两个阶段；`verification/crash-recovery-test.sh` 由 10 场景增至 12 场景，`CRASH_RECOVERY_PASS=12 FAIL=0`。
+- 文案与文档：`messages.yml` 的 `claims.refund-ok` 改为“WAL 已写入 REFUNDED 终态”（键与 `%op%` 占位符不变）；README 更新 WAL 状态机、人工对账互斥说明与测试数；公共 API、命令名与别名、配置键、权限均未变（`xrsearch.command.claims` 仍 default=false）。
+- 验证结果见 `VERIFICATION.md` 2026-12-18 第六轮小节与 `verification/logs/*-r6*`、`verification/logs/reconciliation-concurrency-before-1.5.44.log`。
+
 ## 1.5.44 — 2026-12-18 第五轮整改（P1-01 未知余额 fail-closed 与人工对账、P2-01 兼容范围与实机证据分离）
 
 - P1-01 扣费入口 fail-closed：`SearchManager` 在 `cost > 0` 且扣费前 `VaultHook.balanceOrNaN` 为 NaN（含 Vault 未启用、`getBalance` 抛异常）时 **不写 WITHDRAWING、不调用 `withdrawStatus`**，回滚 BEGIN、释放点位锁并提示 `general.no-economy`；异步 WAL fence 与同步兼容路径都加了这道闸门，杜绝把 NaN 快照写进 WAL。
