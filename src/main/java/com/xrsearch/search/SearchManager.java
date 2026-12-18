@@ -3,6 +3,7 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
 import com.xrsearch.loot.ConditionChecker;
@@ -365,7 +366,7 @@ public class SearchManager extends SearchManagerPointLayer {
         final UUID cooldownUuid = table.isGlobal() ? GLOBAL_UUID : playerId;
         // 预览或 reset-time=0 的表没有冷却，不需要查库/占位；直接同步走原流程。
         if (point.isPreview() || table.getResetMillis() == 0) {
-            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now, null, generation);
+            return completeTryStart(player, point, tables, table, cost, playerId, 0L, now, null, generation, handedOff);
         }
         handedOff[0] = true;
         if (storage.supportsCrossServerReservations()
@@ -395,7 +396,7 @@ public class SearchManager extends SearchManagerPointLayer {
                                             handleReservationDenied(player, point, playerId, generation);
                                         } else {
                                             started = readLastLootAndContinue(player, point, tables, table,
-                                                    cost, playerId, cooldownUuid, now, operationId, generation);
+                                                    cost, playerId, cooldownUuid, now, operationId, generation, handedOff);
                                         }
                                         if (Thread.currentThread() == caller) {
                                             syncResult[0] = started;
@@ -429,7 +430,7 @@ public class SearchManager extends SearchManagerPointLayer {
             return syncDone[0] ? syncResult[0] : true;
         }
         return readLastLootAndContinue(player, point, tables, table, cost, playerId,
-                cooldownUuid, now, null, generation);
+                cooldownUuid, now, null, generation, handedOff);
     }
 
     /** 异步冷却查询并在回调里切回玩家区域；reservationId 为 null 表示未启用跨服占位。 */
@@ -437,7 +438,8 @@ public class SearchManager extends SearchManagerPointLayer {
                                             final List<LootTable> tables, final LootTable table,
                                             final double cost, final UUID playerId,
                                             final UUID cooldownUuid, final long now,
-                                            final String reservationId, final long generation) {
+                                            final String reservationId, final long generation,
+                                            final boolean[] handedOff) {
         if (storage.isCooldownAsync()) {
             // 异步查库期间给玩家反馈，同时 sessions.starting 已冻结重复交互入口。
             plugin.getMessages().send(player, "search.loading");
@@ -453,7 +455,7 @@ public class SearchManager extends SearchManagerPointLayer {
                     @Override
                     public void run() {
                         boolean result = completeTryStart(player, point, tables, table, cost, playerId,
-                                last, now, reservationId, generation);
+                                last, now, reservationId, generation, handedOff);
                         if (Thread.currentThread() == caller) {
                             syncResult[0] = result;
                         }
@@ -501,9 +503,11 @@ public class SearchManager extends SearchManagerPointLayer {
                                      final List<LootTable> tables, final LootTable table,
                                      final double cost, final UUID playerId,
                                      final long last, final long now,
-                                     final String reservationId, final long generation) {
+                                     final String reservationId, final long generation,
+                                     final boolean[] handedOff) {
         final UUID reservationOwner = table.isGlobal() ? GLOBAL_UUID : playerId;
         boolean reservationTransferred = false;
+        boolean asyncHandedOff = false;
         // 超时/退出清理后的迟到回调不得再开会话或触碰已释放的点位锁（P0-05）。
         if (!sessions.isStartingGeneration(playerId, generation)) {
             if (reservationId != null) {
@@ -593,12 +597,33 @@ public class SearchManager extends SearchManagerPointLayer {
                 return false;
             }
 
-            // P0-03：非预览领奖建立唯一 operationId 的持久 WAL。BEGIN 必须先 force 到磁盘，
-            // 扣费成功后立刻落 PAID；只有 PAID 记录存在才允许把奖励展示给玩家。
+            // P0-03/P0-01：非预览领奖建立唯一 operationId 的持久 WAL。服务器主线程/区域线程
+            // 绝不在这里等待磁盘：转为异步 WAL fence（BEGIN -> WITHDRAWING -> PAID），全部成功后
+            // 才切回玩家区域线程打开界面；测试/后台线程保留同步兼容路径。
             final boolean claimTracked = !point.isPreview();
             final String claimOperationId = claimTracked ? UUID.randomUUID().toString() : null;
+            if (claimTracked && ServerThreads.isServerThread()) {
+                ClaimStartContext asyncContext = new ClaimStartContext(player, point, tables, table,
+                        result, cost, playerId, now, reservationId, reservationOwner,
+                        claimOperationId, generation);
+                asyncHandedOff = true;
+                handedOff[0] = true;
+                activeClaimOperations.add(claimOperationId);
+                submitClaimBeginAsync(asyncContext, Thread.currentThread());
+                return true;
+            }
             if (claimTracked) {
+                activeClaimOperations.add(claimOperationId);
                 if (!storage.beginClaimNow(claimOperationId, playerId, point.key(), now, cost)) {
+                    activeClaimOperations.remove(claimOperationId);
+                    releasePointLock(point.key(), playerId);
+                    plugin.getMessages().send(player, "search.failed");
+                    return false;
+                }
+                // P0-02：真正扣费前先持久化 WITHDRAWING，崩溃后恢复能识别“可能已扣费”。
+                if (cost > 0 && !storage.markClaimWithdrawingNow(claimOperationId)) {
+                    storage.rollbackClaimNow(claimOperationId);
+                    activeClaimOperations.remove(claimOperationId);
                     releasePointLock(point.key(), playerId);
                     plugin.getMessages().send(player, "search.failed");
                     return false;
@@ -608,9 +633,17 @@ public class SearchManager extends SearchManagerPointLayer {
             // 也必须走退款路径，不能让窄窗口异常吞掉玩家的钱。
             boolean paid = false;
             if (cost > 0) {
-                if (!VaultHook.withdraw(player, cost)) {
+                int withdrawStatus = VaultHook.withdrawStatus(player, cost);
+                if (withdrawStatus != VaultHook.WITHDRAW_SUCCESS) {
                     if (claimTracked) {
-                        storage.rollbackClaimNow(claimOperationId);
+                        if (withdrawStatus == VaultHook.WITHDRAW_UNKNOWN) {
+                            // 经济插件抛异常：无法确认是否已扣款，禁止回滚，保留未决等恢复确认。
+                            plugin.getLogger().warning("扣费调用异常，无法确认经济状态，保留未决记录待恢复: op="
+                                    + claimOperationId + " 玩家=" + player.getName() + " 金额=" + cost);
+                        } else {
+                            storage.rollbackClaimNow(claimOperationId);
+                        }
+                        activeClaimOperations.remove(claimOperationId);
                     }
                     releasePointLock(point.key(), playerId);
                     plugin.getMessages().send(player, "general.no-economy");
@@ -619,15 +652,34 @@ public class SearchManager extends SearchManagerPointLayer {
                 paid = true;
             }
             if (claimTracked && !storage.markClaimPaidNow(claimOperationId)) {
-                // WAL 写失败时执行补偿：先退款再回滚，绝不在没有 PAID 记录时发奖。
-                if (paid && VaultHook.isEnabled()) {
-                    try {
-                        VaultHook.deposit(player, cost);
-                    } catch (Throwable refundFailure) {
-                        plugin.getLogger().warning("PAID WAL 失败后退款异常: " + refundFailure.getMessage());
+                // WAL 写失败时执行补偿：只有退款回执明确成功才允许回滚；
+                // 退款 false/异常必须保留未决已扣费记录供恢复重试，绝不丢单。
+                boolean refunded = !paid;
+                if (paid) {
+                    if (VaultHook.isEnabled()) {
+                        try {
+                            refunded = VaultHook.deposit(player, cost);
+                        } catch (Throwable refundFailure) {
+                            plugin.getLogger().warning("PAID WAL 失败后退款异常: " + refundFailure.getMessage());
+                        }
+                    } else {
+                        plugin.getLogger().warning("PAID WAL 失败时 Vault 未启用，保留未决记录待恢复");
                     }
                 }
-                storage.rollbackClaimNow(claimOperationId);
+                if (refunded) {
+                    storage.rollbackClaimNow(claimOperationId);
+                } else if (paid) {
+                    plugin.getLogger().warning("PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op="
+                            + claimOperationId + " 玩家=" + player.getName() + " 金额=" + cost);
+                    // 若只是瞬间写失败，尽力把已扣费状态推进到 PAID；仍失败则留在 WITHDRAWING，
+                    // 两种状态都会被恢复逻辑按“已扣费待恢复”处理。
+                    try {
+                        storage.markClaimPaidNow(claimOperationId);
+                    } catch (Throwable keepFailure) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:647", keepFailure);
+                    }
+                }
+                activeClaimOperations.remove(claimOperationId);
                 releasePointLock(point.key(), playerId);
                 plugin.getMessages().send(player, "search.failed");
                 return false;
@@ -662,6 +714,7 @@ public class SearchManager extends SearchManagerPointLayer {
                         releasePointLock(point.key(), playerId);
                     }
                     session.endQuietly();
+                    activeClaimOperations.remove(claimOperationId);
                     plugin.getMessages().send(player, "search.already-open");
                     return false;
                 }
@@ -690,18 +743,29 @@ public class SearchManager extends SearchManagerPointLayer {
                     releasePointLock(point.key(), playerId);
                 }
                 plugin.getLogger().log(Level.WARNING, "打开搜刮界面失败: " + exception.getMessage(), exception);
-                if (session == null && paid && VaultHook.isEnabled()) {
-                    try {
-                        if (!VaultHook.deposit(player, cost)) {
-                            plugin.getLogger().warning("搜刮创建失败后退款失败，玩家: " + player.getName()
-                                    + "，金额: " + cost);
+                boolean refundConfirmed = !paid;
+                if (session == null && paid) {
+                    refundConfirmed = false;
+                    if (VaultHook.isEnabled()) {
+                        try {
+                            refundConfirmed = VaultHook.deposit(player, cost);
+                            if (!refundConfirmed) {
+                                plugin.getLogger().warning("搜刮创建失败后退款失败，玩家: " + player.getName()
+                                        + "，金额: " + cost);
+                            }
+                        } catch (Throwable refundError) {
+                            plugin.getLogger().warning("搜刮创建失败后退款异常: " + refundError.getMessage());
                         }
-                    } catch (Throwable refundError) {
-                        plugin.getLogger().warning("搜刮创建失败后退款异常: " + refundError.getMessage());
+                    } else {
+                        plugin.getLogger().warning("搜刮创建失败时 Vault 未启用，保留未决记录待恢复: op="
+                                + claimOperationId);
                     }
                 }
-                if (session == null && claimTracked) {
+                if (session == null && claimTracked && refundConfirmed) {
                     storage.rollbackClaimNow(claimOperationId);
+                }
+                if (claimTracked) {
+                    activeClaimOperations.remove(claimOperationId);
                 }
                 plugin.getMessages().send(player, "search.failed");
                 return false;
@@ -720,18 +784,412 @@ public class SearchManager extends SearchManagerPointLayer {
             }
             return false;
         } finally {
-            if (reservationId != null && !reservationTransferred) {
-                try {
-                    storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
-                } catch (Throwable t) {
-                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:721", t);
-                    // 占位按 TTL 过期
+            if (!asyncHandedOff) {
+                if (reservationId != null && !reservationTransferred) {
+                    try {
+                        storage.releaseReservationAsync(reservationOwner, initialPoint.key(), reservationId);
+                    } catch (Throwable t) {
+                        com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:721", t);
+                        // 占位按 TTL 过期
+                    }
                 }
             }
             if (!inlineLockHeld) {
                 reloadGate.readLock().unlock();
             }
-            sessions.clearStarting(playerId, generation);
+            if (!asyncHandedOff) {
+                sessions.clearStarting(playerId, generation);
+            }
+        }
+    }
+
+    // ============================================================
+    //  P0-01/P0-02 异步 WAL fence 开箱（服务器主线程/区域线程零文件 IO、零阻塞）
+    // ============================================================
+
+    private static final class ClaimStartContext {
+        final Player player;
+        final SearchPoint initialPoint;
+        final List<LootTable> tables;
+        final LootTable table;
+        final RollResult result;
+        final double cost;
+        final UUID playerId;
+        final long now;
+        final String reservationId;
+        final UUID reservationOwner;
+        final String claimOperationId;
+        final long generation;
+        volatile boolean charged;
+
+        ClaimStartContext(Player player, SearchPoint initialPoint, List<LootTable> tables,
+                          LootTable table, RollResult result, double cost, UUID playerId,
+                          long now, String reservationId, UUID reservationOwner,
+                          String claimOperationId, long generation) {
+            this.player = player;
+            this.initialPoint = initialPoint;
+            this.tables = tables;
+            this.table = table;
+            this.result = result;
+            this.cost = cost;
+            this.playerId = playerId;
+            this.now = now;
+            this.reservationId = reservationId;
+            this.reservationOwner = reservationOwner;
+            this.claimOperationId = claimOperationId;
+            this.generation = generation;
+        }
+    }
+
+    private void submitClaimBeginAsync(final ClaimStartContext ctx, final Thread origin) {
+        try {
+            storage.beginClaimAsync(ctx.claimOperationId, ctx.playerId, ctx.initialPoint.key(),
+                    ctx.now, ctx.cost, new Consumer<Boolean>() {
+                        @Override
+                        public void accept(final Boolean ok) {
+                            resumeClaimOnPlayer(ctx, origin, new Runnable() {
+                                @Override
+                                public void run() {
+                                    onClaimBeginDone(ctx, Boolean.TRUE.equals(ok));
+                                }
+                            });
+                        }
+                    });
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("提交领奖 WAL BEGIN 失败: " + failure.getMessage());
+            onClaimDispatchFailure(ctx, failure);
+        }
+    }
+
+    private void onClaimBeginDone(final ClaimStartContext ctx, final boolean ok) {
+        reloadGate.readLock().lock();
+        try {
+            if (!claimStartContextActive(ctx) || !ok) {
+                if (ok) {
+                    storage.rollbackClaimAsync(ctx.claimOperationId, null);
+                }
+                cleanupClaimStart(ctx, true, true);
+                sendClaimStartFailed(ctx);
+                return;
+            }
+            if (ctx.cost > 0.0D) {
+                submitClaimWithdrawingAsync(ctx, Thread.currentThread());
+            } else {
+                submitClaimPaidAsync(ctx, Thread.currentThread());
+            }
+        } finally {
+            reloadGate.readLock().unlock();
+        }
+    }
+
+    private void submitClaimWithdrawingAsync(final ClaimStartContext ctx, final Thread origin) {
+        try {
+            storage.markClaimWithdrawingAsync(ctx.claimOperationId, new Consumer<Boolean>() {
+                @Override
+                public void accept(final Boolean ok) {
+                    resumeClaimOnPlayer(ctx, origin, new Runnable() {
+                        @Override
+                        public void run() {
+                            onClaimWithdrawingDone(ctx, Boolean.TRUE.equals(ok));
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("提交领奖 WAL WITHDRAWING 失败: " + failure.getMessage());
+            onClaimDispatchFailure(ctx, failure);
+        }
+    }
+
+    private void onClaimWithdrawingDone(final ClaimStartContext ctx, final boolean ok) {
+        reloadGate.readLock().lock();
+        try {
+            if (!claimStartContextActive(ctx) || !ok) {
+                if (ok) {
+                    // 尚未调用 Vault 扣费，回滚是安全的。
+                    storage.rollbackClaimAsync(ctx.claimOperationId, null);
+                }
+                cleanupClaimStart(ctx, true, true);
+                sendClaimStartFailed(ctx);
+                return;
+            }
+            int withdrawStatus = VaultHook.WITHDRAW_FAILED;
+            try {
+                withdrawStatus = VaultHook.withdrawStatus(ctx.player, ctx.cost);
+            } catch (Throwable failure) {
+                withdrawStatus = VaultHook.WITHDRAW_UNKNOWN;
+                plugin.getLogger().warning("扣费异常，保留 WAL 等待恢复: " + failure.getMessage());
+            }
+            if (withdrawStatus != VaultHook.WITHDRAW_SUCCESS) {
+                if (withdrawStatus == VaultHook.WITHDRAW_UNKNOWN) {
+                    ctx.charged = true;
+                    plugin.getLogger().warning("扣费结果未知，保留未决 WAL 等待恢复确认: op="
+                            + ctx.claimOperationId + " 玩家=" + ctx.player.getName() + " 金额=" + ctx.cost);
+                } else {
+                    storage.rollbackClaimAsync(ctx.claimOperationId, null);
+                }
+                cleanupClaimStart(ctx, true, true);
+                try {
+                    if (ctx.player.isOnline()) {
+                        plugin.getMessages().send(ctx.player, "general.no-economy");
+                    }
+                } catch (Throwable t) {
+                    com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:claim-no-economy", t);
+                }
+                return;
+            }
+            ctx.charged = true;
+            submitClaimPaidAsync(ctx, Thread.currentThread());
+        } finally {
+            reloadGate.readLock().unlock();
+        }
+    }
+
+    private void submitClaimPaidAsync(final ClaimStartContext ctx, final Thread origin) {
+        try {
+            storage.markClaimPaidAsync(ctx.claimOperationId, new Consumer<Boolean>() {
+                @Override
+                public void accept(final Boolean ok) {
+                    resumeClaimOnPlayer(ctx, origin, new Runnable() {
+                        @Override
+                        public void run() {
+                            onClaimPaidDone(ctx, Boolean.TRUE.equals(ok));
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("提交领奖 WAL PAID 失败: " + failure.getMessage());
+            onClaimDispatchFailure(ctx, failure);
+        }
+    }
+
+    private void onClaimPaidDone(final ClaimStartContext ctx, final boolean ok) {
+        reloadGate.readLock().lock();
+        try {
+            if (!ok) {
+                // PAID 落盘失败：已扣费时只有退款回执成功才允许回滚，否则保留未决记录待恢复。
+                refundFailedPaidClaimStart(ctx);
+                cleanupClaimStart(ctx, true, true);
+                sendClaimStartFailed(ctx);
+                return;
+            }
+            if (!claimStartContextActive(ctx)) {
+                refundAndRollbackChargedStart(ctx);
+                cleanupClaimStart(ctx, true, true);
+                sendClaimStartFailed(ctx);
+                return;
+            }
+            openSessionAfterAsyncClaimLocked(ctx);
+        } finally {
+            reloadGate.readLock().unlock();
+        }
+    }
+
+    private void refundFailedPaidClaimStart(final ClaimStartContext ctx) {
+        if (!ctx.charged) {
+            // cost<=0 或未扣费：无经济副作用，可安全回滚。
+            storage.rollbackClaimAsync(ctx.claimOperationId, null);
+            return;
+        }
+        boolean refunded = false;
+        if (VaultHook.isEnabled()) {
+            try {
+                refunded = VaultHook.deposit(ctx.player, ctx.cost);
+            } catch (Throwable refundError) {
+                plugin.getLogger().warning("PAID WAL 失败后退款异常: " + refundError.getMessage());
+            }
+        } else {
+            plugin.getLogger().warning("PAID WAL 失败时 Vault 未启用，保留未决记录待恢复: op="
+                    + ctx.claimOperationId);
+        }
+        if (refunded) {
+            storage.rollbackClaimAsync(ctx.claimOperationId, null);
+        } else {
+            plugin.getLogger().warning("PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op="
+                    + ctx.claimOperationId + " 玩家=" + ctx.player.getName() + " 金额=" + ctx.cost);
+            // 尽力推进到 PAID（若只是瞬间写失败）；否则保持 WITHDRAWING，恢复时同样按已扣费处理。
+            try {
+                storage.markClaimPaidNow(ctx.claimOperationId);
+            } catch (Throwable keepFailure) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:claim-retain", keepFailure);
+            }
+        }
+    }
+
+    private void refundAndRollbackChargedStart(final ClaimStartContext ctx) {
+        if (!ctx.charged) {
+            storage.rollbackClaimAsync(ctx.claimOperationId, null);
+            return;
+        }
+        boolean refunded = false;
+        if (VaultHook.isEnabled()) {
+            try {
+                refunded = VaultHook.deposit(ctx.player, ctx.cost);
+            } catch (Throwable refundError) {
+                plugin.getLogger().warning("开箱中止退款异常: " + refundError.getMessage());
+            }
+        }
+        if (refunded) {
+            storage.rollbackClaimAsync(ctx.claimOperationId, null);
+        } else {
+            plugin.getLogger().warning("开箱中止退款未确认成功，保留未决记录待恢复: op="
+                    + ctx.claimOperationId + " 玩家=" + ctx.player.getName() + " 金额=" + ctx.cost);
+        }
+    }
+
+    private boolean claimStartContextActive(final ClaimStartContext ctx) {
+        if (!sessions.isStartingGeneration(ctx.playerId, ctx.generation)
+                || reloading || ctx.player == null || !ctx.player.isOnline()) {
+            return false;
+        }
+        SearchPoint currentPoint = ctx.initialPoint;
+        if (!ctx.initialPoint.isVirtual()) {
+            currentPoint = points.get(ctx.initialPoint.key());
+            if (currentPoint == null || currentPoint != ctx.initialPoint) {
+                return false;
+            }
+        }
+        for (LootTable candidate : ctx.tables) {
+            LootTable currentTable = plugin.getLootManager().getTable(candidate.getName());
+            if (currentTable != candidate || !candidate.isEnabled()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void openSessionAfterAsyncClaimLocked(final ClaimStartContext ctx) {
+        SearchSession session = null;
+        boolean reservationAttached = false;
+        try {
+            if (ctx.charged) {
+                plugin.getMessages().send(ctx.player, "search.paid", "cost", String.valueOf(ctx.cost));
+            }
+            session = new SearchSession(plugin, ctx.player, ctx.initialPoint, ctx.table,
+                    ctx.result, ctx.cost);
+            session.assignClaim(ctx.claimOperationId, ctx.playerId, ctx.initialPoint.key());
+            if (ctx.reservationId != null) {
+                session.assignReservation(ctx.reservationId, ctx.reservationOwner, ctx.initialPoint.key());
+                reservationAttached = true;
+            }
+            SearchSession previous = sessions.putIfAbsent(ctx.playerId, session);
+            if (previous != null) {
+                SearchPoint previousPoint = previous.getPoint();
+                boolean samePoint = previousPoint != null
+                        && ctx.initialPoint.key().equals(previousPoint.key());
+                if (!samePoint) {
+                    releasePointLock(ctx.initialPoint.key(), ctx.playerId);
+                }
+                session.endQuietly();
+                activeClaimOperations.remove(ctx.claimOperationId);
+                sessions.clearStarting(ctx.playerId, ctx.generation);
+                plugin.getMessages().send(ctx.player, "search.already-open");
+                return;
+            }
+            session.open();
+            sessions.clearStarting(ctx.playerId, ctx.generation);
+        } catch (Throwable exception) {
+            if (session != null) {
+                try {
+                    session.endQuietly();
+                } finally {
+                    removeSession(ctx.player, session);
+                    if (!sessions.containsKey(ctx.playerId)) {
+                        releasePointLock(ctx.initialPoint.key(), ctx.playerId);
+                    }
+                }
+                if (!reservationAttached && ctx.reservationId != null) {
+                    releaseClaimStartReservation(ctx);
+                }
+            } else {
+                sessions.remove(ctx.playerId);
+                releasePointLock(ctx.initialPoint.key(), ctx.playerId);
+                releaseClaimStartReservation(ctx);
+                refundAndRollbackChargedStart(ctx);
+            }
+            activeClaimOperations.remove(ctx.claimOperationId);
+            sessions.clearStarting(ctx.playerId, ctx.generation);
+            plugin.getLogger().log(Level.WARNING, "打开搜刮界面失败: " + exception.getMessage(), exception);
+            sendClaimStartFailed(ctx);
+        }
+    }
+
+    private void resumeClaimOnPlayer(final ClaimStartContext ctx, final Thread origin,
+                                     final Runnable action) {
+        if (Thread.currentThread() == origin) {
+            action.run();
+            return;
+        }
+        try {
+            Scheduler.TaskHandle handle = Scheduler.runFor(ctx.player, new Runnable() {
+                @Override
+                public void run() {
+                    action.run();
+                }
+            });
+            if (handle == null || !handle.isScheduled()) {
+                onClaimDispatchFailure(ctx, new IllegalStateException("目标玩家区域任务未调度（玩家可能已退出）"));
+            }
+        } catch (Throwable failure) {
+            onClaimDispatchFailure(ctx, failure);
+        }
+    }
+
+    private void onClaimDispatchFailure(final ClaimStartContext ctx, final Throwable failure) {
+        plugin.getLogger().warning("开箱 WAL 回调调度失败: "
+                + (failure == null ? "未知原因" : failure.getMessage()));
+        if (!ctx.charged) {
+            try {
+                storage.rollbackClaimAsync(ctx.claimOperationId, null);
+            } catch (Throwable ignored) {
+                // 恢复时 BEGIN 会被安全回滚
+            }
+        } else {
+            // 已扣费但回调无法回到玩家区域：立即退款，只有退款回执成功才回滚，否则保留未决。
+            try {
+                refundAndRollbackChargedStart(ctx);
+            } catch (Throwable refundFailure) {
+                plugin.getLogger().warning("开箱回调失败后退款异常，保留未决记录待恢复: op="
+                        + ctx.claimOperationId + " 原因=" + refundFailure.getMessage());
+            }
+        }
+        cleanupClaimStart(ctx, true, true);
+    }
+
+    private void cleanupClaimStart(final ClaimStartContext ctx, boolean releaseReservation,
+                                   boolean releaseLock) {
+        if (ctx.claimOperationId != null) {
+            activeClaimOperations.remove(ctx.claimOperationId);
+        }
+        boolean cleared = sessions.clearStarting(ctx.playerId, ctx.generation);
+        if (cleared && releaseLock) {
+            releasePointLock(ctx.initialPoint.key(), ctx.playerId);
+        }
+        if (releaseReservation) {
+            releaseClaimStartReservation(ctx);
+        }
+    }
+
+    private void releaseClaimStartReservation(final ClaimStartContext ctx) {
+        if (ctx.reservationId == null || ctx.reservationOwner == null) {
+            return;
+        }
+        try {
+            storage.releaseReservationAsync(ctx.reservationOwner, ctx.initialPoint.key(),
+                    ctx.reservationId);
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:claim-release-reservation", t);
+        }
+    }
+
+    private void sendClaimStartFailed(final ClaimStartContext ctx) {
+        try {
+            if (ctx.player != null && ctx.player.isOnline()) {
+                plugin.getMessages().send(ctx.player, "search.failed");
+            }
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchManager.java:claim-failed", t);
         }
     }
 
@@ -865,6 +1323,10 @@ public class SearchManager extends SearchManagerPointLayer {
             // 点位锁与会话一起在同一把监视器内移除；startSearchInternal 的取锁也走同一把锁，
             // 因此不会再出现“旧会话删掉新会话点位锁”的窗口。
             sessions.removeIfSame(playerId, expected);
+            String operationId = expected.getClaimOperationId();
+            if (operationId != null) {
+                activeClaimOperations.remove(operationId);
+            }
         }
     }
 

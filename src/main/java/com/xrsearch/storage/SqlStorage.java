@@ -1287,6 +1287,11 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
+    public void markClaimWithdrawingAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimStateAsync(operationId, ClaimJournal.State.WITHDRAWING, callback);
+    }
+
+    @Override
     public void markClaimPaidAsync(final String operationId, final Consumer<Boolean> callback) {
         markClaimStateAsync(operationId, ClaimJournal.State.PAID, callback);
     }
@@ -1330,31 +1335,57 @@ public final class SqlStorage implements Storage {
     @Override
     public boolean beginClaimNow(final String operationId, final UUID owner, final String pointKey,
                                  final long lootTime, final double cost) {
+        if (isServerThread()) {
+            return false;
+        }
         return claimJournal.begin(operationId, owner, pointKey, lootTime, cost);
     }
 
     @Override
+    public boolean markClaimWithdrawingNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
+        return claimJournal.mark(operationId, ClaimJournal.State.WITHDRAWING);
+    }
+
+    @Override
     public boolean markClaimPaidNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
         return claimJournal.mark(operationId, ClaimJournal.State.PAID);
     }
 
     @Override
     public boolean markClaimAwardedNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
         return claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
     }
 
     @Override
     public boolean commitClaimNow(final String operationId, final long lootTime) {
+        if (isServerThread()) {
+            return false;
+        }
         return claimJournal.commit(operationId, lootTime);
     }
 
     @Override
     public boolean rollbackClaimNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
         return claimJournal.rollback(operationId);
     }
 
     @Override
     public java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
+        if (isServerThread()) {
+            return java.util.Collections.emptyList();
+        }
         return claimJournal.pending();
     }
 
@@ -1524,6 +1555,7 @@ public final class SqlStorage implements Storage {
         if (loader != null) {
             loader.close();
         }
+        claimJournal.close();
     }
 
     @Override

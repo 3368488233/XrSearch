@@ -69,9 +69,18 @@ abstract class SessionState {
     protected String claimOperationId;
     protected java.util.UUID claimOwner;
     protected String claimPointKey;
-    protected boolean claimAwardedMarked;
-    protected boolean claimCommitted;
+    protected volatile boolean claimAwardedMarked;
+    protected volatile boolean claimCommitted;
+    protected volatile boolean claimAwardPending;
+    protected volatile boolean claimAwardFailed;
+    protected volatile boolean claimRecoveryDeferred;
+    protected volatile boolean claimRollbackRequested;
+    protected volatile boolean claimRefundUnconfirmed;
     protected AtomicBoolean claimAwardGuard = new AtomicBoolean(false);
+
+    String getClaimOperationId() {
+        return claimOperationId;
+    }
 
     protected void assignClaim(String operationId, java.util.UUID owner, String pointKey) {
         this.claimOperationId = operationId;

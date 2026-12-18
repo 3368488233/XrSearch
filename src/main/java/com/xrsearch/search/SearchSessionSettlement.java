@@ -3,6 +3,7 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearch;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.Messages;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
@@ -54,10 +55,17 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
     /** 返回具体会话对象，供基类在收尾时交还给 SearchManager。 */
     protected abstract SearchSession self();
 
+    /** 继续揭示队列中的下一件（由 SearchSession 实现）。 */
+    protected abstract void revealNext();
+
     /** P0-03：首件奖励对玩家可见（入包或写入格子）之前，必须把 WAL 从 PAID 推进到 AWARDED。 */
     protected synchronized boolean ensureClaimAwarded() {
         if (claimOperationId == null || claimAwardedMarked) {
             return true;
+        }
+        if (ServerThreads.isServerThread()) {
+            // P0-01：区域线程不得同步等待 ClaimJournal；首件揭示必须走 requestClaimAwardForReveal 的异步 fence。
+            return false;
         }
         if (!claimAwardGuard.compareAndSet(false, true)) {
             return claimAwardedMarked;
@@ -83,6 +91,10 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         if (claimOperationId == null || claimCommitted) {
             return true;
         }
+        if (ServerThreads.isServerThread()) {
+            // P0-01：服务器线程只能走 commitClaimThen 的异步提交，不得同步等待 WAL。
+            return false;
+        }
         boolean ok;
         try {
             ok = plugin.getStorage().commitClaimNow(claimOperationId, System.currentTimeMillis());
@@ -101,7 +113,25 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
 
     /** 未产生任何可见奖励就取消/失败：标记 ROLLED_BACK，避免恢复时误补冷却。 */
     protected synchronized void rollbackClaimSafely() {
-        if (claimOperationId == null || claimCommitted || claimAwardedMarked) {
+        if (claimOperationId == null || claimCommitted || claimAwardedMarked
+                || claimRecoveryDeferred || claimRefundUnconfirmed || claimRollbackRequested) {
+            return;
+        }
+        claimRollbackRequested = true;
+        if (ServerThreads.isServerThread()) {
+            try {
+                plugin.getStorage().rollbackClaimAsync(claimOperationId, new java.util.function.Consumer<Boolean>() {
+                    @Override
+                    public void accept(final Boolean ok) {
+                        if (!Boolean.TRUE.equals(ok)) {
+                            plugin.getLogger().warning("领取 WAL 异步回滚失败，保留未决记录供重启恢复: op="
+                                    + claimOperationId);
+                        }
+                    }
+                });
+            } catch (Throwable failure) {
+                plugin.getLogger().warning("领取 WAL 异步回滚异常: " + failure.getMessage());
+            }
             return;
         }
         try {
@@ -110,6 +140,150 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
             }
         } catch (Throwable failure) {
             plugin.getLogger().warning("领取 WAL 回滚异常: " + failure.getMessage());
+        }
+    }
+
+    /** P0-01：首件揭示前异步提交 AWARDED，成功回到玩家区域线程后才继续显示。 */
+    protected void requestClaimAwardForReveal() {
+        if (claimOperationId == null || claimAwardedMarked || claimAwardPending) {
+            return;
+        }
+        claimAwardPending = true;
+        final Thread origin = Thread.currentThread();
+        try {
+            plugin.getStorage().markClaimAwardedAsync(claimOperationId, new java.util.function.Consumer<Boolean>() {
+                @Override
+                public void accept(final Boolean ok) {
+                    resumeOnPlayerRegion(origin, new Runnable() {
+                        @Override
+                        public void run() {
+                            onClaimAwardResult(Boolean.TRUE.equals(ok));
+                        }
+                    });
+                }
+            });
+        } catch (Throwable failure) {
+            claimAwardPending = false;
+            plugin.getLogger().warning("提交领取 WAL AWARDED 异常: " + failure.getMessage());
+            onClaimAwardResult(false);
+        }
+    }
+
+    private void onClaimAwardResult(final boolean ok) {
+        claimAwardPending = false;
+        if (ended || finished) {
+            return;
+        }
+        if (ok) {
+            claimAwardedMarked = true;
+            claimAwardGuard.set(true);
+            // 回到玩家区域线程后再真正把首件物品写入界面/入包。
+            revealNext();
+            return;
+        }
+        claimAwardFailed = true;
+        plugin.getLogger().warning("领取 WAL 标记 AWARDED 失败，奖励保持隐藏并保留未决记录供恢复: op="
+                + claimOperationId);
+        failClosedForClaimRecovery();
+    }
+
+    /** P0-01：AWARDED 异步失败时保持奖励隐藏、释放占位/点位锁，保留 PAID WAL 等恢复退款。 */
+    protected void failClosedForClaimRecovery() {
+        if (ended || finished) {
+            return;
+        }
+        claimRecoveryDeferred = true;
+        ended = true;
+        cancelTaskSafely();
+        closeDisplaySafely(false);
+        closing = true;
+        try {
+            if (isViewing()) {
+                player.closeInventory();
+            }
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:claim-fail-close", t);
+        }
+        try {
+            plugin.getSearchManager().removeSession(player, self());
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:claim-fail-remove", t);
+        }
+        try {
+            releaseUnusedReservation();
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:claim-fail-reservation", t);
+        }
+        releaseSessionReferences();
+        try {
+            if (player != null && player.isOnline()) {
+                messages.send(player, "search.failed");
+            }
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:claim-fail-message", t);
+        }
+    }
+
+    /** 把 WAL COMMITTED 异步提交；成功后才切回玩家区域线程发放额外奖励。 */
+    protected void commitClaimThen(final Runnable afterPersist) {
+        if (claimOperationId == null || claimCommitted || !ServerThreads.isServerThread()) {
+            if (!commitClaimSafely()) {
+                return;
+            }
+            runOnPlayer(afterPersist);
+            return;
+        }
+        final Thread origin = Thread.currentThread();
+        try {
+            plugin.getStorage().commitClaimAsync(claimOperationId, System.currentTimeMillis(),
+                    new java.util.function.Consumer<Boolean>() {
+                        @Override
+                        public void accept(final Boolean ok) {
+                            resumeOnPlayerRegion(origin, new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (Boolean.TRUE.equals(ok)) {
+                                        claimCommitted = true;
+                                        claimAwardedMarked = true;
+                                        runOnPlayer(afterPersist);
+                                    } else {
+                                        plugin.getLogger().warning("领取 WAL 异步提交失败，保留未决记录供重启恢复: op="
+                                                + claimOperationId);
+                                    }
+                                }
+                            });
+                        }
+                    });
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("提交领取 WAL COMMITTED 异常: " + failure.getMessage());
+        }
+    }
+
+    private void resumeOnPlayerRegion(final Thread origin, final Runnable action) {
+        if (action == null) {
+            return;
+        }
+        if (Thread.currentThread() == origin) {
+            action.run();
+            return;
+        }
+        try {
+            Scheduler.TaskHandle handle = Scheduler.runFor(player, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        action.run();
+                    } catch (Throwable exception) {
+                        plugin.getLogger().warning("领取 WAL 回调异常: " + exception.getMessage());
+                    }
+                }
+            });
+            if (handle == null || !handle.isScheduled()) {
+                plugin.getLogger().warning("领取 WAL 回调无法切回玩家区域线程（玩家可能已退出），"
+                        + "保留未决记录供恢复: op=" + claimOperationId);
+            }
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("领取 WAL 回调调度失败，保留未决记录供恢复: " + failure.getMessage());
         }
     }
 
@@ -382,10 +556,7 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                         return;
                     }
                     // 冷却落库成功后才提交 WAL；提交失败时记录保持 AWARDED，由启动恢复幂等补写。
-                    if (!commitClaimSafely()) {
-                        return;
-                    }
-                    runOnPlayer(afterPersist);
+                    commitClaimThen(afterPersist);
                 }
             };
         }
@@ -430,16 +601,30 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
         }
     }
 
-    /** 退还开箱花费并回滚未产生可见奖励的 WAL；经济插件异常不能阻断后续清理。 */
+    /** 退还开箱花费并回滚未产生可见奖励的 WAL；退款未确认成功时保留未决记录待恢复。 */
     protected void refundCostSafely() {
-        if (cost > 0.0D && VaultHook.isEnabled() && refundDone.compareAndSet(false, true)) {
-            try {
-                if (!VaultHook.deposit(player, cost)) {
-                    plugin.getLogger().warning("退还搜刮花费失败，玩家: " + player.getName()
-                            + "，金额: " + cost);
+        if (cost > 0.0D) {
+            if (!refundDone.compareAndSet(false, true)) {
+                return;
+            }
+            boolean refunded = false;
+            if (VaultHook.isEnabled()) {
+                try {
+                    refunded = VaultHook.deposit(player, cost);
+                    if (!refunded) {
+                        plugin.getLogger().warning("退还搜刮花费失败，玩家: " + player.getName()
+                                + "，金额: " + cost);
+                    }
+                } catch (Throwable exception) {
+                    plugin.getLogger().warning("退还搜刮花费异常: " + exception.getMessage());
                 }
-            } catch (Throwable exception) {
-                plugin.getLogger().warning("退还搜刮花费异常: " + exception.getMessage());
+            } else {
+                plugin.getLogger().warning("退还搜刮花费时 Vault 未启用，保留未决记录待恢复: 玩家="
+                        + player.getName() + " 金额=" + cost);
+            }
+            if (!refunded) {
+                claimRefundUnconfirmed = true;
+                return;
             }
         }
         rollbackClaimSafely();
@@ -769,7 +954,8 @@ abstract class SearchSessionSettlement extends SearchSessionRenderer {
                 com.xrsearch.util.ExceptionLog.warn("com/xrsearch/search/SearchSessionSettlement.java:762", t);
                 // 占位会按 TTL 过期
             }
-            if (!claimAwardedMarked && !claimCommitted) {
+            if (!claimRecoveryDeferred && !claimRefundUnconfirmed
+                    && !claimAwardedMarked && !claimCommitted) {
                 rollbackClaimSafely();
             }
             releaseSessionReferences();

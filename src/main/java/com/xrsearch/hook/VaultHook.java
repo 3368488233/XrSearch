@@ -101,17 +101,33 @@ public final class VaultHook {
         }
     }
 
-    /** 扣钱 */
+    /** 扣费结果：明确失败（未扣款） */
+    public static final int WITHDRAW_FAILED = 0;
+    /** 扣费结果：EconomyResponse.transactionSuccess() == true */
+    public static final int WITHDRAW_SUCCESS = 1;
+    /** 扣费结果：调用抛异常，无法确认银行侧是否已扣款，必须保留未决 WAL 走恢复 */
+    public static final int WITHDRAW_UNKNOWN = -1;
+
+    /** 扣钱（兼容签名：仅 transactionSuccess==true 返回 true）。 */
     public static boolean withdraw(Player player, double amount) {
+        return withdrawStatus(player, amount) == WITHDRAW_SUCCESS;
+    }
+
+    /**
+     * P0-02：区分“明确未扣款”与“调用异常无法确认经济状态”。
+     * 后者绝不能被上层当作未扣费直接回滚，必须保留 WITHDRAWING/PAID 未决记录等恢复确认。
+     */
+    public static int withdrawStatus(Player player, double amount) {
         if (!isEnabled() || player == null) {
-            return false;
+            return WITHDRAW_FAILED;
         }
         try {
             Object response = withdraw.invoke(economy, player, amount);
-            return response != null && (Boolean) success.invoke(response);
+            return response != null && (Boolean) success.invoke(response)
+                    ? WITHDRAW_SUCCESS : WITHDRAW_FAILED;
         } catch (Throwable t) {
             com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:109", t);
-            return false;
+            return WITHDRAW_UNKNOWN;
         }
     }
 

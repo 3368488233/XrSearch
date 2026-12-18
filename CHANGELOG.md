@@ -2,6 +2,14 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-18 第三轮整改（P0-01/P0-02/P2-01 阻断项清零）
+
+- P0-01 ClaimJournal IO 亲和：`ClaimJournal` 改为独占单线程 daemon 执行器 `XrSearch-ClaimJournal-IO-1`，加载/读取/追加/force/512 条压缩/临时文件原子 move 全部只在该线程执行；构造器仅投递异步加载，不在调用线程读盘；同步公开方法在服务器主线程/区域线程立即抛 `IllegalStateException`，存储层 `*ClaimNow` 返回 false 且 `pendingClaims()` 返回空；新增 `beginAsync/markAsync/commitAsync/rollbackAsync` 与包级测试构造器 `(File, Logger, Consumer<String>)` 可注入磁盘延迟/失败。`SearchManager` 在服务器线程开箱改走异步 WAL fence（BEGIN → WITHDRAWING → Vault 扣费 → PAID）全部落盘后才创建/打开会话；首件揭示前异步写 AWARDED，失败保持隐藏、关界面并保留 PAID 未决等待恢复；完成时异步 COMMITTED，成功后才发额外奖励；同时修复异步失败路径点位锁泄漏与启动恢复重试误抢在线会话 operationId（`activeClaimOperations`）。
+- P0-02 扣费/WAL 原子性：WAL 新增 `WITHDRAWING` 状态（`BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK`）；`VaultHook.withdrawStatus` 区分明确失败/成功/调用异常未知，未知时保留 WITHDRAWING 不误回滚；`markClaimPaidNow` 失败仅在退款回执明确成功时回滚，退款 false/异常/未启用保留未决；启动恢复线程移动到 `VaultHook.init()` 之后，按 30 秒重试且跳过活跃会话；恢复逻辑对 BEGIN 回滚、WITHDRAWING/PAID 仅在 Vault 启用且 `deposit` 回执 true 后回滚，否则保留未决。`CrashRecoveryProbe` 与 `verification/crash-recovery-test.sh` 重写：真实 Vault 扣费到 WITHDRAWING 后 SIGKILL（PAID 前），覆盖 Vault 缺失、退款返回 false、退款抛异常、恢复前二次 SIGKILL、AWARDED/COMMITTED 回归，跨 7 个场景验证净损失 0、不重复退款/发奖。
+- P2-01 旧同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()` 在服务器主线程/区域线程立即拒绝（记录警告，不读配置/不写盘，后者返回 false），异步入口 `reloadAllAsync(Consumer<Boolean>)` 写入 Javadoc；`LootTable.save(File)` 在服务器线程立即抛 `IllegalStateException` 且不触碰文件，Javadoc 指向 `LootManager.saveAsync`；`LootManager.save(table)` 既有服务器线程拒绝保持。
+- 回归测试：新增 `ClaimJournalIoAffinityTest`（3）、`PaymentRecoveryAtomicityTest`（7）、`LegacySyncApiGuardTest`（2），全量测试从 198 增至 210；先运行新增测试得到修复前真实失败日志 `prefix-11..13-*-before-1.5.44.log`，修复后同一命令 12/12 通过。
+- 验证结果（2026-12-18，JDK 8/17/21/25 各自 `mvn -B clean verify` 均 210 tests 0 failures/errors/skips 且 JaCoCo 通过；`mvn -B -Pquality verify` Checkstyle 0、SpotBugs 0、OSV 4 组件 0 漏洞、许可证通过；崩溃脚本 `CRASH_RECOVERY_PASS=7 FAIL=0`；许可证脚本退出码 0；服务端矩阵 Paper 1.8.8/1.16.5、Folia 26.3、Paper 26.4 `PASS=4 FAIL=0`）。证据日志见 `verification/logs/*-r3*` 与 `VERIFICATION.md` 2026-12-18 小节。
+
 ## 1.5.44 — 2026-12-17 剩余验收项闭环（P0-01~P0-06 深化）
 
 - P0-01：SqlStorage 的公开同步 API、init/flush/删除/查询以及 close/关服清理全部路由到专用 `XrSearch-JDBC-*` 执行器；主线程/区域线程不再执行 JDBC（含关服 H2 SHUTDOWN 与连接 close）。新增 `JdbcExecutorAffinityTest`。

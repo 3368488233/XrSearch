@@ -1,5 +1,6 @@
 package com.xrsearch.loot;
 
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.util.FileUtil;
 import com.xrsearch.util.Text;
@@ -274,8 +275,14 @@ public class LootTable {
         }
     }
 
-    /** 保存到 yml 文件 */
+    /**
+     * 保存到 yml 文件。同步旧入口仅保留给启动、测试与非服务器线程；服务器主线程/区域线程
+     * 调用会立即抛 {@link IllegalStateException} 且不触碰文件，请改用
+     * {@code LootManager.saveAsync(table, callback)} 或 {@code LootManager.save(table)}
+     * 的非服务器线程路径。
+     */
     public void save(File file) {
+        ServerThreads.requireOffServerThread("LootTable.save(File)（请使用 LootManager.saveAsync）");
         try {
             FileUtil.saveYaml(snapshotConfig(), file);
         } catch (Throwable exception) {

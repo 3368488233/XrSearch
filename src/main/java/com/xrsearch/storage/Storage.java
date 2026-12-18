@@ -141,6 +141,12 @@ public interface Storage {
         }
     }
 
+    default void markClaimWithdrawingAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
     default void markClaimPaidAsync(String operationId, Consumer<Boolean> callback) {
         if (callback != null) {
             callback.accept(Boolean.TRUE);
@@ -166,10 +172,15 @@ public interface Storage {
     }
 
     /**
-     * P0-03 同步 WAL 入口：必须在玩家可见奖励/扣费前真实 force 到磁盘。
-     * YAML 与 SQL 实现直接写 ClaimJournal 文件（不涉及 JDBC）；自定义 Storage 默认无持久 WAL。
+     * P0-03/P0-01 同步 WAL 入口：仅供启动恢复、后台线程与测试调用；服务器主线程/区域线程
+     * 必须使用对应的异步入口并等待 WAL 回调 fense，同步实现在服务器线程直接失败关闭。
+     * YAML 与 SQL 实现的真实文件读写只发生在 ClaimJournal 专用单线程 I/O 执行器。
      */
     default boolean beginClaimNow(String operationId, UUID owner, String pointKey, long lootTime, double cost) {
+        return true;
+    }
+
+    default boolean markClaimWithdrawingNow(String operationId) {
         return true;
     }
 

@@ -3,6 +3,7 @@ package com.xrsearch.search;
 import com.xrsearch.XrSearchContext;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.Messages;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.hook.VaultHook;
@@ -377,12 +378,20 @@ public class SearchSession extends SearchSessionSettlement {
     // ============================================================
 
     /** 揭示下一件 */
-    private void revealNext() {
+    protected void revealNext() {
         if (waitingIndex >= waitingCount) {
             return;
         }
         int slot = nextFreeLootSlot();
         if (slot < 0) {
+            return;
+        }
+        // P0-01：区域线程不得同步写 ClaimJournal；首件揭示先异步提交 AWARDED，
+        // 成功回到区域线程后再继续揭示，失败保持隐藏并走恢复。
+        if (claimOperationId != null && !claimAwardedMarked && ServerThreads.isServerThread()) {
+            if (!claimAwardFailed && !claimAwardPending) {
+                requestClaimAwardForReveal();
+            }
             return;
         }
         ItemStack item = waitingItems[waitingIndex];

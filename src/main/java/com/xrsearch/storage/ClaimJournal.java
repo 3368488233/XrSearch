@@ -1,29 +1,50 @@
 package com.xrsearch.storage;
 
+import com.xrsearch.compat.ServerThreads;
+
 import java.io.File;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 /**
- * 领奖/扣费写前日志（WAL，P0-03）。
+ * 领奖/扣费写前日志（WAL，P0-01/P0-02）。
  * <p>
- * 每条记录按阶段追加并 force 到磁盘：BEGIN（已持久化占位与唯一 operationId）→
- * PAID（已扣费）→ AWARDED（物品已可见/已发放）→ COMMITTED（冷却与一次性标记已提交）。
- * 崩溃恢复时：AWARDED 未 COMMITTED 必须补写冷却；PAID 未 AWARDED 必须退款并回滚；
- * COMMITTED 的记录绝不重复发奖或重复扣费。
+ * 状态机：BEGIN（已持久化占位与唯一 operationId）→ WITHDRAWING（即将/已经进入扣费，
+ * 崩溃恢复必须按“可能已扣费”保守处理）→ PAID（扣费回执成功）→ AWARDED（首件奖励可见前
+ * 已持久化）→ COMMITTED（冷却与一次性标记已提交）；任何未发奖的未决记录只能通过已确认的
+ * 退款回执后回滚为 ROLLED_BACK。
+ * <p>
+ * 线程模型：构造器只投递加载任务，不在调用线程读盘；所有读取、追加、force、压缩与原子
+ * move 都只在本实例独占的单线程 I/O 执行器执行。同步公开方法仅供恢复线程/后台线程/测试
+ * 使用，在服务器主线程或区域线程调用会立即抛 {@link IllegalStateException}；游戏热路径
+ * 必须使用存储层的异步 WAL fence 并在回调后回到玩家区域线程。
  */
 public final class ClaimJournal {
 
-    public enum State { BEGIN, PAID, AWARDED, COMMITTED, ROLLED_BACK }
+    public enum State { BEGIN, WITHDRAWING, PAID, AWARDED, COMMITTED, ROLLED_BACK }
 
     public static final class ClaimRecord {
         public final String operationId;
@@ -46,21 +67,126 @@ public final class ClaimJournal {
 
     private final File file;
     private final Logger logger;
+    private final Consumer<String> ioHook;
+    private final ExecutorService io;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Map<String, ClaimRecord> latest = new LinkedHashMap<String, ClaimRecord>();
+    /** 仅由单线程 I/O 执行器读写。 */
     private int appends = 0;
 
     public ClaimJournal(File file, Logger logger) {
-        this.file = file;
-        this.logger = logger;
-        reload();
+        this(file, logger, null);
     }
 
-    private synchronized void reload() {
+    /** 测试注入入口：每个文件操作前在同一专用 I/O 线程回调（可延迟/抛错模拟磁盘故障）。 */
+    ClaimJournal(File file, Logger logger, Consumer<String> ioHook) {
+        this.file = file;
+        this.logger = logger;
+        this.ioHook = ioHook;
+        this.io = Executors.newSingleThreadExecutor(new ThreadFactory() {
+            @Override
+            public Thread newThread(Runnable runnable) {
+                Thread thread = new Thread(runnable, "XrSearch-ClaimJournal-IO-1");
+                thread.setDaemon(true);
+                return thread;
+            }
+        });
+        if (file != null) {
+            submitInit();
+        }
+    }
+
+    private void submitInit() {
+        try {
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    reloadInternal();
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            warn("无法调度领奖 WAL 初始加载: " + rejected.getMessage());
+        }
+    }
+
+    private boolean isIoThread() {
+        return Thread.currentThread().getName().startsWith("XrSearch-ClaimJournal-IO");
+    }
+
+    private <T> T callSync(String action, Callable<T> work, T failureValue) {
+        if (isIoThread()) {
+            try {
+                return work.call();
+            } catch (Throwable failure) {
+                warn(action + "失败: " + failure.getMessage());
+                return failureValue;
+            }
+        }
+        ServerThreads.requireOffServerThread("ClaimJournal " + action);
+        if (closed.get()) {
+            return failureValue;
+        }
+        try {
+            Future<T> future = io.submit(work);
+            return future.get();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return failureValue;
+        } catch (ExecutionException failure) {
+            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+            warn(action + "失败: " + cause.getMessage());
+            return failureValue;
+        } catch (Throwable failure) {
+            warn(action + "失败: " + failure.getMessage());
+            return failureValue;
+        }
+    }
+
+    private void submitAsync(final String action, final Callable<Boolean> work,
+                             final Consumer<Boolean> callback) {
+        if (closed.get()) {
+            notifyCallback(callback, false);
+            return;
+        }
+        try {
+            io.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        Boolean result = work.call();
+                        ok = result != null && result.booleanValue();
+                    } catch (Throwable failure) {
+                        warn(action + "失败: " + failure.getMessage());
+                        ok = false;
+                    }
+                    notifyCallback(callback, ok);
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            warn(action + "调度失败: " + rejected.getMessage());
+            notifyCallback(callback, false);
+        }
+    }
+
+    private static void notifyCallback(Consumer<Boolean> callback, boolean ok) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.accept(Boolean.valueOf(ok));
+        } catch (Throwable failure) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/storage/ClaimJournal.java:notifyCallback", failure);
+        }
+    }
+
+    private void reloadInternal() {
         latest.clear();
         if (file == null || !file.isFile()) {
             return;
         }
         try {
+            hook("reload:read");
             for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
                 ClaimRecord record = parse(line);
                 if (record != null) {
@@ -68,14 +194,14 @@ public final class ClaimJournal {
                 }
             }
             // 已终态记录在恢复完成后压缩掉，避免日志无限增长。
-            compact();
+            compactInternal();
         } catch (Throwable failure) {
             warn("读取领奖 WAL 失败: " + failure.getMessage());
         }
     }
 
-    public synchronized boolean begin(String operationId, UUID owner, String pointKey,
-                                      long lootTime, double cost) {
+    private boolean doBegin(String operationId, UUID owner, String pointKey,
+                            long lootTime, double cost) {
         if (operationId == null || owner == null || pointKey == null) {
             return false;
         }
@@ -83,10 +209,13 @@ public final class ClaimJournal {
         if (existing != null) {
             return existing.state != State.ROLLED_BACK;
         }
-        return append(new ClaimRecord(operationId, owner, pointKey, lootTime, cost, State.BEGIN));
+        return appendInternal(new ClaimRecord(operationId, owner, pointKey, lootTime, cost, State.BEGIN));
     }
 
-    public synchronized boolean mark(String operationId, State state) {
+    private boolean doMark(String operationId, State state) {
+        if (operationId == null || state == null) {
+            return false;
+        }
         ClaimRecord existing = latest.get(operationId);
         if (existing == null || existing.state == State.COMMITTED
                 || existing.state == State.ROLLED_BACK) {
@@ -97,10 +226,13 @@ public final class ClaimJournal {
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
                 existing.lootTime, existing.cost, state);
-        return append(next);
+        return appendInternal(next);
     }
 
-    public synchronized boolean commit(String operationId, long lootTime) {
+    private boolean doCommit(String operationId, long lootTime) {
+        if (operationId == null) {
+            return false;
+        }
         ClaimRecord existing = latest.get(operationId);
         if (existing == null || existing.state == State.ROLLED_BACK) {
             return false;
@@ -110,10 +242,13 @@ public final class ClaimJournal {
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
                 lootTime, existing.cost, State.COMMITTED);
-        return append(next);
+        return appendInternal(next);
     }
 
-    public synchronized boolean rollback(String operationId) {
+    private boolean doRollback(String operationId) {
+        if (operationId == null) {
+            return true;
+        }
         ClaimRecord existing = latest.get(operationId);
         if (existing == null) {
             return true;
@@ -121,12 +256,14 @@ public final class ClaimJournal {
         if (existing.state == State.COMMITTED) {
             return false;
         }
-        return append(new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
+        if (existing.state == State.ROLLED_BACK) {
+            return true;
+        }
+        return appendInternal(new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
                 existing.lootTime, existing.cost, State.ROLLED_BACK));
     }
 
-    /** 尚未到终态（COMMITTED/ROLLED_BACK）的操作，供启动恢复与测试。 */
-    public synchronized List<ClaimRecord> pending() {
+    private List<ClaimRecord> doPending() {
         List<ClaimRecord> result = new ArrayList<ClaimRecord>();
         for (ClaimRecord record : latest.values()) {
             if (record.state != State.COMMITTED && record.state != State.ROLLED_BACK) {
@@ -136,20 +273,158 @@ public final class ClaimJournal {
         return result;
     }
 
-    public synchronized ClaimRecord find(String operationId) {
+    private ClaimRecord doFind(String operationId) {
         return operationId == null ? null : latest.get(operationId);
     }
 
-    public synchronized int pendingCount() {
+    // ------------------------------------------------------------------
+    // 同步 API：仅后台/恢复/测试线程可用；服务器主线程/区域线程 fail-fast。
+    // ------------------------------------------------------------------
+
+    public boolean begin(String operationId, UUID owner, String pointKey,
+                         long lootTime, double cost) {
+        final String op = operationId;
+        final UUID ownerId = owner;
+        final String key = pointKey;
+        final long time = lootTime;
+        final double price = cost;
+        return callSync("同步 begin", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doBegin(op, ownerId, key, time, price));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public boolean mark(String operationId, State state) {
+        final String op = operationId;
+        final State next = state;
+        return callSync("同步 mark", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMark(op, next));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public boolean commit(String operationId, long lootTime) {
+        final String op = operationId;
+        final long time = lootTime;
+        return callSync("同步 commit", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doCommit(op, time));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public boolean rollback(String operationId) {
+        final String op = operationId;
+        return callSync("同步 rollback", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doRollback(op));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    public List<ClaimRecord> pending() {
+        List<ClaimRecord> result = callSync("读取未决记录", new Callable<List<ClaimRecord>>() {
+            @Override
+            public List<ClaimRecord> call() {
+                return doPending();
+            }
+        }, new ArrayList<ClaimRecord>());
+        return result == null ? new ArrayList<ClaimRecord>() : result;
+    }
+
+    public ClaimRecord find(String operationId) {
+        final String op = operationId;
+        return callSync("读取记录", new Callable<ClaimRecord>() {
+            @Override
+            public ClaimRecord call() {
+                return doFind(op);
+            }
+        }, null);
+    }
+
+    public int pendingCount() {
         return pending().size();
     }
 
-    public synchronized void compact() {
+    public void compact() {
+        callSync("压缩", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                compactInternal();
+                return Boolean.TRUE;
+            }
+        }, Boolean.FALSE);
+    }
+
+    // ------------------------------------------------------------------
+    // 异步 API：调用线程只投递，实际读写在专用 I/O 线程，回调也在该线程。
+    // ------------------------------------------------------------------
+
+    public void beginAsync(final String operationId, final UUID owner, final String pointKey,
+                           final long lootTime, final double cost, final Consumer<Boolean> callback) {
+        submitAsync("异步 begin", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doBegin(operationId, owner, pointKey, lootTime, cost));
+            }
+        }, callback);
+    }
+
+    public void markAsync(final String operationId, final State state, final Consumer<Boolean> callback) {
+        submitAsync("异步 mark", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMark(operationId, state));
+            }
+        }, callback);
+    }
+
+    public void commitAsync(final String operationId, final long lootTime,
+                            final Consumer<Boolean> callback) {
+        submitAsync("异步 commit", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doCommit(operationId, lootTime));
+            }
+        }, callback);
+    }
+
+    public void rollbackAsync(final String operationId, final Consumer<Boolean> callback) {
+        submitAsync("异步 rollback", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doRollback(operationId));
+            }
+        }, callback);
+    }
+
+    /** 关闭执行器：排队中的 WAL 任务继续完成；服务器线程只发起 shutdown 不等待。 */
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        io.shutdown();
+        if (!isIoThread() && !ServerThreads.isServerThread()) {
+            try {
+                io.awaitTermination(5L, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void compactInternal() {
         if (file == null) {
             return;
         }
         try {
-            File parent = file.getParentFile();
+            File parent = file.getAbsoluteFile().getParentFile();
             if (parent != null && !parent.isDirectory()) {
                 parent.mkdirs();
             }
@@ -160,15 +435,14 @@ public final class ClaimJournal {
                 }
                 builder.append(encode(record)).append('\n');
             }
-            File temp = new File(file.getParentFile(), file.getName() + ".tmp");
+            hook("compact");
+            File temp = new File(parent, file.getName() + ".tmp");
             Files.write(temp.toPath(), builder.toString().getBytes(StandardCharsets.UTF_8));
             try {
                 Files.move(temp.toPath(), file.toPath(),
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
-                Files.move(temp.toPath(), file.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
             appends = latest.size();
         } catch (Throwable failure) {
@@ -176,19 +450,20 @@ public final class ClaimJournal {
         }
     }
 
-    private boolean append(ClaimRecord record) {
+    private boolean appendInternal(ClaimRecord record) {
         try {
-            File parent = file.getParentFile();
+            File parent = file.getAbsoluteFile().getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
                 warn("无法创建领奖 WAL 目录: " + parent.getAbsolutePath());
                 return false;
             }
+            hook("append:" + record.state.name());
             byte[] bytes = (encode(record) + "\n").getBytes(StandardCharsets.UTF_8);
-            java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(
+            FileChannel channel = FileChannel.open(
                     file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE,
                     StandardOpenOption.APPEND);
             try {
-                channel.write(java.nio.ByteBuffer.wrap(bytes));
+                channel.write(ByteBuffer.wrap(bytes));
                 channel.force(true);
             } finally {
                 channel.close();
@@ -196,12 +471,25 @@ public final class ClaimJournal {
             latest.put(record.operationId, record);
             appends++;
             if (appends > 512) {
-                compact();
+                compactInternal();
             }
             return true;
         } catch (Throwable failure) {
             warn("追加领奖 WAL 失败: " + failure.getMessage());
             return false;
+        }
+    }
+
+    private void hook(String operation) {
+        if (ioHook == null) {
+            return;
+        }
+        try {
+            ioHook.accept(operation);
+        } catch (RuntimeException failure) {
+            throw failure;
+        } catch (Throwable failure) {
+            throw new IllegalStateException(failure);
         }
     }
 

@@ -1,5 +1,6 @@
 package com.xrsearch.storage;
 
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.compat.Scheduler;
 import com.xrsearch.util.FileUtil;
 import org.bukkit.configuration.ConfigurationSection;
@@ -188,6 +189,10 @@ public final class YamlStorage implements Storage {
             }
         }
         notifyCallbacks(callbacks, finalOk);
+        ClaimJournal journal = claimJournal;
+        if (journal != null) {
+            journal.close();
+        }
     }
 
     @Override
@@ -678,6 +683,11 @@ public final class YamlStorage implements Storage {
     }
 
     @Override
+    public void markClaimWithdrawingAsync(final String operationId, final Consumer<Boolean> callback) {
+        markClaimAsync(operationId, ClaimJournal.State.WITHDRAWING, callback);
+    }
+
+    @Override
     public void markClaimPaidAsync(final String operationId, final Consumer<Boolean> callback) {
         markClaimAsync(operationId, ClaimJournal.State.PAID, callback);
     }
@@ -721,33 +731,58 @@ public final class YamlStorage implements Storage {
     @Override
     public boolean beginClaimNow(final String operationId, final UUID owner, final String pointKey,
                                  final long lootTime, final double cost) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
         return claimJournal != null && claimJournal.begin(operationId, owner, pointKey, lootTime, cost);
     }
 
     @Override
+    public boolean markClaimWithdrawingNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.WITHDRAWING);
+    }
+
+    @Override
     public boolean markClaimPaidNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
         return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.PAID);
     }
 
     @Override
     public boolean markClaimAwardedNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
         return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
     }
 
     @Override
     public boolean commitClaimNow(final String operationId, final long lootTime) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
         return claimJournal != null && claimJournal.commit(operationId, lootTime);
     }
 
     @Override
     public boolean rollbackClaimNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
         return claimJournal != null && claimJournal.rollback(operationId);
     }
 
     @Override
     public java.util.List<ClaimJournal.ClaimRecord> pendingClaims() {
-        return claimJournal == null
-                ? java.util.Collections.<ClaimJournal.ClaimRecord>emptyList() : claimJournal.pending();
+        if (ServerThreads.isServerThread() || claimJournal == null) {
+            return java.util.Collections.<ClaimJournal.ClaimRecord>emptyList();
+        }
+        return claimJournal.pending();
     }
 
     private void runJournalTask(final java.util.concurrent.Callable<Boolean> task,

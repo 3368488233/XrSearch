@@ -90,6 +90,11 @@ abstract class SearchManagerDataLayer {
     /** /xrs reload 期间拒绝新会话，避免区域线程读到替换中的点位/表对象 */
     protected volatile boolean reloading = false;
     /**
+     * 正在由在线会话/开箱流程持有的 operationId。启动恢复线程会定时重试未决记录，
+     * 必须跳过仍活跃的操作，避免把在线玩家已扣费/正在揭示的记录当崩溃残留退款。
+     */
+    protected final Set<String> activeClaimOperations = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /**
      * 重载闸门：startSearch 持读锁，beginReload 短暂拿写锁排空读者。
      * 真正的配置替换发生在 reloading=true 且没有读者的阶段，因此不会被旧会话
      * 持有的旧表对象干扰；写锁不会跨越 endAllSessions 的跨线程等待。
@@ -131,21 +136,21 @@ abstract class SearchManagerDataLayer {
     /** 加载 points.yml；真正的文件解析与快照替换由 SearchPersistence 负责。 */
     public void load() {
         persistence.load();
-        // 启动/重载加载点位后立刻处理上次崩溃遗留的 WAL；真实服务器主线程不阻塞磁盘/数据库，
-        // 由 XrSearch 的专用恢复线程调用 recoverPendingClaims()。
-        if (!ServerThreads.isServerThread() && !storage.pendingClaims().isEmpty()) {
-            recoverPendingClaims();
-        }
+        // P0-02：这里不再隐式恢复 WAL。真实服务器必须等 VaultHook.init() 完成后，
+        // 由 XrSearch 专用恢复线程调用 recoverPendingClaims()，避免把“Vault 未加载”误判为已退款。
     }
 
     /**
-     * P0-03 崩溃恢复：消费 ClaimJournal 中所有未决记录。
+     * P0-03/P0-02 崩溃恢复：消费 ClaimJournal 中所有未决记录。
      * <ul>
-     *   <li>BEGIN：尚未扣费，直接回滚；</li>
-     *   <li>PAID：已扣费但首件奖励未可见，按离线玩家退款后回滚，杜绝“已扣费无奖励”；</li>
+     *   <li>BEGIN：尚未进入扣费，直接回滚；</li>
+     *   <li>WITHDRAWING：已进入/可能已进入扣费，必须按“可能已扣费”保守处理：仅在 Vault
+     *       已初始化且退款回执为 true 后回滚，否则保持未决等待重试；</li>
+     *   <li>PAID：已扣费但首件奖励未可见，同样必须确认 Vault 可用且退款回执成功；</li>
      *   <li>AWARDED：奖励已可见但冷却未提交，幂等补写冷却/一次性点位标记后提交，不重复发奖。</li>
      * </ul>
-     * 返回成功处理的记录数；处理失败的记录保留为未决状态，等待下次启动重试。
+     * Vault 未加载/未启用、退款 false 或抛异常时绝不删除未决记录。返回本次成功处理的记录数，
+     * 失败记录保留为未决状态供启动重试循环再次处理。
      */
     public int recoverPendingClaims() {
         java.util.List<com.xrsearch.storage.ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
@@ -155,6 +160,9 @@ abstract class SearchManagerDataLayer {
         int recovered = 0;
         boolean pointsChanged = false;
         for (com.xrsearch.storage.ClaimJournal.ClaimRecord record : pending) {
+            if (activeClaimOperations.contains(record.operationId)) {
+                continue;
+            }
             try {
                 if (record.state == com.xrsearch.storage.ClaimJournal.State.BEGIN) {
                     if (storage.rollbackClaimNow(record.operationId)) {
@@ -162,17 +170,41 @@ abstract class SearchManagerDataLayer {
                     }
                     continue;
                 }
-                if (record.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
-                    boolean refunded = record.cost <= 0.0D
-                            || !com.xrsearch.hook.VaultHook.isEnabled()
-                            || com.xrsearch.hook.VaultHook.deposit(record.owner, record.cost);
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
+                        || record.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
+                    if (record.cost <= 0.0D) {
+                        if (storage.rollbackClaimNow(record.operationId)) {
+                            recovered++;
+                        }
+                        continue;
+                    }
+                    if (!com.xrsearch.hook.VaultHook.isEnabled()) {
+                        plugin.getLogger().warning("恢复领奖 WAL 时 Vault 未初始化/未启用，"
+                                + "保留未决记录等待重试: op=" + record.operationId
+                                + " 状态=" + record.state + " 玩家=" + record.owner);
+                        continue;
+                    }
+                    boolean refunded = false;
+                    String refundFailure = null;
+                    try {
+                        refunded = com.xrsearch.hook.VaultHook.deposit(record.owner, record.cost);
+                    } catch (Throwable refundError) {
+                        refundFailure = refundError.getMessage();
+                    }
                     if (!refunded) {
-                        plugin.getLogger().warning("恢复领奖 WAL 退款失败，保留待重试: op="
-                                + record.operationId + " 玩家=" + record.owner);
+                        plugin.getLogger().warning("恢复领奖 WAL 退款未确认成功，保留待重试: op="
+                                + record.operationId + " 状态=" + record.state
+                                + " 玩家=" + record.owner
+                                + (refundFailure == null ? "" : " 原因=" + refundFailure));
                         continue;
                     }
                     if (storage.rollbackClaimNow(record.operationId)) {
                         recovered++;
+                        plugin.getLogger().info("已恢复扣费未领奖记录并确认退款: op="
+                                + record.operationId + " 金额=" + record.cost);
+                    } else {
+                        plugin.getLogger().warning("退款回执成功但写回滚 WAL 失败，请人工核对: op="
+                                + record.operationId);
                     }
                     continue;
                 }

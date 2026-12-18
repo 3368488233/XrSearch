@@ -3,6 +3,7 @@ package com.xrsearch;
 import com.xrsearch.command.XrCommand;
 import com.xrsearch.compat.Compat;
 import com.xrsearch.compat.Scheduler;
+import com.xrsearch.compat.ServerThreads;
 import com.xrsearch.config.Messages;
 import com.xrsearch.config.SettingsSnapshot;
 import com.xrsearch.gui.ChatInputManager;
@@ -63,6 +64,9 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
     private volatile Scheduler.TaskHandle saveTask;
     private volatile WebEditorServer webEditor;
     private volatile SlotProgress slotProgress;
+    /** P0-02：领奖 WAL 恢复线程只在 VaultHook.init() 完成后启动，失败记录定时重试。 */
+    private volatile boolean claimRecoveryRunning;
+    private volatile Thread claimRecoveryThread;
     /** 数据库不可用时记录可读原因；null 表示当前存储没有降级。 */
     private final StorageHealth storageHealth =
             new StorageHealth();
@@ -126,30 +130,13 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         // 5. 搜刮点
         searchManager = new SearchManager(this, storage);
         searchManager.load();
-        // P0-03：启动恢复未决领奖 WAL（退款/补写冷却）。独立线程避免主线程做磁盘/数据库 IO。
-        try {
-            Thread claimRecovery = new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        searchManager.recoverPendingClaims();
-                    } catch (Throwable failure) {
-                        getLogger().warning("启动领奖 WAL 恢复失败: " + safeMessage(failure));
-                    }
-                }
-            }, "XrSearch-Claim-Recovery");
-            claimRecovery.setDaemon(true);
-            claimRecovery.start();
-        } catch (Throwable failure) {
-            getLogger().warning("无法启动领奖 WAL 恢复线程: " + safeMessage(failure));
-        }
-
-        // 6. 软依赖
+        // 6. 软依赖（必须先完成 VaultHook.init，再启动领奖 WAL 恢复线程）
         VaultHook.init();
         PlaceholderHook.init();
         WorldGuardHook.init(this);
         ItemsAdderHook.init(this);
         CraftEngineHook.init(this);
+        startClaimRecoveryThread();
         webEditor = new WebEditorServer(this);
         webEditor.start();
 
@@ -197,6 +184,77 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         getLogger().info("==============================================");
     }
 
+    /**
+     * P0-02：在 VaultHook.init() 完成后异步恢复未决领奖 WAL。
+     * Vault 未启用、退款 false/异常时保留未决记录并按 30 秒间隔重试；全部处理完自动退出。
+     */
+    private void startClaimRecoveryThread() {
+        claimRecoveryRunning = true;
+        Thread thread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (claimRecoveryRunning) {
+                    SearchManager manager = searchManager;
+                    Storage store = storage;
+                    if (manager == null || store == null) {
+                        return;
+                    }
+                    boolean pending;
+                    try {
+                        manager.recoverPendingClaims();
+                        pending = !store.pendingClaims().isEmpty();
+                    } catch (Throwable failure) {
+                        getLogger().warning("启动领奖 WAL 恢复失败，将保留记录重试: " + safeMessage(failure));
+                        pending = true;
+                    }
+                    if (!pending) {
+                        return;
+                    }
+                    try {
+                        Thread.sleep(30000L);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }, "XrSearch-Claim-Recovery");
+        thread.setDaemon(true);
+        claimRecoveryThread = thread;
+        try {
+            thread.start();
+        } catch (Throwable failure) {
+            claimRecoveryRunning = false;
+            claimRecoveryThread = null;
+            getLogger().warning("无法启动领奖 WAL 恢复线程: " + safeMessage(failure));
+        }
+    }
+
+    private void stopClaimRecoveryThread() {
+        claimRecoveryRunning = false;
+        Thread thread = claimRecoveryThread;
+        claimRecoveryThread = null;
+        if (thread != null) {
+            try {
+                thread.interrupt();
+            } catch (Throwable failure) {
+                com.xrsearch.util.ExceptionLog.warn("com/xrsearch/XrSearch.java:claim-recovery-stop", failure);
+            }
+        }
+    }
+
+    private void awaitClaimRecoveryThread(long timeoutMillis) {
+        Thread thread = claimRecoveryThread;
+        if (thread == null || thread == Thread.currentThread()) {
+            return;
+        }
+        try {
+            thread.join(timeoutMillis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** 清理已移除玩法遗留的数据文件，避免旧版本升级后继续占用磁盘。 */
     private void cleanupRemovedData() {
         java.io.File votes = new java.io.File(getDataFolder(), "votes.yml");
@@ -242,6 +300,7 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
     }
 
     private void shutdownComponents() {
+        stopClaimRecoveryThread();
         if (saveTask != null) {
             saveTask.cancel();
             saveTask = null;
@@ -273,6 +332,8 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
             Thread worker = new Thread(new Runnable() {
                 @Override
                 public void run() {
+                    // 先等待领奖恢复线程退出，避免它和存储关闭并发使用 ClaimJournal/数据库。
+                    awaitClaimRecoveryThread(2000L);
                     if (closingSearch != null) {
                         try {
                             closingSearch.flushIfDirty();
@@ -425,8 +486,8 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
     }
 
     /**
-     * 异步重载：文件读取、解析与快照构建全部投递到异步线程，完成后再把结果回传主线程
-     * 一次性替换运行期引用（P0-02）。命令线程不执行任何 FileUtil/YamlConfiguration IO。
+     * 异步重载（推荐的公共入口）：文件读取、解析与快照构建全部投递到异步线程，完成后再把结果
+     * 回传主线程一次性替换运行期引用（P0-02）。命令/区域线程不执行任何 FileUtil/YamlConfiguration IO。
      */
     public void reloadAllAsync(final java.util.function.Consumer<Boolean> callback) {
         try {
@@ -584,16 +645,29 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
         return true;
     }
 
-    /** 重载全部配置（/xrs reload）。保留 void 入口，兼容已有外部调用。 */
+    /**
+     * 重载全部配置。保留 void 兼容签名，但服务器主线程/区域线程调用会立即失败关闭（记录警告并返回），
+     * 绝不执行配置读取、战利品表加载或 points 写盘；生产热路径请使用 {@link #reloadAllAsync}。
+     */
     public void reloadAll() {
+        if (ServerThreads.isServerThread()) {
+            logServerThreadSyncReloadRejected("reloadAll");
+            return;
+        }
         reloadAllChecked();
     }
 
     /**
      * 重载全部配置，并返回是否真正完成。
      * 有搜刮会话未能在安全窗口内结束时返回 false，调用方不能误报“已重载”。
+     * 服务器主线程/区域线程调用立即返回 false 且不执行任何文件 IO；请使用异步入口
+     * {@link #reloadAllAsync(java.util.function.Consumer)}。
      */
     public boolean reloadAllChecked() {
+        if (ServerThreads.isServerThread()) {
+            logServerThreadSyncReloadRejected("reloadAllChecked");
+            return false;
+        }
         reloadConfig();
 
         // 先在旁路构建完整快照，任何一步失败都不会动到正在运行的旧配置。
@@ -651,6 +725,15 @@ public final class XrSearch extends JavaPlugin implements XrSearchContext {
             return true;
         } finally {
             searchManager.endReload();
+        }
+    }
+
+    private void logServerThreadSyncReloadRejected(String api) {
+        try {
+            getLogger().warning("拒绝在服务器主线程/区域线程同步执行 " + api
+                    + "（禁止文件 IO）；请改用异步入口 reloadAllAsync(Consumer<Boolean>)。");
+        } catch (Throwable ignored) {
+            // 测试/未初始化插件宿主没有可用 logger 时也要保持 fail-fast。
         }
     }
 

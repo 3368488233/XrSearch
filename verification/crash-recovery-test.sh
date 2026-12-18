@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# P0-03 真实进程 kill -9 + 重启恢复验证。
+# P0-01/P0-02 真实进程 kill -9 + 重启恢复验证。
+# 覆盖：真实 Vault 扣费后 PAID 前崩溃净损失 0、Vault 缺失保留未决、退款 false/异常可重试、
+# 恢复前二次崩溃、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,51 +25,151 @@ mkdir -p "$LOG_DIR"
 "$MVN_BIN" -B -q -DskipTests test-compile dependency:build-classpath \
   -Dmdep.outputFile=target/test-classpath.txt -Dmdep.includeScope=test
 CLASSPATH="target/classes:target/test-classes:$(cat target/test-classpath.txt)"
+PROBE=com.xrsearch.storage.CrashRecoveryProbe
 
-STAGES=(after_charge after_reveal before_claim before_cooldown_commit after_commit)
 PASS=0
 FAIL=0
 
-run_stage() {
-  local stage="$1"
-  local dir="target/crash-probe/$stage"
-  rm -rf "$dir"
-  mkdir -p "$dir"
-  local setup_log="$LOG_DIR/$stage-setup.log"
-  local recover_log="$LOG_DIR/$stage-recover.log"
-  local second_log="$LOG_DIR/$stage-recover-second.log"
-
-  java -cp "$CLASSPATH" com.xrsearch.storage.CrashRecoveryProbe setup "$dir" "$stage" >"$setup_log" 2>&1 &
+# 启动探针进程并等待指定 READY 标记，然后 SIGKILL；输出 pid。
+kill_at_ready() {
+  local dir="$1" mode="$2" stage="$3" action="$4" log="$5"
+  if [ -n "$action" ]; then
+    java -cp "$CLASSPATH" "$PROBE" "$mode" "$dir" "$stage" "$action" >"$log" 2>&1 &
+  else
+    java -cp "$CLASSPATH" "$PROBE" "$mode" "$dir" "$stage" >"$log" 2>&1 &
+  fi
   local pid=$!
   local ready=0
-  for _ in $(seq 1 300); do
-    if grep -q "READY" "$setup_log" 2>/dev/null; then ready=1; break; fi
+  for _ in $(seq 1 400); do
+    if grep -q "READY" "$log" 2>/dev/null; then ready=1; break; fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
     sleep 0.1
   done
   if [ "$ready" != "1" ]; then
-    echo "[FAIL] $stage setup 未到达 READY"; cat "$setup_log"; FAIL=$((FAIL+1)); return
+    echo "[FAIL] $stage/$mode 未到达 READY"; cat "$log"; return 1
   fi
   kill -9 "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
-
-  echo "=== stage=$stage ==="
-  echo "  setup pid=$pid kill_signal=SIGKILL(kill -9) ready=1"
-  if ! java -cp "$CLASSPATH" com.xrsearch.storage.CrashRecoveryProbe recover "$dir" "$stage" >"$recover_log" 2>&1; then
-    echo "[FAIL] $stage 首次恢复失败"; cat "$recover_log"; FAIL=$((FAIL+1)); return
-  fi
-  grep "VERIFY_OK" "$recover_log" || true
-  # 独立第三 JVM 再次启动：验证已提交/已回滚记录不会重复处理。
-  if ! java -cp "$CLASSPATH" com.xrsearch.storage.CrashRecoveryProbe recover "$dir" "$stage" >"$second_log" 2>&1; then
-    echo "[FAIL] $stage 二次重启恢复失败"; cat "$second_log"; FAIL=$((FAIL+1)); return
-  fi
-  grep "VERIFY_OK" "$second_log" || true
-  PASS=$((PASS+1))
+  echo "$pid"
 }
 
-for stage in "${STAGES[@]}"; do
-  run_stage "$stage"
-done
+run_recover_ok() {
+  local dir="$1" stage="$2" action="$3" log="$4" expect="$5"
+  local args=("$dir" "$stage")
+  if [ -n "$action" ]; then args+=("$action"); fi
+  if ! java -cp "$CLASSPATH" "$PROBE" recover "${args[@]}" >"$log" 2>&1; then
+    echo "[FAIL] $stage/$action 恢复失败"; cat "$log"; return 1
+  fi
+  if ! grep -q "$expect" "$log"; then
+    echo "[FAIL] $stage/$action 未输出 $expect"; cat "$log"; return 1
+  fi
+  grep -E "VERIFY_OK|VERIFY_RETAINED_OK" "$log"
+}
+
+setup_and_kill() {
+  local stage="$1" dir="$2"
+  local pid
+  pid=$(kill_at_ready "$dir" setup "$stage" "" "$LOG_DIR/$stage-setup.log") || return 1
+  echo "  setup pid=$pid kill_signal=SIGKILL(kill -9) ready=1"
+  grep "READY" "$LOG_DIR/$stage-setup.log" || true
+}
+
+# 真实扣费(WITHDRAWING，无 PAID) 后强杀 -> 退款一次，净损失 0，重复恢复不重复退款或发奖。
+charged_stage_basic() {
+  local stage="$1"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (真实扣费后 PAID 前 SIGKILL) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
+  echo "  结果: 净损失=0.0 退款一次 无重复退款/发奖"
+}
+
+# Vault 缺失保留未决；安装 Vault 后重试退款成功。
+stage_vault_missing() {
+  local stage="vault_missing"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (Vault 缺失保留未决 + 重试成功) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  run_recover_ok "$dir" "$stage" "no-vault" "$LOG_DIR/$stage-recover-no-vault.log" "VERIFY_RETAINED_OK" || return 1
+  grep -q "balance=87.5 items=0" "$LOG_DIR/$stage-recover-no-vault.log" || { echo "[FAIL] Vault 缺失时余额被误改"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-with-vault.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-with-vault.log" || { echo "[FAIL] 重试退款后净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
+  echo "  结果: Vault 缺失未误删未决，重试退款后净损失=0.0 无重复退款/发奖"
+}
+
+# 退款返回 false 或抛异常都保留未决；重试成功且只退一次。
+stage_refund_fail() {
+  local stage="$1" action="$2"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (退款失败 $action 保留未决 + 重试成功) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  run_recover_ok "$dir" "$stage" "$action" "$LOG_DIR/$stage-recover-fail.log" "VERIFY_RETAINED_OK" || return 1
+  grep -q "balance=87.5 items=0" "$LOG_DIR/$stage-recover-fail.log" || { echo "[FAIL] 退款失败时余额被误改"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-retry.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-retry.log" || { echo "[FAIL] 重试退款后净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
+  echo "  结果: 退款失败保留 PAID/WITHDRAWING 未决，重试后净损失=0.0 无重复退款/发奖"
+}
+
+# 恢复进程在真正退款前再次被 SIGKILL，第三次启动仍只退款一次。
+stage_second_crash() {
+  local stage="second_crash"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (扣费后崩溃 + 恢复前二次 SIGKILL) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  local pid
+  pid=$(kill_at_ready "$dir" recover "$stage" "hold-before-recover" "$LOG_DIR/$stage-recover-hold.log") || return 1
+  echo "  二次恢复 pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (尚未退款)"
+  grep "RECOVER_READY" "$LOG_DIR/$stage-recover-hold.log" || true
+  grep -q "balance=87.5" "$LOG_DIR/$stage-recover-hold.log" || { echo "[FAIL] 二次崩溃窗口余额异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 重复退款"; return 1; }
+  echo "  结果: 二次崩溃后仍只退款一次 净损失=0.0 无重复退款/发奖"
+}
+
+# 回归：已揭示(AWARDED)/已提交(COMMITTED) 不退款、不重复发奖，冷确恢复正确。
+stage_awarded_or_committed() {
+  local stage="$1" expect_balance="$2"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (已发奖/已提交回归) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=$expect_balance items=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 已发奖状态余额/物品异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=$expect_balance items=1" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复发奖/退款"; return 1; }
+  echo "  结果: 余额=$expect_balance 已发奖=1 冷却已恢复 无重复退款/发奖"
+}
+
+run_case() {
+  local name="$1"
+  shift
+  if "$@"; then
+    PASS=$((PASS+1))
+  else
+    FAIL=$((FAIL+1))
+  fi
+}
+
+run_case after_charge charged_stage_basic after_charge
+run_case vault_missing stage_vault_missing
+run_case refund_fail_return stage_refund_fail refund_fail_return refund-return-false
+run_case refund_fail_throw stage_refund_fail refund_fail_throw refund-throw
+run_case second_crash stage_second_crash
+run_case after_reveal stage_awarded_or_committed after_reveal 87.5
+run_case after_commit stage_awarded_or_committed after_commit 87.5
 
 echo "CRASH_RECOVERY_PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]

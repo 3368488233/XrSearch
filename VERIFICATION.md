@@ -2,6 +2,20 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-18 第三轮整改验收（P0-01/P0-02/P2-01）
+
+- 基线：master `be5e958276995ec1c626f0d7613624940ebfb9d8`，版本 1.5.44。修复前先写回归测试并在基线源码上真实运行失败，日志：`verification/logs/prefix-11-claim-journal-io-affinity-before-1.5.44.log`（3 tests / 3 failures）、`prefix-12-payment-recovery-atomicity-before-1.5.44.log`（5 tests / 5 failures）、`prefix-13-legacy-sync-guard-before-1.5.44.log`（2 tests / 1 failure + 1 error）；未伪造历史日志。
+- 定向回归（修复后）：`JAVA_HOME=/home/user/tools/jdk17 mvn -B -Dtest=ClaimJournalIoAffinityTest,PaymentRecoveryAtomicityTest,LegacySyncApiGuardTest test` → **12 tests（3+7+2），0 failures/errors/skips，BUILD SUCCESS**；日志 `verification/logs/targeted-r3-tests-1.5.44.log`。`ClaimJournalIoAffinityTest` 注入 1000ms 文件延迟与 AWARDED 写失败，验证开箱/首次揭示 tick ≤50ms、回调线程无 ClaimJournal 文件操作、文件操作全部在 `XrSearch-ClaimJournal-IO-1`、AWARDED 落盘前奖励隐藏、写失败隐藏收尾并保留 PAID；`PaymentRecoveryAtomicityTest` 覆盖真实扣费后崩溃净损失 0、Vault 缺失保留未决、退款 false/异常仅保留未决、退款成功回滚、扣费结果未知保留 WITHDRAWING、在线会话不被恢复线程抢占、重复恢复不重复退款；`LegacySyncApiGuardTest` 覆盖服务器线程调用 `reloadAll`/`reloadAllChecked` 无调度无 IO 且拒绝，`LootTable.save(File)` 立即抛异常且不建文件，非服务器线程仍可保存。
+- 全量测试矩阵：JDK 8、17、21、25 分别执行 `mvn -B clean verify`，全部 **BUILD SUCCESS**，每个 JDK 均 **210 tests, 0 failures, 0 errors, 0 skipped**，JaCoCo 门槛通过；日志 `verification/logs/mvn-verify-1.5.44-r3-jdk{8,17,21,25}.log`。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，编译 `-Xlint:all -Werror` 通过、Checkstyle 0 violations、依赖漏洞扫描 4 个组件 0 个已知漏洞、SpotBugs BugInstance size 0、JaCoCo “All coverage checks have been met.”；日志 `verification/logs/quality-verify-1.5.44-r3.log`。
+- 许可证：`bash verification/check-release-licenses.sh` 退出码 0，build.sh 与 Maven 两种构建 JAR 均含 LICENSE、THIRD_PARTY_NOTICES、`licenses/LICENSE-H2.txt`、`licenses/LICENSE-MYSQL-CONNECTOR-J.txt` 及内嵌驱动且文本一致；日志 `verification/logs/licenses-1.5.44-r3.log`。
+- 真实进程 kill -9 崩溃恢复：`bash verification/crash-recovery-test.sh` 退出码 0，`CRASH_RECOVERY_PASS=7 FAIL=0`；场景 after_charge（真实 Vault 扣费 100→87.5 后 WAL 停在 WITHDRAWING，PAID 前 SIGKILL，新 JVM 退款一次回 100，二次恢复不再退款）、vault_missing（无 Vault 恢复保留 WITHDRAWING 未决且余额不动 87.5，安装 Vault 后重试退款回 100）、refund_fail_return/refund_fail_throw（退款 false/抛异常均保留未决，重试成功且只退一次）、second_crash（恢复进程加载未决后尚未退款即第二次 SIGKILL，第三次启动仍只退款一次）、after_reveal/after_commit（已发奖/已提交保留扣费 87.5、物品 1 件、冷却恢复且不重复发奖）；详情日志 `verification/logs/crash-recovery-1.5.44-r3.log`。
+- 服务端矩阵：`bash verification/run-server-matrix.sh` 退出码 0，Paper 1.8.8（Java 8）、Paper 1.16.5（Java 11）、Folia 26.3（Java 25）、Paper 26.4（Java 25）**PASS=4 FAIL=0**（启动、`xrs reload`、`xrs status`、关服，日志无 ERROR/SEVERE/ThreadAccess）；汇总日志 `verification/logs/server-matrix-1.5.44-r3.txt`。
+- 默认权限：`src/main/resources/plugin.yml` 检查通过（`xrsearch.use: default=true`，`xrsearch.admin`、`xrsearch.bypass` 与全部 `xrsearch.command.*` default=false）；输出 `verification/logs/permissions-1.5.44-r3.txt`。
+- 文档链接与版本一致性：`bash verification/check-doc-links.sh` 退出码 0（版本 1.5.44、本地链接、Action 40 位 SHA、CI/Release 门槛文本检查通过）。
+- 兼容性：公共命令、配置键、消息占位符、YAML/SQL 表结构保持兼容；WAL 仅追加新状态 `WITHDRAWING`，旧 `BEGIN/PAID/AWARDED/COMMITTED/ROLLED_BACK` 记录仍可读取与恢复；`Storage` 新增方法均有 default 实现，旧自定义存储实现无需修改；未引入新运行时依赖。
+- 环境边界/剩余风险：本轮在真实 Paper/Folia 服务端完成启动、重载、状态、关服与线程扫描，但未重新运行官方图形客户端或 mineflayer 协议客户端逐键开箱；真实玩家链路沿用 2026-12-17 记录。`ClaimJournal` 采用保守 WITHDRAWING 语义：若进程在写入 WITHDRAWING 之后、Vault 真正扣费之前崩溃，恢复阶段会按“可能已扣费”退款（Vault API 不提供交易幂等账本，无法在无经济插件账本能力下区分该窗口）；真实 Vault/Economy 实现若在扣费抛异常时既已扣款，`withdrawStatus` 返回 UNKNOWN 会保留 WITHDRAWING 等恢复，不直接回滚。回滚方案：`git revert` 本轮提交即可恢复旧行为，WAL 文件向后兼容（旧版本会忽略未知 `WITHDRAWING` 行，但为安全建议回滚前清理/完成未决记录并备份 `claims.journal` 与数据库）。
+
 ## 2026-12-17 1.5.44 剩余项远端与实机闭环复验（第二轮）
 
 - 工作流已上远端：使用浏览器中已登录的 GitHub 会话在网页编辑器提交 `.github/workflows/ci.yml` 与 `release.yml` 到 `master`（`12560ae`→`6110186`→`cc8b2bf`→`1d696f0`）；期间发现并修复两个真实 CI 失败：`release.yml` 步骤名冒号未加引号导致 YAML 解析失败（run `50077720257`）、PaperMC API 下载因 Python urllib 缺少 `User-Agent` 返回 403（run `50077885190`/`50077723777` 的 server-matrix job），最终 `get(url)` 增加 `User-Agent: XrSearch-CI/1.0`，三个步骤名加双引号。
