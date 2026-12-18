@@ -65,12 +65,15 @@ run_one() {
     return 0
   fi
   mkdir -p "$dir/plugins"
-  # 只替换 XrSearch 主插件 JAR，保留旧备份到 /tmp 不污染仓库
+  # 只替换 XrSearch 主插件 JAR，保留旧备份到 /tmp 不污染仓库；旧命名 XrSearch.jar 也一并清理，
+  # 否则新旧两个文件同时存在时服务端会报 Ambiguous plugin name 并加载旧包，测试结果不可信。
   local old
-  old="$(ls -1 "$dir"/plugins/XrSearch-*.jar 2>/dev/null | head -n1 || true)"
-  if [ -n "$old" ] && [ "$(cd "$(dirname "$old")" && pwd)/$(basename "$old")" != "$JAR" ]; then
-    rm -f "$old"
-  fi
+  for old in "$dir"/plugins/XrSearch-*.jar "$dir"/plugins/XrSearch.jar; do
+    [ -f "$old" ] || continue
+    if [ "$(cd "$(dirname "$old")" && pwd)/$(basename "$old")" != "$JAR" ]; then
+      rm -f "$old"
+    fi
+  done
   cp -f "$JAR" "$dir/plugins/$(basename "$JAR")"
   printf 'eula=true\n' > "$dir/eula.txt"
   local stamp log fifo pid status=0
@@ -141,7 +144,8 @@ run_one() {
   if grep -qE "UnsatisfiedLinkError|IllegalStateException|ThreadAccess|线程访问|Cannot access|调度失败" <<< "$new_lines"; then
     issues="$issues 日志出现线程/调度异常;"
   fi
-  if grep -qE "^\[.*\] \[.*(ERROR|SEVERE)\]" "$log"; then issues="$issues 日志出现 ERROR/SEVERE;"; fi
+  # 1.8.8 ~ 26.x 控制台日志格式为 "[HH:MM:SS ERROR]:"，同时兼容 "[时间] [线程/ERROR]:" 旧格式。
+  if grep -qE "^\[[0-9:]+ (ERROR|SEVERE)\]|^\[.*\] \[.*(ERROR|SEVERE)\]" "$log"; then issues="$issues 日志出现 ERROR/SEVERE;"; fi
   if [ -n "$issues" ] || [ "$status" -ne 0 ]; then
     RESULTS+=("FAIL  $label：$issues（退出码 $status，日志 $log）")
     fail=$((fail + 1))

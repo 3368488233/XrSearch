@@ -36,7 +36,9 @@ import java.util.logging.Logger;
  * 即将/已经进入扣费；恢复时结合余额区分“未扣费回滚 / 已扣费退款 / 无法确认保留重试”）
  * → PAID（扣费回执成功）→ AWARDED（首件奖励可见前已持久化）→ COMMITTED（冷却与一次性
  * 标记已提交）；任何未发奖的未决记录只有在确认未扣费或已收到退款成功回执后才回滚为
- * ROLLED_BACK。
+ * ROLLED_BACK。退款专用链：WITHDRAWING/PAID → REFUNDING（调用 Vault.deposit 前必须
+ * 持久化的退款意图，附退款前余额快照；唯一退款权门槛）→ REFUNDED（退款成功终态，
+ * 只按 provider 回执或余额快照核对后补写，永不重复加款）。
  * <p>
  * 线程模型：构造器只投递加载任务，不在调用线程读盘；所有读取、追加、force、压缩与原子
  * move 都只在本实例独占的单线程 I/O 执行器执行。同步公开方法仅供恢复线程/后台线程/测试
@@ -45,7 +47,16 @@ import java.util.logging.Logger;
  */
 public final class ClaimJournal {
 
-    public enum State { BEGIN, WITHDRAWING, PAID, AWARDED, COMMITTED, ROLLED_BACK }
+    /**
+     * 领奖/退款 WAL 状态。前 6 个枚举常量保持原有声明顺序（旧日志按 name 解析，顺序不做持久化依赖）。
+     * <ul>
+     *   <li>REFUNDING（P0-01）：管理员或恢复线程在调用 Vault.deposit 之前必须先持久化该意图，
+     *       并记录退款前余额快照；它是“唯一退款权”的持久化凭证，只有把 WITHDRAWING/PAID
+     *       原子转为 REFUNDING 的那个线程可以调用 deposit。</li>
+     *   <li>REFUNDED（P0-01）：退款成功后的终态；之后任何重试/恢复都只能核对后补写，不得再次加款。</li>
+     * </ul>
+     */
+    public enum State { BEGIN, WITHDRAWING, PAID, AWARDED, COMMITTED, ROLLED_BACK, REFUNDING, REFUNDED }
 
     public static final class ClaimRecord {
         public final String operationId;
@@ -55,21 +66,29 @@ public final class ClaimJournal {
         public final double cost;
         /** 扣费前余额快照（operationId 经济账本字段）；旧日志/未知余额为 NaN。 */
         public final double balanceBefore;
+        /** 退款前余额快照（P0-01，REFUNDING/REFUNDED 记录的对账证据）；旧日志/未知为 NaN。 */
+        public final double balanceBeforeRefund;
         public final State state;
 
         ClaimRecord(String operationId, UUID owner, String pointKey, long lootTime,
                     double cost, State state) {
-            this(operationId, owner, pointKey, lootTime, cost, Double.NaN, state);
+            this(operationId, owner, pointKey, lootTime, cost, Double.NaN, Double.NaN, state);
         }
 
         ClaimRecord(String operationId, UUID owner, String pointKey, long lootTime,
                     double cost, double balanceBefore, State state) {
+            this(operationId, owner, pointKey, lootTime, cost, balanceBefore, Double.NaN, state);
+        }
+
+        ClaimRecord(String operationId, UUID owner, String pointKey, long lootTime,
+                    double cost, double balanceBefore, double balanceBeforeRefund, State state) {
             this.operationId = operationId;
             this.owner = owner;
             this.pointKey = pointKey;
             this.lootTime = lootTime;
             this.cost = cost;
             this.balanceBefore = balanceBefore;
+            this.balanceBeforeRefund = balanceBeforeRefund;
             this.state = state;
         }
     }
@@ -216,7 +235,7 @@ public final class ClaimJournal {
         }
         ClaimRecord existing = latest.get(operationId);
         if (existing != null) {
-            return existing.state != State.ROLLED_BACK;
+            return existing.state != State.ROLLED_BACK && existing.state != State.REFUNDED;
         }
         return appendInternal(new ClaimRecord(operationId, owner, pointKey, lootTime, cost, State.BEGIN));
     }
@@ -227,14 +246,17 @@ public final class ClaimJournal {
         }
         ClaimRecord existing = latest.get(operationId);
         if (existing == null || existing.state == State.COMMITTED
-                || existing.state == State.ROLLED_BACK) {
+                || existing.state == State.ROLLED_BACK
+                || existing.state == State.REFUNDING
+                || existing.state == State.REFUNDED) {
             return existing != null && existing.state == State.COMMITTED;
         }
         if (state.ordinal() < existing.state.ordinal() && state != State.ROLLED_BACK) {
             return true;
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                existing.lootTime, existing.cost, existing.balanceBefore, state);
+                existing.lootTime, existing.cost, existing.balanceBefore,
+                existing.balanceBeforeRefund, state);
         return appendInternal(next);
     }
 
@@ -251,13 +273,65 @@ public final class ClaimJournal {
                 || existing.state == State.ROLLED_BACK) {
             return existing != null && existing.state == State.COMMITTED;
         }
+        if (existing.state == State.REFUNDING || existing.state == State.REFUNDED) {
+            return false;
+        }
         if (existing.state.ordinal() > State.WITHDRAWING.ordinal()) {
             return true;
         }
         double snapshot = existing.state == State.WITHDRAWING && !Double.isNaN(existing.balanceBefore)
                 ? existing.balanceBefore : balanceBefore;
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                existing.lootTime, existing.cost, snapshot, State.WITHDRAWING);
+                existing.lootTime, existing.cost, snapshot, existing.balanceBeforeRefund,
+                State.WITHDRAWING);
+        return appendInternal(next);
+    }
+
+    /**
+     * P0-01：人工退款/恢复退款的持久化 intent。仅当记录当前处于 WITHDRAWING/PAID 时成功，
+     * 并同时写入退款前余额快照（未知为 NaN）。这是“唯一退款权”的门槛：并发调用中只有一个
+     * 线程能把状态推进到 REFUNDING，其余线程（已是 REFUNDING/REFUNDED 或其它状态）一律返回 false，
+     * 绝不允许各自调用 Vault.deposit。
+     */
+    private boolean doMarkRefunding(String operationId, double balanceBeforeRefund) {
+        if (operationId == null) {
+            return false;
+        }
+        ClaimRecord existing = latest.get(operationId);
+        if (existing == null) {
+            return false;
+        }
+        if (existing.state != State.WITHDRAWING && existing.state != State.PAID) {
+            return false;
+        }
+        double snapshot = !Double.isNaN(existing.balanceBeforeRefund)
+                ? existing.balanceBeforeRefund : balanceBeforeRefund;
+        ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
+                existing.lootTime, existing.cost, existing.balanceBefore, snapshot, State.REFUNDING);
+        return appendInternal(next);
+    }
+
+    /**
+     * P0-01：退款成功后的终态落盘。仅允许从 REFUNDING 推进；已是 REFUNDED 时幂等返回 true
+     * （用于重启恢复后确认终态），其它状态一律拒绝。
+     */
+    private boolean doMarkRefunded(String operationId) {
+        if (operationId == null) {
+            return false;
+        }
+        ClaimRecord existing = latest.get(operationId);
+        if (existing == null) {
+            return false;
+        }
+        if (existing.state == State.REFUNDED) {
+            return true;
+        }
+        if (existing.state != State.REFUNDING) {
+            return false;
+        }
+        ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
+                existing.lootTime, existing.cost, existing.balanceBefore,
+                existing.balanceBeforeRefund, State.REFUNDED);
         return appendInternal(next);
     }
 
@@ -266,14 +340,16 @@ public final class ClaimJournal {
             return false;
         }
         ClaimRecord existing = latest.get(operationId);
-        if (existing == null || existing.state == State.ROLLED_BACK) {
+        if (existing == null || existing.state == State.ROLLED_BACK
+                || existing.state == State.REFUNDING || existing.state == State.REFUNDED) {
             return false;
         }
         if (existing.state == State.COMMITTED) {
             return true;
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                lootTime, existing.cost, existing.balanceBefore, State.COMMITTED);
+                lootTime, existing.cost, existing.balanceBefore,
+                existing.balanceBeforeRefund, State.COMMITTED);
         return appendInternal(next);
     }
 
@@ -291,14 +367,24 @@ public final class ClaimJournal {
         if (existing.state == State.ROLLED_BACK) {
             return true;
         }
+        if (existing.state == State.REFUNDING) {
+            // 已持久化退款意图：不允许用“核销/回滚”丢弃退款中状态，只能按退款结果推进到 REFUNDED。
+            return false;
+        }
+        if (existing.state == State.REFUNDED) {
+            // 退款终态不可回滚为“未退款”语义。
+            return false;
+        }
         return appendInternal(new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                existing.lootTime, existing.cost, existing.balanceBefore, State.ROLLED_BACK));
+                existing.lootTime, existing.cost, existing.balanceBefore,
+                existing.balanceBeforeRefund, State.ROLLED_BACK));
     }
 
     private List<ClaimRecord> doPending() {
         List<ClaimRecord> result = new ArrayList<ClaimRecord>();
         for (ClaimRecord record : latest.values()) {
-            if (record.state != State.COMMITTED && record.state != State.ROLLED_BACK) {
+            if (record.state != State.COMMITTED && record.state != State.ROLLED_BACK
+                    && record.state != State.REFUNDED) {
                 result.add(record);
             }
         }
@@ -347,6 +433,32 @@ public final class ClaimJournal {
             @Override
             public Boolean call() {
                 return Boolean.valueOf(doMarkWithdrawing(op, snapshot));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    /**
+     * P0-01：同步持久化 REFUNDING 意图（带退款前余额快照）。只有返回 true 的调用方获得唯一退款权；
+     * 仅后台/恢复/测试线程调用。
+     */
+    public boolean markRefunding(String operationId, final double balanceBeforeRefund) {
+        final String op = operationId;
+        final double snapshot = balanceBeforeRefund;
+        return callSync("同步 mark REFUNDING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefunding(op, snapshot));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    /** P0-01：同步写入 REFUNDED 终态；仅后台/恢复/测试线程调用。 */
+    public boolean markRefunded(String operationId) {
+        final String op = operationId;
+        return callSync("同步 mark REFUNDED", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefunded(op));
             }
         }, Boolean.FALSE).booleanValue();
     }
@@ -440,6 +552,27 @@ public final class ClaimJournal {
         }, callback);
     }
 
+    /** P0-01：异步持久化 REFUNDING 意图，回调在专用 IO 线程。 */
+    public void markRefundingAsync(final String operationId, final double balanceBeforeRefund,
+                                   final Consumer<Boolean> callback) {
+        submitAsync("异步 mark REFUNDING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefunding(operationId, balanceBeforeRefund));
+            }
+        }, callback);
+    }
+
+    /** P0-01：异步写入 REFUNDED 终态，回调在专用 IO 线程。 */
+    public void markRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
+        submitAsync("异步 mark REFUNDED", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefunded(operationId));
+            }
+        }, callback);
+    }
+
     public void commitAsync(final String operationId, final long lootTime,
                             final Consumer<Boolean> callback) {
         submitAsync("异步 commit", new Callable<Boolean>() {
@@ -485,7 +618,8 @@ public final class ClaimJournal {
             }
             StringBuilder builder = new StringBuilder();
             for (ClaimRecord record : latest.values()) {
-                if (record.state == State.COMMITTED || record.state == State.ROLLED_BACK) {
+                if (record.state == State.COMMITTED || record.state == State.ROLLED_BACK
+                        || record.state == State.REFUNDED) {
                     continue;
                 }
                 builder.append(encode(record)).append('\n');
@@ -553,7 +687,11 @@ public final class ClaimJournal {
             String base = record.operationId + "\t" + record.owner + "\t"
                     + URLEncoder.encode(record.pointKey, "UTF-8")
                     + "\t" + record.lootTime + "\t" + record.cost + "\t" + record.state.name();
-            // 新账本字段仅在已知余额快照时追加，旧版本解析器仍可读取 6 列记录。
+            // 新账本字段仅在已知余额快照时追加，旧版本解析器仍可读取 6 列记录；
+            // 第 8 列（退款前余额快照）存在时必须同时写出第 7 列（未知写 NaN），保持列位稳定。
+            if (!Double.isNaN(record.balanceBeforeRefund)) {
+                return base + "\t" + record.balanceBefore + "\t" + record.balanceBeforeRefund;
+            }
             return Double.isNaN(record.balanceBefore) ? base
                     : base + "\t" + record.balanceBefore;
         } catch (java.io.UnsupportedEncodingException impossible) {
@@ -566,7 +704,7 @@ public final class ClaimJournal {
             return null;
         }
         String[] parts = line.split("\t");
-        if (parts.length != 6 && parts.length != 7) {
+        if (parts.length < 6 || parts.length > 8) {
             return null;
         }
         try {
@@ -579,9 +717,10 @@ public final class ClaimJournal {
             long lootTime = Long.parseLong(parts[3]);
             double cost = Double.parseDouble(parts[4]);
             State state = State.valueOf(parts[5]);
-            double balanceBefore = parts.length == 7 ? Double.parseDouble(parts[6]) : Double.NaN;
+            double balanceBefore = parts.length >= 7 ? Double.parseDouble(parts[6]) : Double.NaN;
+            double balanceBeforeRefund = parts.length == 8 ? Double.parseDouble(parts[7]) : Double.NaN;
             return new ClaimRecord(operationId, owner, pointKey, lootTime, cost,
-                    balanceBefore, state);
+                    balanceBefore, balanceBeforeRefund, state);
         } catch (Throwable malformed) {
             return null;
         }

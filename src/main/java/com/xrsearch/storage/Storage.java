@@ -168,6 +168,24 @@ public interface Storage {
         }
     }
 
+    /**
+     * P0-01：人工对账/恢复退款前先持久化 REFUNDING 意图（带退款前余额快照）。
+     * 只有返回 true 的调用方获得唯一退款权；默认实现无持久日志直接成功，兼容外部 Storage。
+     */
+    default void markClaimRefundingAsync(String operationId, double balanceBeforeRefund,
+                                         Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    /** P0-01：退款成功后写入 REFUNDED 终态。 */
+    default void markClaimRefundedAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
     default void commitClaimAsync(String operationId, long lootTime, Consumer<Boolean> callback) {
         if (callback != null) {
             callback.accept(Boolean.TRUE);
@@ -203,6 +221,16 @@ public interface Storage {
     }
 
     default boolean markClaimAwardedNow(String operationId) {
+        return true;
+    }
+
+    /** P0-01 同步入口：持久化 REFUNDING 意图并取得唯一退款权；服务器线程必须失败关闭。 */
+    default boolean markClaimRefundingNow(String operationId, double balanceBeforeRefund) {
+        return true;
+    }
+
+    /** P0-01 同步入口：写入 REFUNDED 终态；服务器线程必须失败关闭。 */
+    default boolean markClaimRefundedNow(String operationId) {
         return true;
     }
 

@@ -709,6 +709,29 @@ public final class YamlStorage implements Storage {
         markClaimAsync(operationId, ClaimJournal.State.AWARDED, callback);
     }
 
+    @Override
+    public void markClaimRefundingAsync(final String operationId, final double balanceBeforeRefund,
+                                        final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefunding(operationId, balanceBeforeRefund));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefunded(operationId));
+            }
+        }, callback);
+    }
+
     private void markClaimAsync(final String operationId, final ClaimJournal.State state,
                                 final Consumer<Boolean> callback) {
         runJournalTask(new java.util.concurrent.Callable<Boolean>() {
@@ -776,6 +799,22 @@ public final class YamlStorage implements Storage {
             return false;
         }
         return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
+    }
+
+    @Override
+    public boolean markClaimRefundingNow(final String operationId, final double balanceBeforeRefund) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefunding(operationId, balanceBeforeRefund);
+    }
+
+    @Override
+    public boolean markClaimRefundedNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefunded(operationId);
     }
 
     @Override

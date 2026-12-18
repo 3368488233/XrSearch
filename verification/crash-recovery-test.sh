@@ -2,7 +2,8 @@
 # P0-01/P0-02/P1-01 真实进程 kill -9 + 重启恢复验证。
 # 覆盖：真实 Vault 扣费前崩溃不误退款、真实扣费后 PAID 前崩溃（余额差不足以退款 -> 人工对账）、
 # Vault 缺失保留未决、退款 false/异常可重试、恢复前二次崩溃、NaN 余额快照不误退款、
-# 外部交易造成余额不匹配不误退款、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
+# 外部交易造成余额不匹配不误退款、人工对账 16 线程并发只退款一次、REFUNDING 落盘后
+# deposit 成功但 REFUNDED 终态前崩溃不重复加款、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -195,6 +196,54 @@ stage_external_tx() {
   echo "  结果: 外部交易不误判、不退款、未决保留 -> 管理员核销一次 净损失=0.0"
 }
 
+# P0-01：真实扣费后崩溃 + 16 线程并发人工退款（/xrs claims refund）只允许一次 Vault.deposit。
+stage_admin_concurrent() {
+  local stage="admin_concurrent"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (真实扣费后 SIGKILL + 16 线程并发人工退款) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 并发对账场景初始余额异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "concurrent-refund" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "concurrentWins=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 并发退款成功次数不为 1"; return 1; }
+  grep -q "depositCalls=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 并发退款 deposit 次数不为 1"; return 1; }
+  grep -q "adminRefunds=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 并发退款次数不为 1"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 并发退款后净损失非 0"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 并发对账净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复退款"; return 1; }
+  grep -q "adminRefunds=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复发生重复退款"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: 16 线程并发人工退款仅 1 次生效 余额=100.0 净损失=0.0 无重复退款/发奖"
+}
+
+# P0-01：REFUNDING 已落盘、deposit 成功一次但 REFUNDED 终态未写即 SIGKILL ->
+# 重启只核对余额/回执补写终态，不得再次加款，重复恢复也不得重复退款。
+stage_refunding_crash() {
+  local stage="refunding_crash"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (REFUNDING 落盘 + deposit 成功 + REFUNDED 终态前 SIGKILL) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] REFUNDING 场景初始余额异常"; return 1; }
+  local pid
+  pid=$(kill_at_ready "$dir" recover "$stage" "hold-after-refunding-deposit" "$LOG_DIR/$stage-hold.log") || return 1
+  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (REFUNDING 已落盘且 deposit 已成功一次)"
+  grep "RECOVER_READY" "$LOG_DIR/$stage-hold.log" || true
+  grep -q "state=REFUNDING" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未持久化 REFUNDING 状态"; return 1; }
+  grep -q "balance=100.0" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] deposit 成功后余额异常"; return 1; }
+  grep -q "depositCalls=1" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] hold 阶段 deposit 次数异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] REFUNDING 恢复后余额异常"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] REFUNDING 恢复再次调用 deposit"; return 1; }
+  grep -q "adminRefunds=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] REFUNDING 恢复被计为新增退款"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] REFUNDING 恢复净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复重复加款"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: REFUNDING 崩溃恢复只核对补写终态 余额=100.0 净损失=0.0 无重复退款/发奖"
+}
+
 # 回归：已揭示(AWARDED)/已提交(COMMITTED) 不退款、不重复发奖，冷确恢复正确。
 stage_awarded_or_committed() {
   local stage="$1" expect_balance="$2"
@@ -227,6 +276,8 @@ run_case refund_fail_throw stage_refund_fail refund_fail_throw refund-throw
 run_case second_crash stage_second_crash
 run_case nan_balance stage_nan_balance
 run_case external_tx stage_external_tx
+run_case admin_concurrent stage_admin_concurrent
+run_case refunding_crash stage_refunding_crash
 run_case after_reveal stage_awarded_or_committed after_reveal 87.5
 run_case after_commit stage_awarded_or_committed after_commit 87.5
 

@@ -1,0 +1,499 @@
+package com.xrsearch.storage;
+
+import com.xrsearch.XrSearchContext;
+import com.xrsearch.hook.VaultHook;
+import com.xrsearch.search.SearchManager;
+import com.xrsearch.testsupport.FakeBukkit;
+import com.xrsearch.testsupport.TestFixtures;
+import org.bukkit.OfflinePlayer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * P0-01（第五轮评审阻断项）：人工对账的并发互斥与持久化退款状态机。
+ * <p>
+ * 覆盖四条验收边界：
+ * <ol>
+ *   <li>同一 operationId 并发 16 次 {@code resolveReconciliation(refund=true)} 时 Vault deposit 恰好 1 次；</li>
+ *   <li>REFUNDED 终态写入失败（WAL hook 抛错）后记录保持持久化 REFUNDING，重试只核对余额补写终态，不得二次 deposit；</li>
+ *   <li>deposit 成功但 REFUNDED 终态未落盘时“崩溃”，重启恢复只能核对余额/回执后补写终态，绝不再次加款；</li>
+ *   <li>并发 refund / writeoff 只有一方成功，另一方失败且不产生任何经济副作用。</li>
+ * </ol>
+ */
+class ReconciliationConcurrencyTest {
+
+    private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-000000000123");
+    private static final String POINT_KEY = "world:20:64:20";
+
+    @BeforeEach
+    void boot() {
+        FakeBukkit.install();
+        FakeBukkit.scheduler().clear();
+        clearVault();
+        VaultHook.setDebitVerifier(null);
+        VaultHook.setRefundVerifier(null);
+    }
+
+    @AfterEach
+    void stop() {
+        VaultHook.setDebitVerifier(null);
+        VaultHook.setRefundVerifier(null);
+        clearVault();
+        FakeBukkit.uninstall();
+    }
+
+    /**
+     * 模拟已进入扣费但尚未收到 PAID 回执的未决记录：扣费前余额 100，扣除 12.5 后余额 87.5，
+     * WAL 停留在 WITHDRAWING（真实崩溃窗口的磁盘状态）。
+     */
+    private static String seedWithdrawing(Storage storage, double balanceBefore, double cost) {
+        String op = "recon-" + UUID.randomUUID();
+        assertTrue(storage.beginClaimNow(op, OWNER, POINT_KEY, System.currentTimeMillis(), cost),
+                "WAL 必须成功写入 BEGIN");
+        assertTrue(storage.markClaimWithdrawingNow(op, balanceBefore), "WAL 必须成功写入 WITHDRAWING");
+        return op;
+    }
+
+    @Test
+    void concurrentRefundDepositsExactlyOnce(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        final int threads = 16;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        final CountDownLatch ready = new CountDownLatch(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(threads);
+        final AtomicInteger succeeded = new AtomicInteger();
+        final List<Throwable> failures = Collections.synchronizedList(new ArrayList<Throwable>());
+        for (int i = 0; i < threads; i++) {
+            final String actor = "admin-" + i;
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        if (manager.resolveReconciliation(op, true, actor)) {
+                            succeeded.incrementAndGet();
+                        }
+                    } catch (Throwable failure) {
+                        failures.add(failure);
+                    } finally {
+                        done.countDown();
+                    }
+                }
+            });
+        }
+        try {
+            assertTrue(ready.await(10L, TimeUnit.SECONDS), "并发线程必须全部就绪");
+            start.countDown();
+            assertTrue(done.await(30L, TimeUnit.SECONDS), "并发对账必须在超时前结束");
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertTrue(failures.isEmpty(), "并发对账不得抛出异常: " + failures);
+        assertEquals(1, succeeded.get(), "同一 operationId 只能有一个线程完成退款");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "Vault deposit 必须恰好 1 次");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D, "余额只能加回一次");
+        assertTrue(storage.pendingClaims().isEmpty(), "退款终态后不得残留未决记录");
+        assertTrue(manager.pendingReconciliations().isEmpty(), "退款终态后不得残留对账队列项");
+        assertFalse(manager.resolveReconciliation(op, true, "late-admin"), "已终态记录不得重复退款");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        storage.close();
+    }
+
+    @Test
+    void terminalStateWriteFailureRetriesWithoutSecondDeposit(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        replaceJournal(plugin.getStorage(), dir, "REFUNDED");
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "REFUNDED 终态写入失败时不得报告对账成功");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses,
+                "退款资金动作只允许发生一次");
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        assertEquals(1, pending.size(), "终态写入失败必须保留未决记录");
+        assertEquals("REFUNDING", pending.get(0).state.name(),
+                "调用 Vault.deposit 前必须先持久化 REFUNDING 意图，终态失败后必须停留在 REFUNDING");
+        assertTrue(manager.isPendingReconciliation(op), "未终态记录仍需留在人工对账队列");
+
+        // 管理员重试：只能通过持久化状态/余额快照核对出“已退款”，补写终态，不得再次 deposit。
+        assertTrue(manager.resolveReconciliation(op, true, "admin"), "重试应补写 REFUNDED 终态");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "重试不得第二次调用 deposit");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D, "余额不得被重复加款");
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertFalse(manager.resolveReconciliation(op, true, "admin"), "终态后再次对账必须被拒绝");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        storage.close();
+    }
+
+    @Test
+    void crashAfterDepositBeforeTerminalStateDoesNotRefundAgainOnRestart(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        replaceJournal(plugin.getStorage(), dir, "REFUNDED");
+        Storage storage = plugin.getStorage();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        assertFalse(plugin.getSearchManager().resolveReconciliation(op, true, "admin"));
+        assertEquals(100.0D, readBalance(balance), 0.0001D,
+                "模拟 deposit 已成功但 REFUNDED 终态未落盘");
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+        storage.close(); // 模拟进程在补写终态前崩溃，只剩 WAL 磁盘状态
+
+        installVault(balance);
+        XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        SearchManager manager = reopened.getSearchManager();
+        assertEquals(1, manager.recoverPendingClaims(),
+                "重启恢复必须识别 REFUNDING 并核对已退款后补写终态");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "重启恢复不得对已退款的 REFUNDING 记录再次加款");
+        assertEquals(100.0D, readBalance(balance), 0.0001D, "重启后余额不得再次增加");
+        assertTrue(reopened.getStorage().pendingClaims().isEmpty(), "终态补写后不得残留未决记录");
+        assertEquals(0, manager.recoverPendingClaims(), "二次恢复不得产生任何动作");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertFalse(manager.resolveReconciliation(op, true, "admin"), "终态记录不得被管理员再次退款");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        reopened.getStorage().close();
+    }
+
+    @Test
+    void concurrentRefundAndWriteoffOnlyOneWins(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        final int perKind = 8;
+        final int threads = perKind * 2;
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        final CountDownLatch ready = new CountDownLatch(threads);
+        final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch done = new CountDownLatch(threads);
+        final AtomicInteger refundWins = new AtomicInteger();
+        final AtomicInteger writeoffWins = new AtomicInteger();
+        final List<Throwable> failures = Collections.synchronizedList(new ArrayList<Throwable>());
+        for (int i = 0; i < threads; i++) {
+            final boolean refund = i < perKind;
+            final String actor = (refund ? "refund-admin-" : "writeoff-admin-") + i;
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        if (manager.resolveReconciliation(op, refund, actor)) {
+                            if (refund) {
+                                refundWins.incrementAndGet();
+                            } else {
+                                writeoffWins.incrementAndGet();
+                            }
+                        }
+                    } catch (Throwable failure) {
+                        failures.add(failure);
+                    } finally {
+                        done.countDown();
+                    }
+                }
+            });
+        }
+        try {
+            assertTrue(ready.await(10L, TimeUnit.SECONDS));
+            start.countDown();
+            assertTrue(done.await(30L, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertTrue(failures.isEmpty(), "并发 refund/writeoff 不得抛出异常: " + failures);
+        assertEquals(1, refundWins.get() + writeoffWins.get(),
+                "同一 operationId 的 refund/writeoff 只能有一个成功");
+        assertTrue(storage.pendingClaims().isEmpty(), "胜出方处理后不得残留未决记录");
+        if (refundWins.get() == 1) {
+            assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                    "退款胜出时 deposit 恰好 1 次");
+            assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+            assertEquals(100.0D, readBalance(balance), 0.0001D);
+        } else {
+            assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                    "核销胜出时不得调用 deposit");
+            assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+            assertEquals(87.5D, readBalance(balance), 0.0001D);
+        }
+        assertFalse(manager.resolveReconciliation(op, true, "late-admin"));
+        assertFalse(manager.resolveReconciliation(op, false, "late-admin"));
+        storage.close();
+    }
+
+    @Test
+    void refundingIntentWriteFailureNeverCallsDeposit(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        replaceJournal(plugin.getStorage(), dir, "REFUNDING");
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        // REFUNDING 意图没有成功落盘：绝不能调用 Vault.deposit，记录必须保持原状态。
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "REFUNDING 意图未持久化时不得调用 deposit");
+        assertEquals(87.5D, readBalance(balance), 0.0001D, "未取得唯一退款权时余额不得变化");
+        List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        assertEquals(1, pending.size());
+        assertEquals("WITHDRAWING", pending.get(0).state.name(), "意图写失败必须保持 WITHDRAWING 原状态");
+
+        // WAL 恢复后重试：此时才持久化 REFUNDING、退款并写终态。
+        assertTrue(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        storage.close();
+    }
+
+    @Test
+    void depositFailureAfterRefundingKeepsIntentAndRecoveryRetriesOnce(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name(),
+                "deposit 失败后必须保留 REFUNDING 意图而不是回滚到 WITHDRAWING");
+        assertFalse(manager.resolveReconciliation(op, false, "admin"),
+                "REFUNDING 状态不得被核销回滚，避免丢失已发起的退款意图");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+
+        // 余额仍等于退款前快照 => 明确未退款；恢复线程重试恰好一次 deposit 并写终态。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        assertEquals(1, manager.recoverPendingClaims(), "恢复线程必须接管 REFUNDING 记录");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertEquals(0, manager.recoverPendingClaims());
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "二次恢复不得重复加款");
+        storage.close();
+    }
+
+    @Test
+    void unknownRefundingSnapshotWaitsForProviderReceipt(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        // 退款前余额快照读取失败（NaN）且第一次 deposit 未成功 => REFUNDING + NaN 快照。
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = true;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        ClaimJournal.ClaimRecord pending = storage.pendingClaims().get(0);
+        assertEquals("REFUNDING", pending.state.name());
+        assertTrue(Double.isNaN(pending.balanceBeforeRefund), "余额读取失败时应持久化 NaN 快照");
+
+        // 无回执、快照未知：保持未决，既不自动退款也不写终态。
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = false;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "未知余额不得盲目重试 deposit");
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 管理员/恢复只能依赖 provider 幂等回执变更状态：回执 TRUE => 补写终态且不再加款。
+        VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+            @Override
+            public Boolean refunded(String operationId) {
+                return Boolean.TRUE;
+            }
+        });
+        assertTrue(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "回执确认已退款不得再次 deposit");
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        storage.close();
+    }
+
+    @Test
+    void providerReceiptFalseAllowsExactlyOneRetryDeposit(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = true;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertTrue(Double.isNaN(storage.pendingClaims().get(0).balanceBeforeRefund));
+
+        // provider 明确回执“未退款”：允许重试一次 deposit；之后终态落盘，后续恢复不再加款。
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = false;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+            @Override
+            public Boolean refunded(String operationId) {
+                return Boolean.FALSE;
+            }
+        });
+        assertTrue(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertEquals(0, manager.recoverPendingClaims());
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        storage.close();
+    }
+
+    // ------------------------------------------------------------------
+    // 测试辅助（与 PaymentRecoveryAtomicityTest 相同语义，保持两个测试类彼此独立）
+    // ------------------------------------------------------------------
+
+    private static void installVault(Path balanceFile) throws Exception {
+        PaymentRecoveryAtomicityTest.FakeVault.balanceFile = balanceFile;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        PaymentRecoveryAtomicityTest.FakeVault.withdrawOk = true;
+        PaymentRecoveryAtomicityTest.FakeVault.withdrawThrowsAfterDebit = false;
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = false;
+        PaymentRecoveryAtomicityTest.FakeVault.withdrawCalls = 0;
+        PaymentRecoveryAtomicityTest.FakeVault.depositCalls = 0;
+        PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses = 0;
+        Method getBalance = PaymentRecoveryAtomicityTest.FakeVault.class.getMethod(
+                "getBalance", OfflinePlayer.class);
+        Method has = PaymentRecoveryAtomicityTest.FakeVault.class.getMethod(
+                "has", OfflinePlayer.class, double.class);
+        Method withdraw = PaymentRecoveryAtomicityTest.FakeVault.class.getMethod(
+                "withdrawPlayer", OfflinePlayer.class, double.class);
+        Method deposit = PaymentRecoveryAtomicityTest.FakeVault.class.getMethod(
+                "depositPlayer", OfflinePlayer.class, double.class);
+        Method success = PaymentRecoveryAtomicityTest.Response.class.getMethod("transactionSuccess");
+        setStatic("economy", new PaymentRecoveryAtomicityTest.FakeVault());
+        setStatic("getBalance", getBalance);
+        setStatic("has", has);
+        setStatic("withdraw", withdraw);
+        setStatic("deposit", deposit);
+        setStatic("success", success);
+    }
+
+    private static void clearVault() {
+        try {
+            setStatic("economy", null);
+            setStatic("getBalance", null);
+            setStatic("has", null);
+            setStatic("withdraw", null);
+            setStatic("deposit", null);
+            setStatic("success", null);
+        } catch (Throwable ignored) {
+            // ignore
+        }
+    }
+
+    private static void setStatic(String name, Object value) throws Exception {
+        Field field = VaultHook.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(null, value);
+    }
+
+    private static void writeBalance(Path file, double value) throws Exception {
+        Files.write(file, (Double.toString(value) + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static double readBalance(Path file) throws Exception {
+        return Double.parseDouble(new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim());
+    }
+
+    /** 注入 REFUNDED 终态写失败（模拟 WAL 在资金动作之后落盘失败）。 */
+    private static ClaimJournal replaceJournal(Storage storage, Path dataDir, final String failState)
+            throws Exception {
+        Field field = YamlStorage.class.getDeclaredField("claimJournal");
+        field.setAccessible(true);
+        ClaimJournal old = (ClaimJournal) field.get(storage);
+        if (old != null) {
+            old.close();
+        }
+        File file = dataDir.resolve("claims.journal").toFile();
+        Constructor<ClaimJournal> ctor = ClaimJournal.class.getDeclaredConstructor(
+                File.class, Logger.class, Consumer.class);
+        ctor.setAccessible(true);
+        // 只对目标状态注入“一次”写盘失败，模拟可恢复的瞬时磁盘故障；重试时 WAL 已恢复可用。
+        final java.util.concurrent.atomic.AtomicBoolean fired =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        Consumer<String> hook = new Consumer<String>() {
+            @Override
+            public void accept(String operation) {
+                if (operation != null && operation.contains(failState)
+                        && fired.compareAndSet(false, true)) {
+                    throw new IllegalStateException("injected WAL failure: " + operation);
+                }
+            }
+        };
+        ClaimJournal journal = ctor.newInstance(file, null, hook);
+        field.set(storage, journal);
+        return journal;
+    }
+}

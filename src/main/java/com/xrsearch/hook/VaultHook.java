@@ -155,10 +155,48 @@ public final class VaultHook {
     }
 
     private static volatile DebitVerifier debitVerifier;
+    private static volatile RefundVerifier refundVerifier;
+
+    /**
+     * P0-01 可选的经济 provider 退款回执校验器。
+     * <p>
+     * 与 {@link DebitVerifier} 对称：支持幂等/交易号的 provider 可以在 REFUNDING 记录恢复时
+     * 明确回答“这笔退款是否已经到账”。回答 TRUE 表示允许直接补写 REFUNDED 终态而不再次加款；
+     * 回答 FALSE 表示明确未退款，才允许重试一次 deposit；返回 null 时退回余额快照比对或保持未决。
+     */
+    public interface RefundVerifier {
+        /**
+         * @param operationId XrSearch 领奖 operationId（同一次领取全局唯一）
+         * @return {@link Boolean#TRUE} 已退款 / {@link Boolean#FALSE} 未退款 / {@code null} 无法确认
+         */
+        Boolean refunded(String operationId);
+    }
 
     /** 安装/清除 provider 回执校验器（传 null 表示仅使用 Vault 标准接口）。 */
     public static void setDebitVerifier(DebitVerifier verifier) {
         debitVerifier = verifier;
+    }
+
+    /** 安装/清除退款回执校验器（P0-01，传 null 表示仅使用余额快照核对）。 */
+    public static void setRefundVerifier(RefundVerifier verifier) {
+        refundVerifier = verifier;
+    }
+
+    /**
+     * 查询 provider 侧是否已退款。没有校验器、或校验器无法回答时返回 {@code null}，
+     * 调用方必须按“未知”处理并退回余额快照对比，仍无法确认时保持 REFUNDING 未决。
+     */
+    public static Boolean verifyRefunded(String operationId) {
+        RefundVerifier verifier = refundVerifier;
+        if (verifier == null || operationId == null) {
+            return null;
+        }
+        try {
+            return verifier.refunded(operationId);
+        } catch (Throwable failure) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:refundVerifier", failure);
+            return null;
+        }
     }
 
     /**

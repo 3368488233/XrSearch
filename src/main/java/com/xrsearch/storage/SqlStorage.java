@@ -1312,6 +1312,27 @@ public final class SqlStorage implements Storage {
         markClaimStateAsync(operationId, ClaimJournal.State.AWARDED, callback);
     }
 
+    @Override
+    public void markClaimRefundingAsync(final String operationId, final double balanceBeforeRefund,
+                                        final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.markRefunding(operationId, balanceBeforeRefund));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.markRefunded(operationId));
+            }
+        }, callback);
+    }
+
     private void markClaimStateAsync(final String operationId, final ClaimJournal.State state,
                                      final Consumer<Boolean> callback) {
         runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
@@ -1379,6 +1400,22 @@ public final class SqlStorage implements Storage {
             return false;
         }
         return claimJournal.mark(operationId, ClaimJournal.State.AWARDED);
+    }
+
+    @Override
+    public boolean markClaimRefundingNow(final String operationId, final double balanceBeforeRefund) {
+        if (isServerThread()) {
+            return false;
+        }
+        return claimJournal.markRefunding(operationId, balanceBeforeRefund);
+    }
+
+    @Override
+    public boolean markClaimRefundedNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
+        return claimJournal.markRefunded(operationId);
     }
 
     @Override

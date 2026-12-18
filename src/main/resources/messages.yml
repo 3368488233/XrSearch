@@ -35,7 +35,7 @@ claims:
   list-header: '&b待人工对账的领奖记录 &7(共 %count% 条)'
   list-empty: '&a当前没有待人工对账的领奖记录。'
   list-line: '&8- &e%op% &7玩家 &f%player% &7点位 &f%point% &7金额 &f%cost% &7扣费前余额 &f%before%'
-  refund-ok: '&a已确认扣费并退款一次，WAL 已回滚: &e%op%'
+  refund-ok: '&a已确认扣费并退款一次，WAL 已写入 REFUNDED 终态: &e%op%'
   writeoff-ok: '&a已核销（不退款）并回滚 WAL: &e%op%'
   failed: '&c对账未完成（记录保持未决，可重试）: &e%op%'
 

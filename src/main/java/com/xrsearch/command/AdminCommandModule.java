@@ -147,7 +147,9 @@ class AdminCommandModule extends CommandModuleSupport {
      * <p>
      * 用法：{@code /xrs claims list}、{@code /xrs claims refund <operationId>}、
      * {@code /xrs claims writeoff <operationId>}。退款会走 Vault 并只执行一次，
-     * 退款失败或 Vault 未启用时记录保持未决，可安全重试。
+     * 退款失败或 Vault 未启用时记录保持未决，可安全重试。P0-01 起对账由持久化状态机驱动：
+     * 同一 operationId 的并发命令与启动恢复共用 per-operation 原子互斥标记，先落盘
+     * REFUNDING 意图再调用 Vault，成功后写 REFUNDED 终态；重复/并发调用不会重复退款。
      */
     public void claims(final CommandSender sender, String[] args, String sub) {
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
