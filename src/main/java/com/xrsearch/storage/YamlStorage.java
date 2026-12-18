@@ -684,7 +684,19 @@ public final class YamlStorage implements Storage {
 
     @Override
     public void markClaimWithdrawingAsync(final String operationId, final Consumer<Boolean> callback) {
-        markClaimAsync(operationId, ClaimJournal.State.WITHDRAWING, callback);
+        markClaimWithdrawingAsync(operationId, Double.NaN, callback);
+    }
+
+    @Override
+    public void markClaimWithdrawingAsync(final String operationId, final double balanceBefore,
+                                          final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markWithdrawing(operationId, balanceBefore));
+            }
+        }, callback);
     }
 
     @Override
@@ -739,10 +751,15 @@ public final class YamlStorage implements Storage {
 
     @Override
     public boolean markClaimWithdrawingNow(final String operationId) {
+        return markClaimWithdrawingNow(operationId, Double.NaN);
+    }
+
+    @Override
+    public boolean markClaimWithdrawingNow(final String operationId, final double balanceBefore) {
         if (ServerThreads.isServerThread()) {
             return false;
         }
-        return claimJournal != null && claimJournal.mark(operationId, ClaimJournal.State.WITHDRAWING);
+        return claimJournal != null && claimJournal.markWithdrawing(operationId, balanceBefore);
     }
 
     @Override

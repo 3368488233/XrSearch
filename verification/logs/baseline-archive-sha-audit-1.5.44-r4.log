@@ -1,0 +1,33 @@
+# 1.5.44 r4 评审源码归档 SHA-256 审计记录
+评审提示词目标：dda113ad91c47eb1dd339a3a47f90d0b340a1454f4aa7c9b1b20565d48255d58（默认分支 master，版本 1.5.44）
+本地仓库基线：be5e958276995ec1c626f0d7613624940ebfb9d8（版本 1.5.44）；评审原始归档字节未随仓库或提示词提供。
+
+## 1. GitHub codeload 归档实际下载计算（2026-12-18，curl -sSL -A XrSearch-audit/1.0）
+命令模板：curl -sSL -A "XrSearch-audit/1.0" "https://codeload.github.com/3368488233/XrSearch/<ext>/<commit>" -o "<file>"; sha256sum "<file>"
+2e773d0.tar.gz  a4677eee0b22b090ea39aa816cf83d773f0073df9bff6a72b43e88a002ce069d
+2e773d0.zip     fc571ae5370e17465809f52e7bbb823c909b54e9c41af36c37c68d067e7456fe
+46609fc.tar.gz  072f9a6ec54f57d1a3bb9bd5eda79921ff39bef382a7fddea8e8eacb21ce6d7d
+46609fc.zip     116ab6e5ef065c0b280ab662888311ecd091c39eea3f49766787313fd7248def
+b56a23b.tar.gz  02a840cd50a3534a9f1cc6f750e7311d4d1b0322d0d2291d45193980fcb3ea95
+b56a23b.zip     dbd6cca539d7bd5583f94e7a678aeb57b67ee90b1357aa665dbe90e4037e6a62
+cb8ca65.tar.gz  8d8a334d84c1674be7076015bc0a9d0eae84f92ab5dcb9c7041459f16860d6d4
+cb8ca65.zip     ee507e83accf0871ad30f25550fa5dcc52c169e8b11b787b8596b5fcbd718a82
+be5e958.tar.gz  3dd92961afe55fa5c25ed295e903eefb96f99307c298e889c3a4334870eaf93e
+be5e958.zip     0431dec9bb425a577d4ec68d94ba714c6dc0799a45f61e8f65d18100b5cbb890
+0b5265d.tar.gz  21f0c1829f51c680af5a1ee8af4c3a882a4e9bec14687e31be9f26feae8df290
+0b5265d.zip     1bf476a7ba881a7b10d144f42ffa308ea077d688dd87269801b6e399cb2c57b6
+4b3ae7c.zip     9b3dbcde373c3b7cc20f0b28f1b3d57ca41282608f6b2e1e4a53fdeb1154edf7
+931f3f7.zip     167a1b0793e898f1de92512455b9335f30f50d93584fdbb20412d0a47441d746
+8862f40.zip     d7b89aeee5cdcce1adce879fb5110987cc5bbf35a72bdff7e094ff602ee0347c
+ef7b7ee.zip     d9416b5d6b8fb3388bc35659a2a11c3a86d6d6305115019af559dff5be7a0524
+36f5984.zip     711e111501ca44c1047acfe711d3428cb288d474969ada7b158ef1302c0ae1e7
+86fb473.zip     aed0a9a1306ada2f6c7ee41d427139919d317f5a2048193837464c622b01f402
+6ffb668.zip     9eb68b85c3aadd293ce5618247ef4acc38e28e039aee72ecbf22203009e7dc9f
+ecc6917.zip     589dd2b9550f589f777624a52052a6368424436347610ffdfc89553b65817813
+
+## 2. 全提交 git archive 打包变体穷举
+对 `git rev-list --all` 的 45 个提交，逐个生成 zip / tar / gzip -n(tar.gz) / gzip(tar.gz) 四种格式，并测试空前缀及 XrSearch-master/、XrSearch-1.5.44/、XrSearch-<short>/、XrSearch-<full>/、XrSearch/ 六种顶层前缀，共 45×4×6=1080 份字节流计算 SHA-256。
+实际结果：FOUND []，无任何一份等于 dda113ad91c47eb1dd339a3a47f90d0b340a1454f4aa7c9b1b20565d48255d58。
+
+## 3. 结论与边界
+公开 GitHub codeload、git archive 多格式/多前缀及仓库全部 45 个历史提交均无法复现提示词中的归档哈希。SHA-256 依赖原始归档字节（打包工具、文件排序、时间戳、顶层目录名等），在评审原始归档文件未提供的情况下无法逆向或伪造出同一字节。仓库可确认的事实：版本号与 pom.xml/plugin.yml/build.sh 均为 1.5.44，基线提交为 be5e958276995ec1c626f0d7613624940ebfb9d8，其后所有提交均可在 git log 复核；本项以完整审计记录交付，不宣称已复现该哈希。

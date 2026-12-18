@@ -18,7 +18,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 可选挂钩：Vault、PlaceholderAPI、ItemsAdder、CraftEngine、WorldGuard、WorldEdit
 - 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
 - 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
-- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；Vault 不可用/退款失败保留未决记录，启动后重试退款，重复恢复不重复退款或发奖
+- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志）；恢复时先比对当前余额区分“未扣费/已扣费/状态未知”，未扣费直接回滚不退款，已扣费或未知状态仅在 Vault 启用且退款回执明确成功后回滚，Vault 不可用/退款失败保留未决重试，重复恢复不重复退款或发奖
 - 同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()`、`LootTable.save(File)` 在服务器主线程/区域线程立即拒绝且不执行文件 IO，热重载统一使用 `reloadAllAsync`
 - 多语言消息：`messages.yml` 支持颜色与占位符
 
@@ -34,7 +34,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 | Paper | 26.4 RC2 | 实机启动、4 条命令与网页编辑器启动；2026-12-17 复验重载与关服通过（Java 25） |
 | 其它版本 | 1.12.2 ~ 1.21.x 等 | 代码通过统一兼容层与最小反射接口设计支持；本轮仓库内没有逐版本实机日志，**不作为已验证声明** |
 
-说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（210 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
+说明：不同服务端版本的材质名、附魔名、音效与事件签名差异由 `Compat` 统一处理；1.8 服务端不支持的特性会自动跳过或使用等价实现。Java 8/17/21/25 的构建与 `mvn -B verify` 已在本地矩阵验证（216 tests；JDK 25 使用 JaCoCo 0.8.14，`--release 8` 锁定 Java 8 API）；26.x 实机使用 Java 25，1.16.5 实机使用 Java 11。
 
 ## 构建
 
@@ -71,7 +71,7 @@ mvn clean package
 
 远端 Actions 实测：CI run `50078279068`（head `1d696f0`）已完成，JDK 8/17/21/25、quality、server-matrix 共 6 个 job 的 conclusion 均为 success；此前暴露的 `release.yml` 步骤名冒号 YAML 解析错误与 PaperMC API 缺 `User-Agent` 导致的 403 已分别修复并纳入该通过 run。Release 工作流首次门禁发布已通过：当时 `v1.5.44` tag（解引用 `cb8ca65`）触发 Release run `50081236375`，`test`（JDK 8/17/21/25）、`quality`（Checkstyle/SpotBugs/OSV/JaCoCo/许可证）与 `release` 共 6 个 job 的 conclusion 均为 success，`release` job 自动更新 Release 正文源提交为 `cb8ca65` 并覆盖上传 `XrSearch-1.5.44.jar`（首次资产 SHA-256 `86cd42baed449ce07c8ad17d4350e5ee84ec235f4ab9fbb29f1394daef437dc9`）；下载后 `sha256sum -c` 通过。随后 `v1.5.44` tag 已与最终 `master` 对齐（包含全部文档与 CI 健壮性提交）并重新触发 Release 工作流；当前 Release 正文源提交、run ID 与资产 SHA-256 以 GitHub Release / Actions 页面为准，首次记录见 `verification/logs/release-verify-1.5.44.txt` 与 `verification/logs/github-actions-1.5.44.txt`。
 
-2026-12-18 第三轮整改（P0-01/P0-02/P2-01）的本地验收结果见 [VERIFICATION.md](VERIFICATION.md) 顶部“2026-12-18 第三轮整改验收”小节与 `verification/logs/*-r3*`（4 JDK 矩阵 210 tests、quality/OSV、许可证、崩溃恢复 7 场景、四服务端矩阵）。
+2026-12-18 第三轮（P0-01/P0-02/P2-01）与第四轮 r4 补齐闭环的本地验收结果见 [VERIFICATION.md](VERIFICATION.md) 顶部“2026-12-18 第四轮 r4 补齐闭环验收”小节与 `verification/logs/*-r4*`（4 JDK 矩阵 216 tests、quality/OSV、许可证、崩溃恢复 8 场景、四服务端矩阵与真实 mineflayer 客户端开箱拾取重跑）。
 
 本地等价验证命令：
 

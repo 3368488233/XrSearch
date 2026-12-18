@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # P0-01/P0-02 真实进程 kill -9 + 重启恢复验证。
-# 覆盖：真实 Vault 扣费后 PAID 前崩溃净损失 0、Vault 缺失保留未决、退款 false/异常可重试、
-# 恢复前二次崩溃、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
+# 覆盖：真实 Vault 扣费前崩溃不误退款、真实 Vault 扣费后 PAID 前崩溃净损失 0、Vault 缺失保留未决、
+# 退款 false/异常可重试、恢复前二次崩溃、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -72,6 +72,22 @@ setup_and_kill() {
   pid=$(kill_at_ready "$dir" setup "$stage" "" "$LOG_DIR/$stage-setup.log") || return 1
   echo "  setup pid=$pid kill_signal=SIGKILL(kill -9) ready=1"
   grep "READY" "$LOG_DIR/$stage-setup.log" || true
+}
+
+# operationId 经济账本：WITHDRAWING 落盘但尚未真实扣费即强杀 -> 余额与扣费前一致，直接回滚不退款。
+stage_before_charge() {
+  local stage="before_charge"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (WITHDRAWING 落盘后、真实扣费前 SIGKILL) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=100.0" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 扣费前崩溃余额异常"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 未扣费崩溃发生误退款"; return 1; }
+  grep -q "recovered=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 未扣费崩溃未回滚未决记录"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  echo "  结果: 未扣费崩溃直接回滚不退款 余额=100.0 无重复退款/发奖"
 }
 
 # 真实扣费(WITHDRAWING，无 PAID) 后强杀 -> 退款一次，净损失 0，重复恢复不重复退款或发奖。
@@ -163,6 +179,7 @@ run_case() {
   fi
 }
 
+run_case before_charge stage_before_charge
 run_case after_charge charged_stage_basic after_charge
 run_case vault_missing stage_vault_missing
 run_case refund_fail_return stage_refund_fail refund_fail_return refund-return-false

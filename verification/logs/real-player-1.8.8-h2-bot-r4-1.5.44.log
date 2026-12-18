@@ -1,0 +1,185 @@
+# 1.5.44 r4 真实协议客户端（mineflayer，XrBot，客户端协议 1.8.8）连接 Paper 1.8.8 实机开箱拾取日志
+# 服务端：PaperSpigot 1.8.8（Java 8），XrSearch 1.5.44 H2，点位 world:-2157:4:-323 civilian。
+# 流程：右键点位箱子 -> 打开“民用物资箱”63 格 GUI -> 点击领取 arrowx4/iron_swordx1 到背包 -> 冷却拒绝 -> /xrs status 会话:0。
+# 注：/xrs link 与 /xrs status 探测因普通玩家权限默认关闭返回“你没有权限执行这个操作”，属预期权限行为，不影响开箱。
+
+2026-12-18T05:55:49.832Z LOGIN XrBot version 1.8.8
+2026-12-18T05:55:49.835Z MESSAGE XrBot joined the game
+2026-12-18T05:55:49.988Z SPAWN {"x":-2165.06377405575,"y":4,"z":-329.5903200903975}
+2026-12-18T05:55:50.405Z MESSAGE [Server: Opped XrBot]
+2026-12-18T05:55:50.405Z CHAT Server Opped XrBot]
+2026-12-18T05:55:50.683Z MESSAGE [Server: Teleported XrBot to -2156.5, 8.0, -320.5]
+2026-12-18T05:55:50.683Z CHAT Server Teleported XrBot to -2156.5, 8.0, -320.5]
+2026-12-18T05:55:51.489Z TARGET_BLOCK chest {"x":-2157,"y":4,"z":-323}
+2026-12-18T05:55:51.489Z ACTIVATE_BLOCK
+2026-12-18T05:55:51.589Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:55:51.590Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:55:51.679Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:55:51.679Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:55:51.987Z WINDOW_OPEN slots 63 title "\"§f民用物资箱\""
+2026-12-18T05:55:52.981Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:52.981Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:53.284Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:53.284Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:53.488Z SENT_LINK
+2026-12-18T05:55:53.580Z MESSAGE [XrSearch] 你没有权限执行这个操作。
+2026-12-18T05:55:53.580Z CHAT XrSearch 你没有权限执行这个操作。
+2026-12-18T05:55:53.582Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:53.583Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:53.789Z CLICK_SLOT 19 arrow x4
+2026-12-18T05:55:53.883Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:53.883Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:54.181Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:54.181Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:54.480Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:54.480Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:54.780Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:54.781Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:54.989Z SENT_STATUS
+2026-12-18T05:55:55.079Z MESSAGE [XrSearch] 你没有权限执行这个操作。
+2026-12-18T05:55:55.079Z CHAT XrSearch 你没有权限执行这个操作。
+2026-12-18T05:55:55.081Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:55.082Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:55.381Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:55.381Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:55.695Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:55.695Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:55.931Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:55.931Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:56.236Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:56.236Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:56.535Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:56.535Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:56.836Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:56.836Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:57.135Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:57.135Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:57.436Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:57.437Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:57.735Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:57.735Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:58.036Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:58.036Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:58.335Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:58.335Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:58.640Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:58.640Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:58.936Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:58.937Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:59.236Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:59.236Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:59.536Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:59.536Z CHAT Server The block couldn't be placed]
+2026-12-18T05:55:59.646Z CLICK_SLOT 21 iron_sword x1
+2026-12-18T05:55:59.836Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:55:59.836Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:00.137Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:00.137Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:00.434Z EVENT_WINDOW_CLOSE
+2026-12-18T05:56:00.436Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:00.436Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:00.545Z WINDOW_CLOSED
+2026-12-18T05:56:00.735Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:00.735Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:01.036Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:01.036Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:01.335Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:01.336Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:01.636Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:01.637Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:01.935Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:01.935Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:02.236Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:02.236Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:02.536Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:02.536Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:02.545Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:02.545Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:02.545Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:02.545Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:02.635Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分57秒 后可以再次搜刮。
+2026-12-18T05:56:02.635Z CHAT XrSearch 这个容器已经被搜刮过了，4分57秒 后可以再次搜刮。
+2026-12-18T05:56:02.835Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:02.835Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:03.136Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:03.136Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:03.436Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:03.436Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:03.735Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:03.735Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:04.099Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:04.099Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:04.340Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:04.340Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:04.630Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:04.630Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:04.961Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:04.961Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:05.061Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:05.061Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:05.065Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:05.066Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:05.160Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分54秒 后可以再次搜刮。
+2026-12-18T05:56:05.160Z CHAT XrSearch 这个容器已经被搜刮过了，4分54秒 后可以再次搜刮。
+2026-12-18T05:56:05.260Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:05.260Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:05.561Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:05.561Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:05.860Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:05.860Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:06.160Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:06.161Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:06.461Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:06.461Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:06.760Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:06.760Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:07.061Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:07.061Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:07.362Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:07.362Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:07.562Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:07.562Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:07.660Z MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:56:07.660Z CHAT XrSearch 正在读取容器状态...
+2026-12-18T05:56:07.661Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:07.661Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:07.761Z MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分52秒 后可以再次搜刮。
+2026-12-18T05:56:07.761Z CHAT XrSearch 这个容器已经被搜刮过了，4分52秒 后可以再次搜刮。
+2026-12-18T05:56:07.960Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:07.960Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:08.260Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:08.260Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:08.561Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:08.561Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:08.860Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:08.860Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:09.161Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:09.161Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:09.464Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:09.464Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:09.774Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:09.774Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:10.094Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:10.094Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:10.393Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:10.393Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:10.693Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:10.693Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:10.993Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:10.993Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:11.293Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:11.293Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:11.593Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:11.593Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:11.894Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:11.894Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:12.193Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:12.193Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:12.493Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:12.493Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:12.794Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:12.794Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:13.094Z MESSAGE [Server: The block couldn't be placed]
+2026-12-18T05:56:13.094Z CHAT Server The block couldn't be placed]
+2026-12-18T05:56:13.148Z SUMMARY {"opened":1,"clicks":2,"inventory":["arrowx4","iron_swordx1"]}
+2026-12-18T05:56:13.150Z END disconnect.quitting

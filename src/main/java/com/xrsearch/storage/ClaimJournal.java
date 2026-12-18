@@ -32,10 +32,11 @@ import java.util.logging.Logger;
 /**
  * 领奖/扣费写前日志（WAL，P0-01/P0-02）。
  * <p>
- * 状态机：BEGIN（已持久化占位与唯一 operationId）→ WITHDRAWING（即将/已经进入扣费，
- * 崩溃恢复必须按“可能已扣费”保守处理）→ PAID（扣费回执成功）→ AWARDED（首件奖励可见前
- * 已持久化）→ COMMITTED（冷却与一次性标记已提交）；任何未发奖的未决记录只能通过已确认的
- * 退款回执后回滚为 ROLLED_BACK。
+ * 状态机：BEGIN（已持久化占位与唯一 operationId）→ WITHDRAWING（持久化扣费前余额快照，
+ * 即将/已经进入扣费；恢复时结合余额区分“未扣费回滚 / 已扣费退款 / 无法确认保留重试”）
+ * → PAID（扣费回执成功）→ AWARDED（首件奖励可见前已持久化）→ COMMITTED（冷却与一次性
+ * 标记已提交）；任何未发奖的未决记录只有在确认未扣费或已收到退款成功回执后才回滚为
+ * ROLLED_BACK。
  * <p>
  * 线程模型：构造器只投递加载任务，不在调用线程读盘；所有读取、追加、force、压缩与原子
  * move 都只在本实例独占的单线程 I/O 执行器执行。同步公开方法仅供恢复线程/后台线程/测试
@@ -52,15 +53,23 @@ public final class ClaimJournal {
         public final String pointKey;
         public final long lootTime;
         public final double cost;
+        /** 扣费前余额快照（operationId 经济账本字段）；旧日志/未知余额为 NaN。 */
+        public final double balanceBefore;
         public final State state;
 
         ClaimRecord(String operationId, UUID owner, String pointKey, long lootTime,
                     double cost, State state) {
+            this(operationId, owner, pointKey, lootTime, cost, Double.NaN, state);
+        }
+
+        ClaimRecord(String operationId, UUID owner, String pointKey, long lootTime,
+                    double cost, double balanceBefore, State state) {
             this.operationId = operationId;
             this.owner = owner;
             this.pointKey = pointKey;
             this.lootTime = lootTime;
             this.cost = cost;
+            this.balanceBefore = balanceBefore;
             this.state = state;
         }
     }
@@ -225,7 +234,30 @@ public final class ClaimJournal {
             return true;
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                existing.lootTime, existing.cost, state);
+                existing.lootTime, existing.cost, existing.balanceBefore, state);
+        return appendInternal(next);
+    }
+
+    /**
+     * 进入扣费状态时持久化扣费前余额快照（operationId 账本）。仅允许从 BEGIN/更早状态推进；
+     * 已处于 WITHDRAWING/PAID 等后续状态时保持幂等，不覆盖已记录的快照。
+     */
+    private boolean doMarkWithdrawing(String operationId, double balanceBefore) {
+        if (operationId == null) {
+            return false;
+        }
+        ClaimRecord existing = latest.get(operationId);
+        if (existing == null || existing.state == State.COMMITTED
+                || existing.state == State.ROLLED_BACK) {
+            return existing != null && existing.state == State.COMMITTED;
+        }
+        if (existing.state.ordinal() > State.WITHDRAWING.ordinal()) {
+            return true;
+        }
+        double snapshot = existing.state == State.WITHDRAWING && !Double.isNaN(existing.balanceBefore)
+                ? existing.balanceBefore : balanceBefore;
+        ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
+                existing.lootTime, existing.cost, snapshot, State.WITHDRAWING);
         return appendInternal(next);
     }
 
@@ -241,7 +273,7 @@ public final class ClaimJournal {
             return true;
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                lootTime, existing.cost, State.COMMITTED);
+                lootTime, existing.cost, existing.balanceBefore, State.COMMITTED);
         return appendInternal(next);
     }
 
@@ -260,7 +292,7 @@ public final class ClaimJournal {
             return true;
         }
         return appendInternal(new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
-                existing.lootTime, existing.cost, State.ROLLED_BACK));
+                existing.lootTime, existing.cost, existing.balanceBefore, State.ROLLED_BACK));
     }
 
     private List<ClaimRecord> doPending() {
@@ -303,6 +335,18 @@ public final class ClaimJournal {
             @Override
             public Boolean call() {
                 return Boolean.valueOf(doMark(op, next));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    /** 同步进入 WITHDRAWING 并持久化扣费前余额快照；仅后台/恢复/测试线程调用。 */
+    public boolean markWithdrawing(String operationId, final double balanceBefore) {
+        final String op = operationId;
+        final double snapshot = balanceBefore;
+        return callSync("同步 mark WITHDRAWING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkWithdrawing(op, snapshot));
             }
         }, Boolean.FALSE).booleanValue();
     }
@@ -381,6 +425,17 @@ public final class ClaimJournal {
             @Override
             public Boolean call() {
                 return Boolean.valueOf(doMark(operationId, state));
+            }
+        }, callback);
+    }
+
+    /** 异步进入 WITHDRAWING 并持久化扣费前余额快照；回调和文件操作均在专用 IO 线程。 */
+    public void markWithdrawingAsync(final String operationId, final double balanceBefore,
+                                     final Consumer<Boolean> callback) {
+        submitAsync("异步 mark WITHDRAWING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkWithdrawing(operationId, balanceBefore));
             }
         }, callback);
     }
@@ -495,9 +550,12 @@ public final class ClaimJournal {
 
     private static String encode(ClaimRecord record) {
         try {
-            return record.operationId + "\t" + record.owner + "\t"
+            String base = record.operationId + "\t" + record.owner + "\t"
                     + URLEncoder.encode(record.pointKey, "UTF-8")
                     + "\t" + record.lootTime + "\t" + record.cost + "\t" + record.state.name();
+            // 新账本字段仅在已知余额快照时追加，旧版本解析器仍可读取 6 列记录。
+            return Double.isNaN(record.balanceBefore) ? base
+                    : base + "\t" + record.balanceBefore;
         } catch (java.io.UnsupportedEncodingException impossible) {
             throw new IllegalStateException(impossible);
         }
@@ -508,7 +566,7 @@ public final class ClaimJournal {
             return null;
         }
         String[] parts = line.split("\t");
-        if (parts.length != 6) {
+        if (parts.length != 6 && parts.length != 7) {
             return null;
         }
         try {
@@ -521,7 +579,9 @@ public final class ClaimJournal {
             long lootTime = Long.parseLong(parts[3]);
             double cost = Double.parseDouble(parts[4]);
             State state = State.valueOf(parts[5]);
-            return new ClaimRecord(operationId, owner, pointKey, lootTime, cost, state);
+            double balanceBefore = parts.length == 7 ? Double.parseDouble(parts[6]) : Double.NaN;
+            return new ClaimRecord(operationId, owner, pointKey, lootTime, cost,
+                    balanceBefore, state);
         } catch (Throwable malformed) {
             return null;
         }

@@ -1,0 +1,54 @@
+=== stage=before_charge (WITHDRAWING 落盘后、真实扣费前 SIGKILL) ===
+  setup pid=10872 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=before_charge op=crash-before_charge-d866835d-9408-426c-9547-eebca2c554b6 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=100.0
+[probe] VERIFY_OK stage=before_charge action=normal op=crash-before_charge-d866835d-9408-426c-9547-eebca2c554b6 pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=before_charge action=normal op=crash-before_charge-d866835d-9408-426c-9547-eebca2c554b6 pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 未扣费崩溃直接回滚不退款 余额=100.0 无重复退款/发奖
+=== stage=after_charge (真实扣费后 PAID 前 SIGKILL) ===
+  setup pid=10982 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_charge op=crash-after_charge-8bf48c56-0e44-4f6e-98bc-7fbac86d2d40 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_OK stage=after_charge action=normal op=crash-after_charge-8bf48c56-0e44-4f6e-98bc-7fbac86d2d40 pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=after_charge action=normal op=crash-after_charge-8bf48c56-0e44-4f6e-98bc-7fbac86d2d40 pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 净损失=0.0 退款一次 无重复退款/发奖
+=== stage=vault_missing (Vault 缺失保留未决 + 重试成功) ===
+  setup pid=11092 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=vault_missing op=crash-vault_missing-1fa9dade-0949-487c-a19e-ce84d7fc60d7 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=vault_missing action=no-vault op=crash-vault_missing-1fa9dade-0949-487c-a19e-ce84d7fc60d7 pending=1 state=WITHDRAWING balance=87.5 items=0 recovered=0
+[probe] VERIFY_OK stage=vault_missing action=normal op=crash-vault_missing-1fa9dade-0949-487c-a19e-ce84d7fc60d7 pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=vault_missing action=normal op=crash-vault_missing-1fa9dade-0949-487c-a19e-ce84d7fc60d7 pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: Vault 缺失未误删未决，重试退款后净损失=0.0 无重复退款/发奖
+=== stage=refund_fail_return (退款失败 refund-return-false 保留未决 + 重试成功) ===
+  setup pid=11224 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=refund_fail_return op=crash-refund_fail_return-e08b0aac-16e0-4020-95fe-24de6cc896aa point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=refund_fail_return action=refund-return-false op=crash-refund_fail_return-e08b0aac-16e0-4020-95fe-24de6cc896aa pending=1 state=WITHDRAWING balance=87.5 items=0 recovered=0
+[probe] VERIFY_OK stage=refund_fail_return action=normal op=crash-refund_fail_return-e08b0aac-16e0-4020-95fe-24de6cc896aa pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=refund_fail_return action=normal op=crash-refund_fail_return-e08b0aac-16e0-4020-95fe-24de6cc896aa pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 退款失败保留 PAID/WITHDRAWING 未决，重试后净损失=0.0 无重复退款/发奖
+=== stage=refund_fail_throw (退款失败 refund-throw 保留未决 + 重试成功) ===
+  setup pid=11356 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=refund_fail_throw op=crash-refund_fail_throw-31f41118-d157-4c9e-b060-092d19f32397 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+[probe] VERIFY_RETAINED_OK stage=refund_fail_throw action=refund-throw op=crash-refund_fail_throw-31f41118-d157-4c9e-b060-092d19f32397 pending=1 state=WITHDRAWING balance=87.5 items=0 recovered=0
+[probe] VERIFY_OK stage=refund_fail_throw action=normal op=crash-refund_fail_throw-31f41118-d157-4c9e-b060-092d19f32397 pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=refund_fail_throw action=normal op=crash-refund_fail_throw-31f41118-d157-4c9e-b060-092d19f32397 pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 退款失败保留 PAID/WITHDRAWING 未决，重试后净损失=0.0 无重复退款/发奖
+=== stage=second_crash (扣费后崩溃 + 恢复前二次 SIGKILL) ===
+  setup pid=11491 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=second_crash op=crash-second_crash-71410a6d-d121-49ec-abf8-e41c0a387d14 point=world:61:64:61 wal=WITHDRAWING(no-PAID) balance=87.5
+  二次恢复 pid=11545 kill_signal=SIGKILL(kill -9) ready=1 (尚未退款)
+[probe] RECOVER_READY op=crash-second_crash-71410a6d-d121-49ec-abf8-e41c0a387d14 pending=1 balance=87.5
+[probe] VERIFY_OK stage=second_crash action=normal op=crash-second_crash-71410a6d-d121-49ec-abf8-e41c0a387d14 pendingBefore=1 recovered=1 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+[probe] VERIFY_OK stage=second_crash action=normal op=crash-second_crash-71410a6d-d121-49ec-abf8-e41c0a387d14 pendingBefore=0 recovered=0 balance=100.0 items=0 cooldown=0 netLoss=0.0 repeatRecovered=0
+  结果: 二次崩溃后仍只退款一次 净损失=0.0 无重复退款/发奖
+=== stage=after_reveal (已发奖/已提交回归) ===
+  setup pid=11648 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_reveal op=crash-after_reveal-19bf675e-c470-4acc-b42d-fdcebc67e0c5 point=world:61:64:61 wal=after_reveal balance=87.5
+[probe] VERIFY_OK stage=after_reveal action=normal op=crash-after_reveal-19bf675e-c470-4acc-b42d-fdcebc67e0c5 pendingBefore=1 recovered=1 balance=87.5 items=1 cooldown=1797574782066 netLoss=12.5 repeatRecovered=0
+[probe] VERIFY_OK stage=after_reveal action=normal op=crash-after_reveal-19bf675e-c470-4acc-b42d-fdcebc67e0c5 pendingBefore=0 recovered=0 balance=87.5 items=1 cooldown=1797574782066 netLoss=12.5 repeatRecovered=0
+  结果: 余额=87.5 已发奖=1 冷却已恢复 无重复退款/发奖
+=== stage=after_commit (已发奖/已提交回归) ===
+  setup pid=11760 kill_signal=SIGKILL(kill -9) ready=1
+[probe] READY stage=after_commit op=crash-after_commit-f7c75aac-905e-464c-955f-98c24d43af1b point=world:61:64:61 wal=after_commit balance=87.5
+[probe] VERIFY_OK stage=after_commit action=normal op=crash-after_commit-f7c75aac-905e-464c-955f-98c24d43af1b pendingBefore=0 recovered=0 balance=87.5 items=1 cooldown=1797574786783 netLoss=12.5 repeatRecovered=0
+[probe] VERIFY_OK stage=after_commit action=normal op=crash-after_commit-f7c75aac-905e-464c-955f-98c24d43af1b pendingBefore=0 recovered=0 balance=87.5 items=1 cooldown=1797574786783 netLoss=12.5 repeatRecovered=0
+  结果: 余额=87.5 已发奖=1 冷却已恢复 无重复退款/发奖
+CRASH_RECOVERY_PASS=8 FAIL=0

@@ -184,6 +184,40 @@ abstract class SearchManagerDataLayer {
                                 + " 状态=" + record.state + " 玩家=" + record.owner);
                         continue;
                     }
+                    /*
+                     * P0-02 operationId 经济账本：WITHDRAWING 记录携带扣费前余额快照时，
+                     * 先读取当前余额区分两种真实结果：
+                     *   1) 当前余额 == 扣费前余额：Vault 侧未扣费，直接回滚，不退款；
+                     *   2) 当前余额 == 扣费前余额 - cost：确认已扣费，走已确认退款再回滚；
+                     *   3) 其他余额（存在外部经济操作/无法确认）：保持未决重试，绝不猜测退款。
+                     * 旧日志无快照或状态已推进到 PAID（扣费回执明确成功）时沿用确认退款语义。
+                     */
+                    if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
+                            && !Double.isNaN(record.balanceBefore)) {
+                        double currentBalance =
+                                com.xrsearch.hook.VaultHook.balanceOrNaN(record.owner);
+                        if (Double.isNaN(currentBalance)) {
+                            plugin.getLogger().warning("恢复领奖 WAL 时无法读取余额，保留未决记录等待重试: op="
+                                    + record.operationId + " 玩家=" + record.owner);
+                            continue;
+                        }
+                        double tolerance = Math.max(1e-6D, Math.abs(record.cost) * 1e-6D);
+                        if (Math.abs(currentBalance - record.balanceBefore) <= tolerance) {
+                            if (storage.rollbackClaimNow(record.operationId)) {
+                                recovered++;
+                                plugin.getLogger().info("恢复领奖 WAL：余额与扣费前一致，确认未扣费并回滚: op="
+                                        + record.operationId + " 玩家=" + record.owner);
+                            }
+                            continue;
+                        }
+                        if (Math.abs(currentBalance - (record.balanceBefore - record.cost)) > tolerance) {
+                            plugin.getLogger().warning("恢复领奖 WAL 时余额与扣费前后快照均不匹配，"
+                                    + "无法确认经济状态，保留未决记录等待重试: op=" + record.operationId
+                                    + " 余额=" + currentBalance + " 扣费前=" + record.balanceBefore
+                                    + " 金额=" + record.cost);
+                            continue;
+                        }
+                    }
                     boolean refunded = false;
                     String refundFailure = null;
                     try {

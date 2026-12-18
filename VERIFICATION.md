@@ -2,6 +2,22 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-18 第四轮 r4 补齐闭环验收
+
+- 基线：master `0b5265d8c9767d159ec0c6856fdcc7c34426de9d`（1.5.44 第三轮整改发布提交），版本 1.5.44；本轮完成后发布提交以 `git rev-parse HEAD` 与 `v1.5.44` tag 解引用一致为准。
+- 测试补强（P0-01 字面缺口）：`ClaimJournalIoAffinityTest` 由 3 增至 7 tests，在注入 1000ms 文件延迟与 BEGIN/AWARDED/COMMITTED/ROLLED_BACK 写失败下分别覆盖开箱、首次揭示、正常完成、取消四条路径，断言所有 ClaimJournal 文件操作只发生在 `XrSearch-ClaimJournal-IO-*`、主线程/区域线程 tick ≤50ms、未落盘前奖励保持隐藏、失败保留未决并正确回滚/提交。`PaymentRecoveryAtomicityTest` 由 7 增至 9 tests，新增 WITHDRAWING 余额快照判定未扣费直接回滚不退款、余额未知保留未决重试。
+- operationId 余额快照经济账本（P0-02 最后窗口）：`ClaimJournal.ClaimRecord` 新增 `balanceBefore`（旧 6 列日志或未知余额为 `NaN`），WAL 第 7 列持久化 `WITHDRAWING` 前 Vault 余额快照；`VaultHook.balanceOrNaN` 读取余额，`Storage/YamlStorage/SqlStorage` 新增带快照的同步/异步重载（旧签名保留并委托 `NaN`）；`SearchManager` 进入 WITHDRAWING 前记录快照；`SearchManagerDataLayer.recoverPendingClaims` 对 WITHDRAWING 且余额已知记录先读当前余额：等于 `balanceBefore` 判定未扣费直接回滚不退款，等于 `balanceBefore - cost` 判定已扣费走确认退款，不匹配或读取失败保留未决重试；PAID 与旧 6 列日志沿用确认退款。
+- 定向回归：`JAVA_HOME=/home/user/tools/jdk17 mvn -B -Dtest=ClaimJournalIoAffinityTest,PaymentRecoveryAtomicityTest,LegacySyncApiGuardTest test` → **18 tests（7+9+2），0 failures/errors/skips，BUILD SUCCESS**；日志 `verification/logs/targeted-r4-tests-1.5.44.log`（连续运行两次均通过，日志 `targeted-r4-tests-repeat-1.5.44.log`）。
+- 全量测试矩阵：JDK 8、17、21、25 分别执行 `mvn -B clean verify`，全部 **BUILD SUCCESS**，每个 JDK 均 **216 tests, 0 failures, 0 errors, 0 skipped**，JaCoCo 门槛通过；日志 `verification/logs/mvn-verify-1.5.44-r4-jdk{8,17,21,25}.log`。
+- 静态质量与依赖漏洞：`mvn -B -Pquality verify` → BUILD SUCCESS，Checkstyle 0 violations、SpotBugs BugInstance size 0、OSV 4 组件 0 漏洞、JaCoCo “All coverage checks have been met.”；日志 `verification/logs/quality-verify-1.5.44-r4.log`。
+- 许可证：`bash verification/check-release-licenses.sh` 退出码 0，build.sh 与 Maven 两种构建 JAR 均含 GPLv3 LICENSE、THIRD_PARTY_NOTICES、H2/MySQL 驱动许可且文本一致；日志 `verification/logs/licenses-1.5.44-r4.log`。
+- 真实进程 kill -9 崩溃恢复：`bash verification/crash-recovery-test.sh` 退出码 0，`CRASH_RECOVERY_PASS=8 FAIL=0`；新增 `before_charge`（WITHDRAWING 落盘未调用扣费即 SIGKILL，恢复回滚不退款，余额保持 100、netLoss=0、无重复退款/发奖），既有 after_charge（真实扣费 100→87.5 后 PAID 前 SIGKILL，恢复退款一次回 100、净损失 0）、vault_missing（保留未决 87.5，安装 Vault 后重试回 100）、refund_fail_return/refund_fail_throw（保留未决可重试）、second_crash（恢复中二次 SIGKILL 仍只退一次）、after_reveal/after_commit（已发奖净扣费 12.5、无重复发奖）全部通过；日志 `verification/logs/crash-recovery-1.5.44-r4.log`。
+- 真实协议客户端重跑（mineflayer，XrBot）：Paper 1.8.8 1.8.8 协议打开“民用物资箱”点击领取 `arrowx4/iron_swordx1` 进背包、冷却拒绝，BOT_RC=0；日志 `verification/logs/real-player-1.8.8-h2-bot-r4-1.5.44.log`。Paper 1.16.5 1.16.5 协议领取 `leatherx5/stringx6/arrowx6/breadx10/applex6/coalx10`、冷却拒绝，BOT_RC=0；日志 `verification/logs/real-player-1.16.5-h2-bot-r4-1.5.44.log`。Folia 26.3（ViaVersion）开始期间退出重进，REJOIN 打开 GUI 领取 `applex6/arrowx30/breadx1`、冷却拒绝，BOT_RC=0，服务端无 ERROR/SEVERE/ThreadAccess；日志 `verification/logs/real-player-folia-26.3-quit-rejoin-r4-1.5.44.log`。
+- 服务端矩阵：`bash verification/run-server-matrix.sh` 退出码 0，Paper 1.8.8（Java 8/H2）、Paper 1.16.5（Java 11/MariaDB MYSQL）、Folia 26.3（Java 25/H2）、Paper 26.4（Java 25/MariaDB MYSQL）**PASS=4 FAIL=0**，四个服务端日志均 0 个 ERROR/SEVERE/ThreadAccess；汇总日志 `verification/logs/server-matrix-1.5.44-r4.log`。
+- 权限与文档检查：`plugin.yml` 保持 `xrsearch.use: default=true`，`xrsearch.admin`/`xrsearch.bypass`/全部管理子命令 default=false，输出 `verification/logs/permissions-1.5.44-r4.txt`；`bash verification/check-doc-links.sh` 退出码 0，日志 `verification/logs/check-doc-links-1.5.44-r4.log`。
+- 评审归档 SHA-256 审计：提示词目标 `dda113ad...`，原始归档字节未提供；实际下载 GitHub codeload 多个候选提交 zip/tar.gz、对仓库全部 45 个提交穷举 zip/tar/gzip 多格式 × 6 种前缀共 1080 份字节流，均不匹配。审计与可复核命令见 `verification/logs/baseline-archive-sha-audit-1.5.44-r4.log`。仓库版本/基线提交可由 `pom.xml`、`plugin.yml`、`git log` 复核；本项不伪造归档哈希，如实记录为外部证据边界。
+- 兼容性与回滚：公共命令、配置键、占位符、YAML/SQL 表结构保持兼容；WAL 第 7 列可选，旧 6 列日志解析为未知余额并沿用保守确认退款；`Storage` 新重载均为 default 或向后兼容签名，旧自定义存储实现无需修改。回滚可 `git revert` 本轮提交；WAL 与 SQL 新增可选列/字段向后兼容，旧版本会忽略第 7 列，回滚前建议停服备份 `claims.journal`/数据库并等待未决记录完成。剩余风险：Vault/Economy 在扣费抛异常但实际已扣款且余额读取失败时只能保留 WITHDRAWING 重试；评审原始归档字节缺失导致无法复现其指定 SHA-256。
+
 ## 2026-12-18 第三轮整改验收（P0-01/P0-02/P2-01）
 
 - 基线：master `be5e958276995ec1c626f0d7613624940ebfb9d8`，版本 1.5.44。修复前先写回归测试并在基线源码上真实运行失败，日志：`verification/logs/prefix-11-claim-journal-io-affinity-before-1.5.44.log`（3 tests / 3 failures）、`prefix-12-payment-recovery-atomicity-before-1.5.44.log`（5 tests / 5 failures）、`prefix-13-legacy-sync-guard-before-1.5.44.log`（2 tests / 1 failure + 1 error）；未伪造历史日志。

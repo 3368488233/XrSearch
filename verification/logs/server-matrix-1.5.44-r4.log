@@ -1,0 +1,6 @@
+================ 服务端矩阵结果 ================
+PASS  Paper-1.8.8（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-188/matrix-1797575083.log）
+PASS  Paper-1.16.5（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-1165/matrix-1797575090.log）
+PASS  Folia-26.3（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-folia/matrix-1797575100.log）
+PASS  Paper-26.4（启动/重载/状态/关服均成功，日志 /home/user/xrs-test-264/matrix-1797575115.log）
+PASS=4 FAIL=0

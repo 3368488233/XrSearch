@@ -142,6 +142,15 @@ public interface Storage {
     }
 
     default void markClaimWithdrawingAsync(String operationId, Consumer<Boolean> callback) {
+        markClaimWithdrawingAsync(operationId, Double.NaN, callback);
+    }
+
+    /**
+     * P0-02 operationId 经济账本：进入 WITHDRAWING 时同时持久化扣费前余额快照。
+     * 恢复线程据此区分崩溃前未扣费（直接回滚）与已扣费（确认退款后回滚）。
+     */
+    default void markClaimWithdrawingAsync(String operationId, double balanceBefore,
+                                           Consumer<Boolean> callback) {
         if (callback != null) {
             callback.accept(Boolean.TRUE);
         }
@@ -181,6 +190,11 @@ public interface Storage {
     }
 
     default boolean markClaimWithdrawingNow(String operationId) {
+        return markClaimWithdrawingNow(operationId, Double.NaN);
+    }
+
+    /** 同步版本：进入 WITHDRAWING 并持久化扣费前余额快照；服务器线程必须失败关闭。 */
+    default boolean markClaimWithdrawingNow(String operationId, double balanceBefore) {
         return true;
     }
 

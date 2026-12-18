@@ -1,0 +1,36 @@
+# 1.5.44 r4 真实协议客户端（mineflayer，XrBot）连接 Folia 26.3：开始期间退出重进实机日志
+# 流程：FIRST 客户端右键箱子后 60ms 立即断开（异步 starting 租约/开箱阶段即退出）-> 1.5s 后同账号 REJOIN 重连 -> 再次右键打开“民用物资箱”GUI -> 点击领取 applex6/arrowx30/breadx1 -> 再次右键收到冷却拒绝（4分57秒）-> /xrs status 会话:0。
+# 结论：Folia 退出清理生效，starting 租约/点位锁/会话未残留，可立即重进并成功搜刮；服务端日志无 ERROR/SEVERE/ThreadAccess。
+
+2026-12-18T05:58:36.034Z FIRST_MESSAGE XrBot joined the game
+2026-12-18T05:58:36.050Z FIRST_SPAWN {"x":0.5,"y":70,"z":0.5}
+2026-12-18T05:58:37.556Z FIRST TARGET chest {"x":0,"y":70,"z":-2}
+2026-12-18T05:58:37.556Z FIRST ACTIVATE_BLOCK
+2026-12-18T05:58:37.614Z FIRST_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:37.616Z FIRST_QUIT_DURING_START
+2026-12-18T05:58:37.628Z FIRST_END
+2026-12-18T05:58:39.509Z REJOIN_MESSAGE XrBot joined the game
+2026-12-18T05:58:39.514Z REJOIN_SPAWN {"x":0.5,"y":70,"z":0.5}
+2026-12-18T05:58:40.715Z REJOIN TARGET chest {"x":0,"y":70,"z":-2}
+2026-12-18T05:58:40.715Z REJOIN ACTIVATE_BLOCK
+2026-12-18T05:58:40.752Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:40.798Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:40.985Z REJOIN_WINDOW_OPEN slots 63 title "{\"color\":\"white\",\"text\":\"民用物资箱\"}"
+2026-12-18T05:58:42.787Z REJOIN_CLICK_SLOT 3 arrow x10
+2026-12-18T05:58:44.137Z REJOIN_CLICK_SLOT 9 arrow x10
+2026-12-18T05:58:44.848Z REJOIN_WINDOW_CLOSE
+2026-12-18T05:58:45.036Z REJOIN_WINDOW_CLOSE
+2026-12-18T05:58:47.015Z REJOIN_RETRY TARGET chest {"x":0,"y":70,"z":-2}
+2026-12-18T05:58:47.015Z REJOIN_RETRY ACTIVATE_BLOCK
+2026-12-18T05:58:47.050Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:47.098Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:47.149Z REJOIN_MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分57秒 后可以再次搜刮。
+2026-12-18T05:58:47.787Z REJOIN_CLICK_PROMISE_ERR 3 Server didn't respond to transaction for clicking on slot 3 on window with id 1.
+2026-12-18T05:58:49.137Z REJOIN_CLICK_PROMISE_ERR 9 Server didn't respond to transaction for clicking on slot 9 on window with id 1.
+2026-12-18T05:58:49.515Z REJOIN_RETRY TARGET chest {"x":0,"y":70,"z":-2}
+2026-12-18T05:58:49.515Z REJOIN_RETRY ACTIVATE_BLOCK
+2026-12-18T05:58:49.549Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:49.598Z REJOIN_MESSAGE [XrSearch] 正在读取容器状态...
+2026-12-18T05:58:49.649Z REJOIN_MESSAGE [XrSearch] 这个容器已经被搜刮过了，4分54秒 后可以再次搜刮。
+2026-12-18T05:58:51.515Z REJOIN_SUMMARY {"opened":1,"clicks":2,"inventory":["applex6","arrowx30","breadx1"]}
+2026-12-18T05:58:51.517Z REJOIN_END disconnect.quitting

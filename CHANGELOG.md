@@ -2,6 +2,14 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-18 第四轮 r4 补齐闭环（operationId 余额账本与真实客户端复验）
+
+- P0-02 operationId 余额快照账本：`ClaimJournal.ClaimRecord` 新增 `balanceBefore`，WAL `WITHDRAWING` 可选第 7 列持久化扣费前 Vault 余额快照；`VaultHook.balanceOrNaN(Player/UUID)` 提供余额读取；`Storage/YamlStorage/SqlStorage` 新增带快照同步/异步重载并保留旧签名兼容；`SearchManager` 在 WITHDRAWING 前记录快照；`SearchManagerDataLayer.recoverPendingClaims` 比对当前余额与快照/扣除成本：未扣费直接回滚不退款，已扣费走确认退款，未知保留未决重试，彻底消除“WITHDRAWING 落盘但尚未扣费”被错误退款窗口。
+- P0-01 测试按验收条文逐条补强：`ClaimJournalIoAffinityTest` 3→7 tests，覆盖 1000ms 延迟与 BEGIN/AWARDED/COMMITTED/ROLLED_BACK 写失败下开箱、首次揭示、正常完成、取消四条路径；`PaymentRecoveryAtomicityTest` 7→9 tests，新增余额快照判定与未知余额保留未决；`CrashRecoveryProbe`/`crash-recovery-test.sh` 新增 `before_charge` 场景，共 8 场景（`CRASH_RECOVERY_PASS=8 FAIL=0`）。
+- 真实协议客户端复验：重跑 mineflayer `XrBot` 连接 Paper 1.8.8、Paper 1.16.5、Folia 26.3（开始期间退出重进），均成功打开“民用物资箱”点击拾取进入背包且冷却拒绝、BOT_RC=0、服务端无 ERROR/SEVERE/ThreadAccess；日志 `verification/logs/*-r4-1.5.44.log`。
+- 全量验证：JDK 8/17/21/25 各自 `mvn -B clean verify` 均 **216 tests, 0 failures/errors/skips**、JaCoCo 通过；`mvn -B -Pquality verify` Checkstyle 0/SpotBugs 0/OSV 0 漏洞；许可证脚本退出码 0；修正后崩溃脚本 8/8 PASS；服务端矩阵 Paper 1.8.8/1.16.5、Folia 26.3、Paper 26.4 全部 PASS（4 份日志 0 ERROR/SEVERE/ThreadAccess）。日志 `verification/logs/*-r4*`。
+- 评审源码归档 SHA-256 审计：实际下载 codeload 候选归档并对全部 45 个提交穷举 git archive 多格式/多前缀共 1080 份字节流均不匹配目标 `dda113ad...`；因原始归档字节未提供无法伪造复现，完整审计见 `verification/logs/baseline-archive-sha-audit-1.5.44-r4.log`。
+
 ## 1.5.44 — 2026-12-18 第三轮整改（P0-01/P0-02/P2-01 阻断项清零）
 
 - P0-01 ClaimJournal IO 亲和：`ClaimJournal` 改为独占单线程 daemon 执行器 `XrSearch-ClaimJournal-IO-1`，加载/读取/追加/force/512 条压缩/临时文件原子 move 全部只在该线程执行；构造器仅投递异步加载，不在调用线程读盘；同步公开方法在服务器主线程/区域线程立即抛 `IllegalStateException`，存储层 `*ClaimNow` 返回 false 且 `pendingClaims()` 返回空；新增 `beginAsync/markAsync/commitAsync/rollbackAsync` 与包级测试构造器 `(File, Logger, Consumer<String>)` 可注入磁盘延迟/失败。`SearchManager` 在服务器线程开箱改走异步 WAL fence（BEGIN → WITHDRAWING → Vault 扣费 → PAID）全部落盘后才创建/打开会话；首件揭示前异步写 AWARDED，失败保持隐藏、关界面并保留 PAID 未决等待恢复；完成时异步 COMMITTED，成功后才发额外奖励；同时修复异步失败路径点位锁泄漏与启动恢复重试误抢在线会话 operationId（`activeClaimOperations`）。

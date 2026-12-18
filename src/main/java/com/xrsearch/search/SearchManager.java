@@ -620,8 +620,10 @@ public class SearchManager extends SearchManagerPointLayer {
                     plugin.getMessages().send(player, "search.failed");
                     return false;
                 }
-                // P0-02：真正扣费前先持久化 WITHDRAWING，崩溃后恢复能识别“可能已扣费”。
-                if (cost > 0 && !storage.markClaimWithdrawingNow(claimOperationId)) {
+                // P0-02：真正扣费前持久化 WITHDRAWING + 扣费前余额快照（operationId 经济账本），
+                // 恢复时据此区分未扣费/已扣费/余额无法确认，避免扣费前崩溃重复退款。
+                double balanceBefore = cost > 0 ? VaultHook.balanceOrNaN(player) : Double.NaN;
+                if (cost > 0 && !storage.markClaimWithdrawingNow(claimOperationId, balanceBefore)) {
                     storage.rollbackClaimNow(claimOperationId);
                     activeClaimOperations.remove(claimOperationId);
                     releasePointLock(point.key(), playerId);
@@ -884,7 +886,8 @@ public class SearchManager extends SearchManagerPointLayer {
 
     private void submitClaimWithdrawingAsync(final ClaimStartContext ctx, final Thread origin) {
         try {
-            storage.markClaimWithdrawingAsync(ctx.claimOperationId, new Consumer<Boolean>() {
+            final double balanceBefore = VaultHook.balanceOrNaN(ctx.player);
+            storage.markClaimWithdrawingAsync(ctx.claimOperationId, balanceBefore, new Consumer<Boolean>() {
                 @Override
                 public void accept(final Boolean ok) {
                     resumeClaimOnPlayer(ctx, origin, new Runnable() {

@@ -73,17 +73,47 @@ public final class VaultHook {
         return economy != null;
     }
 
-    /** 取余额 */
+    /** 取余额（兼容语义：不可用/异常时返回 0）。 */
     public static double getBalance(Player player) {
+        double value = balanceOrNaN(player);
+        return Double.isNaN(value) ? 0.0D : value;
+    }
+
+    /**
+     * P0-02 operationId 经济账本：读取精确余额快照，不可用/异常返回 NaN 而不是 0，
+     * 避免把查询失败误判为“余额为 0”而影响恢复阶段的经济状态判定。
+     */
+    public static double balanceOrNaN(Player player) {
         if (!isEnabled() || player == null) {
-            return 0.0D;
+            return Double.NaN;
+        }
+        return invokeBalance(player);
+    }
+
+    /** 崩溃恢复线程按 UUID 读取离线玩家余额快照；无法确认时返回 NaN。 */
+    public static double balanceOrNaN(UUID playerId) {
+        if (!isEnabled() || playerId == null) {
+            return Double.NaN;
         }
         try {
-            Object value = getBalance.invoke(economy, player);
-            return value instanceof Number ? ((Number) value).doubleValue() : 0.0D;
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(playerId);
+            if (offline == null) {
+                return Double.NaN;
+            }
+            return invokeBalance(offline);
+        } catch (Throwable t) {
+            com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:balanceOrNaN-offline", t);
+            return Double.NaN;
+        }
+    }
+
+    private static double invokeBalance(OfflinePlayer target) {
+        try {
+            Object value = getBalance.invoke(economy, target);
+            return value instanceof Number ? ((Number) value).doubleValue() : Double.NaN;
         } catch (Throwable t) {
             com.xrsearch.util.ExceptionLog.warn("com/xrsearch/hook/VaultHook.java:83", t);
-            return 0.0D;
+            return Double.NaN;
         }
     }
 

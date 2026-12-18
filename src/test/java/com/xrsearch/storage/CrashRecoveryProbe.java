@@ -165,17 +165,21 @@ public final class CrashRecoveryProbe {
         if (!storage.beginClaimNow(op, OWNER, point.key(), now, PRICE)) {
             throw new IllegalStateException("beginClaimNow 失败");
         }
-        if (!storage.markClaimWithdrawingNow(op)) {
-            throw new IllegalStateException("markClaimWithdrawingNow 失败");
+        if (!storage.markClaimWithdrawingNow(op, INITIAL)) {
+            throw new IllegalStateException("markClaimWithdrawingNow(balanceBefore) 失败");
         }
-        // P0-02：走真实 Vault 扣费，余额 100 -> 87.5；随后在写 PAID 前崩溃。
-        Player player = FakeBukkit.createPlayer("Probe", "world");
-        if (!VaultHook.withdraw(player, PRICE)) {
-            throw new IllegalStateException("真实 Vault 扣费失败");
-        }
-        double afterCharge = readBalance(balanceFile);
-        if (Math.abs(afterCharge - CHARGED) > 0.0001D) {
-            throw new IllegalStateException("扣费后余额异常: " + afterCharge);
+        if ("before_charge".equals(stage)) {
+            // operationId 经济账本：WITHDRAWING + 扣费前余额已落盘，但尚未调用 Vault 扣费即崩溃。
+        } else {
+            // P0-02：走真实 Vault 扣费，余额 100 -> 87.5；随后在写 PAID 前崩溃。
+            Player player = FakeBukkit.createPlayer("Probe", "world");
+            if (!VaultHook.withdraw(player, PRICE)) {
+                throw new IllegalStateException("真实 Vault 扣费失败");
+            }
+            double afterCharge = readBalance(balanceFile);
+            if (Math.abs(afterCharge - CHARGED) > 0.0001D) {
+                throw new IllegalStateException("扣费后余额异常: " + afterCharge);
+            }
         }
         Files.write(dir.resolve("probe-op.txt"),
                 (op + "\n" + point.key() + "\n" + stage).getBytes(StandardCharsets.UTF_8));
@@ -203,9 +207,10 @@ public final class CrashRecoveryProbe {
             storage.close();
         }
         System.out.println("[probe] READY stage=" + stage + " op=" + op + " point=" + point.key()
-                + " wal=" + ("after_charge".equals(stage) || "vault_missing".equals(stage)
-                || "refund_fail_return".equals(stage) || "refund_fail_throw".equals(stage)
-                || "second_crash".equals(stage) ? "WITHDRAWING(no-PAID)" : stage)
+                + " wal=" + ("after_charge".equals(stage) || "before_charge".equals(stage)
+                || "vault_missing".equals(stage) || "refund_fail_return".equals(stage)
+                || "refund_fail_throw".equals(stage) || "second_crash".equals(stage)
+                ? "WITHDRAWING(no-PAID)" : stage)
                 + " balance=" + readBalance(balanceFile));
         System.out.flush();
         Thread.sleep(120000L);
@@ -277,9 +282,9 @@ public final class CrashRecoveryProbe {
             return;
         }
 
-        boolean chargedCrash = "after_charge".equals(setupStage) || "vault_missing".equals(setupStage)
-                || "refund_fail_return".equals(setupStage) || "refund_fail_throw".equals(setupStage)
-                || "second_crash".equals(setupStage);
+        boolean chargedCrash = "after_charge".equals(setupStage) || "before_charge".equals(setupStage)
+                || "vault_missing".equals(setupStage) || "refund_fail_return".equals(setupStage)
+                || "refund_fail_throw".equals(setupStage) || "second_crash".equals(setupStage);
         double expectedBalance = chargedCrash ? INITIAL : CHARGED;
         int expectedItems = chargedCrash ? 0 : 1;
         boolean expectedCooldown = !chargedCrash;

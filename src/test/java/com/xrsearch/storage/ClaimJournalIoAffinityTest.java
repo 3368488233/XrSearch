@@ -16,6 +16,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,6 +49,74 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClaimJournalIoAffinityTest {
 
     private static final String IO_PREFIX = "XrSearch-ClaimJournal-IO";
+
+    @BeforeAll
+    static void warmUpHotPath() throws Exception {
+        FakeBukkit.install();
+        Path dir = java.nio.file.Files.createTempDirectory("xrs-affinity-warmup");
+        XrSearchContext plugin = null;
+        try {
+            TestFixtures.writeLootTable(dir, "civilian", TestFixtures.simpleTable("civilian", Material.DIAMOND, 100));
+            plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+            final XrSearchContext ctx = plugin;
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            Player player = FakeBukkit.createPlayer("AffinityWarmup", "world");
+            Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 90, 64, 90, Material.CHEST);
+            SearchPoint point = manager.link(block, "civilian", "");
+            assertNotNull(point);
+            FakeBukkit.scheduler().clear();
+            Boolean previous = ServerThreads.markServerThread(true);
+            try {
+                assertTrue(manager.startSearch(player, point));
+            } finally {
+                ServerThreads.restore(previous);
+            }
+            Driver warm = new Driver();
+            warm.enforceTiming = false;
+            warm.driveUntil(new Condition() {
+                @Override
+                public boolean ok() {
+                    return manager.getSession(player) != null;
+                }
+            }, 40);
+            Thread.sleep(130L);
+            FakeScheduler.Task timer = warm.sessionTimer();
+            assertNotNull(timer);
+            previous = ServerThreads.markServerThread(true);
+            try {
+                timer.run();
+            } finally {
+                ServerThreads.restore(previous);
+            }
+            warm.driveUntil(new Condition() {
+                @Override
+                public boolean ok() {
+                    return hasMaterial(FakeBukkit.state(player), Material.DIAMOND);
+                }
+            }, 40);
+            SearchSession session = manager.getSession(player);
+            assertNotNull(session);
+            previous = ServerThreads.markServerThread(true);
+            try {
+                session.cancel("search.warmup");
+            } finally {
+                ServerThreads.restore(previous);
+            }
+            warm.driveUntil(new Condition() {
+                @Override
+                public boolean ok() {
+                    return ctx.getStorage().pendingClaims().isEmpty();
+                }
+            }, 40);
+        } finally {
+            if (plugin != null) {
+                plugin.getStorage().close();
+            }
+            ServerThreads.restore(null);
+            FakeBukkit.uninstall();
+        }
+    }
 
     @BeforeEach
     void boot() {
@@ -158,6 +227,7 @@ class ClaimJournalIoAffinityTest {
     }
 
     private static final class Driver {
+        boolean enforceTiming = true;
         final FakeScheduler scheduler = FakeBukkit.scheduler();
         final Set<Integer> asyncRan = new HashSet<Integer>();
         final Set<Integer> syncRan = new HashSet<Integer>();
@@ -193,7 +263,11 @@ class ClaimJournalIoAffinityTest {
                             && !syncRan.contains(Integer.valueOf(task.id))) {
                         syncRan.add(Integer.valueOf(task.id));
                         did = true;
-                        assertServerTaskQuick(task);
+                        if (enforceTiming) {
+                            assertServerTaskQuick(task);
+                        } else {
+                            task.run();
+                        }
                     }
                 }
                 if (condition.ok()) {
@@ -344,6 +418,7 @@ class ClaimJournalIoAffinityTest {
         XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
         plugin.getLootManager().loadAll();
         IoHook hook = new IoHook();
+        hook.delayMillis = 1000L;
         hook.failContaining = "AWARDED";
         replaceJournal(plugin.getStorage(), dir, hook);
         assertTrue(hook.installed, "ClaimJournal 必须提供 IO 注入入口");
@@ -397,6 +472,246 @@ class ClaimJournalIoAffinityTest {
         assertEquals(1, manager.recoverPendingClaims());
         assertTrue(plugin.getStorage().pendingClaims().isEmpty());
         plugin.getStorage().close();
+    }
+
+    @Test
+    void normalCompletionNeverTouchesJournalOnServerThread(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian", TestFixtures.simpleTable("civilian", Material.DIAMOND, 100));
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+        plugin.getLootManager().loadAll();
+        IoHook hook = new IoHook();
+        hook.delayMillis = 1000L;
+        replaceJournal(plugin.getStorage(), dir, hook);
+        assertTrue(hook.installed, "需要 IO 注入入口");
+
+        SearchManager manager = plugin.getSearchManager();
+        Player player = FakeBukkit.createPlayer("NormalFinish", "world");
+        PlayerState state = FakeBukkit.state(player);
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 73, 64, 73, Material.CHEST);
+        SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        FakeBukkit.scheduler().clear();
+
+        Boolean previous = ServerThreads.markServerThread(true);
+        long start = System.nanoTime();
+        boolean accepted;
+        try {
+            accepted = manager.startSearch(player, point);
+        } finally {
+            long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+            ServerThreads.restore(previous);
+            assertTrue(elapsedMs <= 50L, "开箱入口不得等待 ClaimJournal，实际 " + elapsedMs + "ms");
+        }
+        assertTrue(accepted);
+
+        Driver driver = new Driver();
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return manager.getSession(player) != null && state.openInventory != null;
+            }
+        }, 40);
+        SearchSession session = manager.getSession(player);
+        assertNotNull(session);
+
+        Thread.sleep(130L);
+        FakeScheduler.Task timer = driver.sessionTimer();
+        assertNotNull(timer);
+        assertServerTaskQuick(timer);
+        assertFalse(hasMaterial(state, Material.DIAMOND), "AWARDED 未落盘前奖励必须保持隐藏");
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hasMaterial(state, Material.DIAMOND);
+            }
+        }, 20);
+        assertTrue(hasMaterial(state, Material.DIAMOND));
+
+        // 正常完成路径：再次 tick 进入 finishSearch；WAL COMMITTED 与冷却落盘全部异步，
+        // 区域线程无 ClaimJournal 文件操作且单 tick <= 50ms。
+        Thread.sleep(130L);
+        assertServerTaskQuick(timer);
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hook.saw("append:COMMITTED") && plugin.getStorage().pendingClaims().isEmpty();
+            }
+        }, 40);
+        assertTrue(hook.saw("append:COMMITTED"), "正常完成必须异步提交 COMMITTED");
+        assertTrue(plugin.getStorage().pendingClaims().isEmpty(), "完成后 WAL 应 COMMITTED");
+        assertNoForbiddenJournalThreads(hook);
+        plugin.getStorage().close();
+    }
+
+    @Test
+    void beginWriteFailureUnderDelayNeverTouchesJournalOnServerThread(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian", TestFixtures.simpleTable("civilian", Material.DIAMOND, 100));
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+        plugin.getLootManager().loadAll();
+        IoHook hook = new IoHook();
+        hook.delayMillis = 1000L;
+        hook.failContaining = "append:BEGIN";
+        replaceJournal(plugin.getStorage(), dir, hook);
+        assertTrue(hook.installed);
+
+        SearchManager manager = plugin.getSearchManager();
+        Player player = FakeBukkit.createPlayer("BeginFail", "world");
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 74, 64, 74, Material.CHEST);
+        SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        FakeBukkit.scheduler().clear();
+
+        Boolean previous = ServerThreads.markServerThread(true);
+        long start = System.nanoTime();
+        boolean accepted;
+        try {
+            accepted = manager.startSearch(player, point);
+        } finally {
+            long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+            ServerThreads.restore(previous);
+            assertTrue(elapsedMs <= 50L, "BEGIN 写失败开箱入口不得阻塞，实际 " + elapsedMs + "ms");
+        }
+        assertTrue(accepted, "异步开箱应先受理，再由 WAL fence 失败关闭");
+        Driver driver = new Driver();
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hook.saw("append:BEGIN") && manager.getSession(player) == null;
+            }
+        }, 20);
+        assertTrue(hook.saw("append:BEGIN"));
+        assertNull(manager.getSession(player), "BEGIN 写失败不得打开界面");
+        assertNull(FakeBukkit.state(player).openInventory, "BEGIN 写失败不得显示界面");
+        assertNoForbiddenJournalThreads(hook);
+        plugin.getStorage().close();
+    }
+
+    @Test
+    void commitWriteFailureOnNormalCompletionKeepsPendingAndServerThreadFree(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian", TestFixtures.simpleTable("civilian", Material.DIAMOND, 100));
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+        plugin.getLootManager().loadAll();
+        IoHook hook = new IoHook();
+        hook.delayMillis = 1000L;
+        hook.failContaining = "append:COMMITTED";
+        replaceJournal(plugin.getStorage(), dir, hook);
+        assertTrue(hook.installed);
+
+        SearchManager manager = plugin.getSearchManager();
+        Player player = FakeBukkit.createPlayer("CommitFail", "world");
+        PlayerState state = FakeBukkit.state(player);
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 75, 64, 75, Material.CHEST);
+        SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        FakeBukkit.scheduler().clear();
+
+        Boolean previous = ServerThreads.markServerThread(true);
+        try {
+            assertTrue(manager.startSearch(player, point));
+        } finally {
+            ServerThreads.restore(previous);
+        }
+        Driver driver = new Driver();
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return manager.getSession(player) != null && state.openInventory != null;
+            }
+        }, 40);
+        SearchSession session = manager.getSession(player);
+        assertNotNull(session);
+        Thread.sleep(130L);
+        FakeScheduler.Task timer = driver.sessionTimer();
+        assertNotNull(timer);
+        assertServerTaskQuick(timer);
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hasMaterial(state, Material.DIAMOND);
+            }
+        }, 20);
+        assertTrue(hasMaterial(state, Material.DIAMOND));
+
+        Thread.sleep(130L);
+        assertServerTaskQuick(timer);
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hook.saw("append:COMMITTED");
+            }
+        }, 40);
+        assertTrue(hook.saw("append:COMMITTED"));
+        List<ClaimJournal.ClaimRecord> pending = plugin.getStorage().pendingClaims();
+        assertEquals(1, pending.size(), "COMMITTED 写失败必须保留 AWARDED 未决记录供恢复");
+        assertEquals(ClaimJournal.State.AWARDED, pending.get(0).state);
+        assertNoForbiddenJournalThreads(hook);
+        plugin.getStorage().close();
+    }
+
+    @Test
+    void rollbackWriteFailureOnCancelKeepsPendingAndServerThreadFree(@TempDir Path dir) throws Exception {
+        TestFixtures.writeLootTable(dir, "civilian", TestFixtures.simpleTable("civilian", Material.DIAMOND, 100));
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, fastSnapshot());
+        plugin.getLootManager().loadAll();
+        IoHook hook = new IoHook();
+        hook.delayMillis = 1000L;
+        hook.failContaining = "append:ROLLED_BACK";
+        replaceJournal(plugin.getStorage(), dir, hook);
+        assertTrue(hook.installed);
+
+        SearchManager manager = plugin.getSearchManager();
+        Player player = FakeBukkit.createPlayer("RollbackFail", "world");
+        Block block = FakeBukkit.worlds().block(FakeBukkit.world("world"), 76, 64, 76, Material.CHEST);
+        SearchPoint point = manager.link(block, "civilian", "");
+        assertNotNull(point);
+        FakeBukkit.scheduler().clear();
+
+        Boolean previous = ServerThreads.markServerThread(true);
+        try {
+            assertTrue(manager.startSearch(player, point));
+        } finally {
+            ServerThreads.restore(previous);
+        }
+        Driver driver = new Driver();
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return manager.getSession(player) != null;
+            }
+        }, 40);
+        SearchSession session = manager.getSession(player);
+        assertNotNull(session);
+
+        Boolean wasServer = ServerThreads.markServerThread(true);
+        long cancelStart = System.nanoTime();
+        try {
+            session.cancel("search.cancelled");
+        } finally {
+            long elapsedMs = (System.nanoTime() - cancelStart) / 1_000_000L;
+            ServerThreads.restore(wasServer);
+            // 注意 restore(wasServer) 会恢复为 true 标记，再显式恢复外层。
+            ServerThreads.restore(previous);
+            assertTrue(elapsedMs <= 50L, "取消入口不得阻塞，实际 " + elapsedMs + "ms");
+        }
+        driver.driveUntil(new Condition() {
+            @Override
+            public boolean ok() {
+                return hook.saw("append:ROLLED_BACK");
+            }
+        }, 40);
+        assertTrue(hook.saw("append:ROLLED_BACK"));
+        List<ClaimJournal.ClaimRecord> pending = plugin.getStorage().pendingClaims();
+        assertEquals(1, pending.size(), "ROLLED_BACK 写失败必须保留未决记录供恢复");
+        assertNoForbiddenJournalThreads(hook);
+        plugin.getStorage().close();
+    }
+
+    private static void assertNoForbiddenJournalThreads(IoHook hook) {
+        assertTrue(hook.allOnJournalIoThread(), "文件操作必须在专用单线程执行器: " + hook.operations);
+        for (String op : hook.operations) {
+            assertFalse(op.contains("@Server") || op.contains("@Region") || op.contains("@main"),
+                    "服务器线程不得执行 ClaimJournal 文件操作: " + op);
+        }
     }
 
     @Test
