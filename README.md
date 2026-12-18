@@ -56,6 +56,7 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 已有且校验通过的 `lib/` 不会联网，因此可以提前拷贝 `lib/` 后完全离线构建
 - 只准备依赖不编译：`./build.sh --libs-only`
 - 产物：`target/XrSearch-<version>.jar`
+- 来源可追溯：JAR 内 `build-info.properties` 记录 `version`/`git.commit`/`git.branch`/`build.epoch`，可反查该包由哪个提交构建；`build.sh` 在 CI 中会校验源码提交与 `GITHUB_SHA` 一致，并在打包后自检包内指纹，不一致直接失败，不会产出无法追溯的包
 - 依赖 jar 不再提交进 Git，`lib/` 已加入 `.gitignore`
 
 ### 方式二：Maven

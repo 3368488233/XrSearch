@@ -88,6 +88,15 @@ if [ "${1:-}" = "--libs-only" ]; then
   exit 0
 fi
 
+# 发布环境防呆：CI 构建必须位于目标提交，避免把旧源码打成“新版本”包。
+if [ -n "${GITHUB_SHA:-}" ]; then
+  HEAD_SHA="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+  if [ "$HEAD_SHA" != "$GITHUB_SHA" ]; then
+    echo "错误: 当前源码提交 $HEAD_SHA 与 GITHUB_SHA=$GITHUB_SHA 不一致，拒绝构建发布包" >&2
+    exit 1
+  fi
+fi
+
 CP="$LIB_DIR/$SPIGOT_NAME"
 
 if [ -n "$JAVA_HOME" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
@@ -141,6 +150,19 @@ PROPS
 
 # P2-15：统一所有文件时间戳；如提供 SOURCE_DATE_EPOCH 则使用之，否则用固定默认值。
 EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
+
+# 发布包来源指纹：任何一次上传的 JAR 都能反查是哪个提交构建的。
+# 无 git 环境（源码 zip 解压）时写 unknown，不影响构建。
+GIT_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+GIT_SHORT="$(git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)"
+GIT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+cat > "$BASE/.build/stage/build-info.properties" <<INFO
+version=${VERSION}
+git.commit=${GIT_COMMIT}
+git.commit.short=${GIT_SHORT}
+git.branch=${GIT_BRANCH}
+build.epoch=${EPOCH}
+INFO
 find "$BASE/.build/stage" -exec touch -h -d "@$EPOCH" {} +
 cd "$BASE/.build/stage"
 "$JAR" cf "$BASE/target/XrSearch-${VERSION}.jar" .
@@ -168,5 +190,15 @@ os.replace(tmp, path)
 PY_REPRO
 fi
 touch -d "@$EPOCH" "$BASE/target/XrSearch-${VERSION}.jar"
+
+# 打包自检：包内 build-info 必须指向本次源码提交；不一致宁可失败，也不产出无法追溯的包。
+if command -v unzip >/dev/null 2>&1; then
+  PACKED_COMMIT="$(unzip -p "$BASE/target/XrSearch-${VERSION}.jar" build-info.properties 2>/dev/null | tr -d '\r' | sed -n 's/^git\.commit=//p')"
+  if [ "$PACKED_COMMIT" != "$GIT_COMMIT" ]; then
+    echo "错误: 包内 git.commit=$PACKED_COMMIT 与源码提交 $GIT_COMMIT 不一致" >&2
+    exit 1
+  fi
+fi
+
 echo "构建完成: $BASE/target/XrSearch-${VERSION}.jar"
 ls -lh "$BASE/target/XrSearch-${VERSION}.jar"

@@ -2,6 +2,13 @@
 
 本文件只记录仓库内可复核的验证结果；没有落到本仓库的实机结论不写成“已验证”。
 
+## 2026-12-18 发布包来源校验补强（每次更新强制重建上传）
+
+- 问题：版本号固定为 1.5.44，文件名与体积在两轮构建间可能完全相同，光看 Release 页面或文件大小无法判断 JAR 是否由最新提交重新构建。
+- 修复：`build.sh` 在包内写入 `build-info.properties`（`version`、`git.commit`、`git.commit.short`、`git.branch`、`build.epoch`）；CI 中若 `GITHUB_SHA` 与当前源码提交不一致则直接失败，打包后再读取包内 `git.commit` 与源码提交比对，不一致同样失败。Release 仍由 tag 推送触发 `build.sh` 重新构建并覆盖上传，因此每次更新后都会产出并上传对应该提交的新包。
+- 本地核验：`SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) ./build.sh` 后 `unzip -p target/XrSearch-1.5.44.jar build-info.properties` 其中 `git.commit` 等于构建时 `git rev-parse HEAD`；故意传入不匹配的 `GITHUB_SHA` 时 `build.sh` 以退出码 1 拒绝构建；`bash verification/check-release-licenses.sh` 仍退出码 0；Paper 1.8.8 加载该包启动正常（`XrSearch v1.5.44 启动完成`）。
+- 使用方式：`unzip -p XrSearch-1.5.44.jar build-info.properties` 与 `git rev-parse v1.5.44^{}` 对比，即可确认手上的包是否对应当前 tag。
+
 ## 2026-12-18 第五轮整改验收（P1-01 未知余额 fail-closed + 人工对账；P2-01 兼容范围拆分）
 
 - 基线：master `8b4e6c4d623d98c96f92511d310d923eafc1d3c9`（第四轮 r4 发布提交），版本 1.5.44；本轮完成后发布提交以 `git rev-parse HEAD` 与 `v1.5.44` tag 解引用一致为准。
