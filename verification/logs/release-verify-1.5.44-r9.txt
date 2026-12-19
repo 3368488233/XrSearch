@@ -1,0 +1,16 @@
+release id 486477591 tag v1.5.44 target master commit d877102a7ec2f12e9e336866d6ffa5cbd1236fa8
+asset XrSearch-1.5.44-build.log 185 sha256:d49cd16cdf6327f1f36305dd02782f4dc9c53f9df58072b45cab738919cda9cd https://github.com/3368488233/XrSearch/releases/download/v1.5.44/XrSearch-1.5.44-build.log
+asset XrSearch-1.5.44-SHA256.txt 86 sha256:63a7911dc37f17100e0a3413f82ee1a14e8680484e52042fa36123e6ff08e1d0 https://github.com/3368488233/XrSearch/releases/download/v1.5.44/XrSearch-1.5.44-SHA256.txt
+asset XrSearch-1.5.44.jar 5514620 sha256:2954865a908cf1c2b281c32cdbae7e56cbe09af99658da249638dd44dc6d36ad https://github.com/3368488233/XrSearch/releases/download/v1.5.44/XrSearch-1.5.44.jar
+--- downloaded files ---
+-rw-r--r-- 1 user user 5514620 Dec 19 18:30 XrSearch-1.5.44.jar
+-rw-r--r-- 1 user user      86 Dec 19 18:30 XrSearch-1.5.44-SHA256.txt
+-rw-r--r-- 1 user user     185 Dec 19 18:30 XrSearch-1.5.44-build.log
+2954865a908cf1c2b281c32cdbae7e56cbe09af99658da249638dd44dc6d36ad  XrSearch-1.5.44.jar
+XrSearch-1.5.44.jar: OK
+BYTE_IDENTICAL_TO_LOCAL=YES
+version=1.5.44
+git.commit=d877102a7ec2f12e9e336866d6ffa5cbd1236fa8
+git.commit.short=d877102a
+git.branch=v1.5.44
+build.epoch=1797675712

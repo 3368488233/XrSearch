@@ -1,0 +1,18 @@
+EPOCH=1797675712
+构建完成: /home/user/Doubao/chats/38458560756367362/XrSearch/target/XrSearch-1.5.44.jar
+-rw-r--r-- 1 user user 5.3M Dec 19 18:21 /home/user/Doubao/chats/38458560756367362/XrSearch/target/XrSearch-1.5.44.jar
+-rw-r--r-- 1 user user 5514620 Dec 19 18:21 target/XrSearch-1.5.44.jar
+2954865a908cf1c2b281c32cdbae7e56cbe09af99658da249638dd44dc6d36ad  /tmp/r9-a.jar
+构建完成: /home/user/Doubao/chats/38458560756367362/XrSearch/target/XrSearch-1.5.44.jar
+-rw-r--r-- 1 user user 5.3M Dec 19 18:21 /home/user/Doubao/chats/38458560756367362/XrSearch/target/XrSearch-1.5.44.jar
+-rw-r--r-- 1 user user 5514620 Dec 19 18:21 target/XrSearch-1.5.44.jar
+2954865a908cf1c2b281c32cdbae7e56cbe09af99658da249638dd44dc6d36ad  /tmp/r9-b.jar
+BYTE_IDENTICAL=YES
+--- build-info ---
+version=1.5.44
+git.commit=d877102a7ec2f12e9e336866d6ffa5cbd1236fa8
+git.commit.short=d877102a
+git.branch=v1.5.44
+build.epoch=1797675712
+--- manifest ---
+Created-By: XrSearch reproducible build
