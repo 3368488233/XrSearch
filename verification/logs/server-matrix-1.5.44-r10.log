@@ -1,0 +1,11 @@
+[matrix] 被测插件 JAR: /home/user/Doubao/chats/38458560756367362/XrSearch/target/XrSearch-1.5.44.jar
+[matrix] 被测插件 SHA-256: 09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309
+================ 服务端矩阵结果 ================
+PASS  Paper-1.8.8（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-188/matrix-1797684801.log）
+PASS  Paper-1.16.5（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-1165/matrix-1797684809.log）
+PASS  Paper-1.20.4（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-ci/paper/matrix-1797684820.log）
+PASS  Purpur-1.20.4（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-ci/purpur/matrix-1797684838.log）
+PASS  Folia-1.20.4（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-ci/folia/matrix-1797684859.log）
+PASS  Folia-26.3（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-folia/matrix-1797684874.log）
+PASS  Paper-26.4（启动/重载/状态/关服均成功，JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309，日志 /home/user/xrs-test-264/matrix-1797684890.log）
+PASS=7 FAIL=0 JAR_SHA256=09987f3326c237c7e2b915191c7dbccd12fa5c31adaea077d98f4cdee4919309

@@ -1,0 +1,17 @@
+repository: 3368488233/XrSearch
+head: d5be6d2acbfa3d67f923909ebcf0f970faa9e569
+tag: v1.5.44
+CI run 50489945163 (push, https://github.com/3368488233/XrSearch/actions/runs/50489945163): completed success
+  - JDK 17 build + verify: success
+  - JDK 21 build + verify: success
+  - JDK 25 build + verify: success
+  - JDK 8 build + verify: success
+  - 服务端矩阵冒烟（Paper / Purpur / Folia）: success
+  - 静态检查 + 依赖漏洞扫描 + 覆盖率: success
+Release run 50489947564 (push, https://github.com/3368488233/XrSearch/actions/runs/50489947564): completed success
+  - 发布 GitHub Release: success
+  - 发布门禁：JDK 矩阵测试 (17): success
+  - 发布门禁：JDK 矩阵测试 (21): success
+  - 发布门禁：JDK 矩阵测试 (25): success
+  - 发布门禁：JDK 矩阵测试 (8): success
+  - 发布门禁：质量 / OSV / 许可证: success
