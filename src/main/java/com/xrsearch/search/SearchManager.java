@@ -81,6 +81,18 @@ public class SearchManager extends SearchManagerPointLayer {
         return super.resolveReconciliation(operationId, refund, actor);
     }
 
+    /** P0-01 r8：显式人工核对确认退款已到账，只补 REFUNDED 终态不再加款（写审计文件）。 */
+    @Override
+    public boolean confirmRefundCredited(String operationId, String actor) {
+        return super.confirmRefundCredited(operationId, actor);
+    }
+
+    /** P0-01 r8：显式人工核对确认未退款，才允许重试一次 deposit（写审计文件）。 */
+    @Override
+    public boolean confirmRefundNotCreditedAndRetry(String operationId, String actor) {
+        return super.confirmRefundNotCreditedAndRetry(operationId, actor);
+    }
+
     /**
      * 删除战利品表前取得独占闸门。
      * <p>

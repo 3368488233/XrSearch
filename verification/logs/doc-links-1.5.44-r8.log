@@ -1,0 +1,6 @@
+[OK]   必需治理文件存在
+[OK]   版本一致: 1.5.44（pom/plugin.yml/build.sh/CHANGELOG）
+[OK]   Markdown 本地链接全部有效
+[OK]   Actions 固定完整 SHA
+[OK]   CI / Release 门槛检查通过
+[OK]   文档未声明未经核实的 CI 结论

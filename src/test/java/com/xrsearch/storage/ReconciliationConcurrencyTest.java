@@ -157,9 +157,16 @@ class ReconciliationConcurrencyTest {
                 "调用 Vault.deposit 前必须先持久化 REFUNDING 意图，终态失败后必须停留在 REFUNDING");
         assertTrue(manager.isPendingReconciliation(op), "未终态记录仍需留在人工对账队列");
 
-        // 管理员重试：只能通过持久化状态/余额快照核对出“已退款”，补写终态，不得再次 deposit。
-        assertTrue(manager.resolveReconciliation(op, true, "admin"), "重试应补写 REFUNDED 终态");
+        // P0-01（r8 fail-closed）：无 provider 回执时不得凭余额补写终态，也不得再次 deposit。
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "无回执时重试必须保持未决，不能凭余额自动补写终态");
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "重试不得第二次调用 deposit");
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+        assertEquals(100.0D, readBalance(balance), 0.0001D, "余额不得变化");
+        // 管理员显式确认资金已到账：只补写 REFUNDED 终态，不再加款。
+        assertTrue(confirmCredited(manager, op, "auditor"),
+                "显式人工确认已到账必须补写 REFUNDED 终态");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "人工确认不得再次调用 deposit");
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
         assertEquals(100.0D, readBalance(balance), 0.0001D, "余额不得被重复加款");
         assertTrue(storage.pendingClaims().isEmpty());
@@ -187,14 +194,19 @@ class ReconciliationConcurrencyTest {
         installVault(balance);
         XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
         SearchManager manager = reopened.getSearchManager();
-        assertEquals(1, manager.recoverPendingClaims(),
-                "重启恢复必须识别 REFUNDING 并核对已退款后补写终态");
+        assertEquals(0, manager.recoverPendingClaims(),
+                "P0-01 r8：无 provider 回执时重启恢复必须 fail-closed，不得仅凭余额写终态");
         assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
-                "重启恢复不得对已退款的 REFUNDING 记录再次加款");
+                "重启恢复不得对已发起退款的 REFUNDING 记录再次加款");
         assertEquals(100.0D, readBalance(balance), 0.0001D, "重启后余额不得再次增加");
-        assertTrue(reopened.getStorage().pendingClaims().isEmpty(), "终态补写后不得残留未决记录");
-        assertEquals(0, manager.recoverPendingClaims(), "二次恢复不得产生任何动作");
+        assertEquals("REFUNDING", reopened.getStorage().pendingClaims().get(0).state.name());
+        assertTrue(manager.isPendingReconciliation(op), "重启未决 REFUNDING 必须进入人工对账队列");
+        assertEquals(0, manager.recoverPendingClaims(), "二次恢复仍不得自动决策");
         assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertTrue(confirmCredited(manager, op, "auditor"), "人工确认已到账后只补终态");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "补终态不得再次加款");
+        assertTrue(reopened.getStorage().pendingClaims().isEmpty());
+        assertEquals(0, manager.recoverPendingClaims(), "终态后恢复无动作");
         assertFalse(manager.resolveReconciliation(op, true, "admin"), "终态记录不得被管理员再次退款");
         assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
         assertEquals(100.0D, readBalance(balance), 0.0001D);
@@ -322,9 +334,17 @@ class ReconciliationConcurrencyTest {
                 "REFUNDING 状态不得被核销回滚，避免丢失已发起的退款意图");
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
 
-        // 余额仍等于退款前快照 => 明确未退款；恢复线程重试恰好一次 deposit 并写终态。
+        // P0-01 r8：余额回到退款前快照也不能作为自动重试依据，必须 fail-closed 等待人工/回执。
         PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
-        assertEquals(1, manager.recoverPendingClaims(), "恢复线程必须接管 REFUNDING 记录");
+        assertEquals(0, manager.recoverPendingClaims(), "无回执时恢复不得凭余额自动重试 deposit");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+        assertTrue(manager.isPendingReconciliation(op));
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "无回执时管理员普通重试也必须 fail-closed");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        // 显式人工确认“未退款”后，才允许重试一次 deposit 并写终态。
+        assertTrue(confirmNotCredited(manager, op, "auditor"), "人工确认未退款后应重试一次并终态");
         assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
         assertEquals(100.0D, readBalance(balance), 0.0001D);
@@ -420,17 +440,24 @@ class ReconciliationConcurrencyTest {
         SearchManager manager = plugin.getSearchManager();
         String op = seedWithdrawing(storage, 100.0D, 12.5D);
 
-        // 经济插件入账后抛异常（结果未知），但余额已可读且等于“退款前 + 金额”：必须直接补写终态。
+        // P0-01 r8：调用抛异常（结果未知）时即使余额恰等于“退款前 + 金额”，也不得自动写终态。
         PaymentRecoveryAtomicityTest.FakeVault.depositMode = 3;
-        assertTrue(manager.resolveReconciliation(op, true, "admin"),
-                "异常但余额确认已到账时必须确认退款并写入 REFUNDED");
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "结果未知且无 provider 回执时必须 fail-closed，不得凭余额自动确认");
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
-        assertEquals(100.0D, readBalance(balance), 0.0001D, "不得二次加款");
-        assertTrue(storage.pendingClaims().isEmpty(), "确认到账后不得残留未决记录");
-        assertTrue(manager.pendingReconciliations().isEmpty(), "终态后不得残留对账队列项");
-        assertFalse(manager.resolveReconciliation(op, true, "late-admin"));
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name(),
+                "未知结果必须保留 REFUNDING 未决");
+        assertTrue(manager.isPendingReconciliation(op), "未决记录必须保留在对账队列");
+        assertEquals(0, manager.recoverPendingClaims(), "恢复也不得凭余额自动决策");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertTrue(confirmCredited(manager, op, "auditor"), "人工确认已到账后只补写终态");
         assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "终态后不得再次 deposit");
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertTrue(manager.pendingReconciliations().isEmpty());
+        assertFalse(manager.resolveReconciliation(op, true, "late-admin"));
         storage.close();
     }
 
@@ -538,6 +565,264 @@ class ReconciliationConcurrencyTest {
         storage.close();
     }
 
+    @Test
+    void terminalWriteFailureThenExternalSpendEqualToCostNeverRefundsAgain(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        replaceJournal(plugin.getStorage(), dir, "REFUNDED");
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 场景 A：外部正常消费恰好等于退款金额，余额回到 87.5（等于退款前快照）。
+        writeBalance(balance, 87.5D);
+        assertEquals(0, manager.recoverPendingClaims(),
+                "恢复不得因余额恰好回到退款前而再次 deposit 或自动落终态");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "外部交易相等值不得触发第二次 deposit");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(87.5D, readBalance(balance), 0.0001D, "余额不得被第二次加款拉回 100");
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name(),
+                "无回执时必须保持 REFUNDING 未决");
+        assertTrue(manager.isPendingReconciliation(op));
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "管理员普通重试同样不能凭余额猜测");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertTrue(confirmCredited(manager, op, "auditor"),
+                "显式确认已到账后只补终态不再加款");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertTrue(manualAuditContains(dir, op, "confirm-credited", "auditor"),
+                "人工核对结果必须写入可追溯审计文件");
+        storage.close();
+    }
+
+    @Test
+    void depositExplicitFailureThenExternalIncomeEqualThresholdStaysPending(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 场景 B：退款明确返回失败后，外部无关收入恰好把余额补到 balanceBeforeRefund + cost。
+        writeBalance(balance, 100.0D);
+        assertEquals(0, manager.recoverPendingClaims(),
+                "外部收入恰好等于阈值不得被自动写为 REFUNDED");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertEquals(1, storage.pendingClaims().size(), "不得清空未决记录");
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name(),
+                "未成功退款的操作必须保持 REFUNDING 可人工/回执处置");
+        assertTrue(manager.isPendingReconciliation(op), "必须保留在人工对账队列");
+        assertFalse(manager.resolveReconciliation(op, true, "admin"),
+                "管理员普通重试也不得凭余额写终态或再次加款");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 显式确认未退款后才允许重试一次；本次人工决定必须可审计。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        assertTrue(confirmNotCredited(manager, op, "auditor"));
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertTrue(manualAuditContains(dir, op, "confirm-not-credited", "auditor"));
+        storage.close();
+    }
+
+    @Test
+    void samePlayerTwoRefundingOneSucceedsOneFailsNoCrossAttribution(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 75.0D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String opOne = seedWithdrawing(storage, 100.0D, 12.5D);
+        String opTwo = seedWithdrawing(storage, 87.5D, 12.5D);
+
+        // 第一笔退款成功：余额 75 -> 87.5。
+        assertTrue(manager.resolveReconciliation(opOne, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().size() == 1);
+        assertEquals(opTwo, storage.pendingClaims().get(0).operationId);
+
+        // 第二笔同金额退款明确失败：REFUNDING 保留，余额仍 87.5。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(opTwo, true, "admin"));
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 外部收入让总余额恰好等于第二笔的 balanceBeforeRefund + cost（100）；不得把第一笔的入账
+        // 或外部收入误归属给第二笔，也不得自动清空第二笔未决。
+        writeBalance(balance, 100.0D);
+        assertEquals(0, manager.recoverPendingClaims());
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        List<ClaimJournal.ClaimRecord> remain = storage.pendingClaims();
+        assertEquals(1, remain.size(), "未成功的第二笔必须保留未决");
+        assertEquals(opTwo, remain.get(0).operationId);
+        assertEquals("REFUNDING", remain.get(0).state.name());
+        assertTrue(manager.isPendingReconciliation(opTwo));
+        assertFalse(manager.isPendingReconciliation(opOne), "已成功的第一笔不得留在队列");
+
+        // 按 operationId 区分 provider 回执：第一笔 TRUE，第二笔仍 NULL 时不得结算第二笔。
+        VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+            @Override
+            public Boolean refunded(String operationId) {
+                return opOne.equals(operationId) ? Boolean.TRUE : null;
+            }
+        });
+        assertEquals(0, manager.recoverPendingClaims());
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+        VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+            @Override
+            public Boolean refunded(String operationId) {
+                return opTwo.equals(operationId) ? Boolean.TRUE : null;
+            }
+        });
+        assertEquals(1, manager.recoverPendingClaims(), "第二笔收到自己的 TRUE 回执后只补终态");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls, "回执结算不得再次加款");
+        assertTrue(storage.pendingClaims().isEmpty());
+        assertTrue(manager.pendingReconciliations().isEmpty());
+        storage.close();
+    }
+
+    @Test
+    void restartRebuildsReconciliationQueueForRefundingWithNaN(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = true;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(plugin.getSearchManager().resolveReconciliation(op, true, "admin"));
+        ClaimJournal.ClaimRecord seeded = storage.pendingClaims().get(0);
+        assertEquals("REFUNDING", seeded.state.name());
+        assertTrue(Double.isNaN(seeded.balanceBeforeRefund));
+        storage.close();
+
+        PaymentRecoveryAtomicityTest.FakeVault.balanceThrows = false;
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        installVault(balance);
+        XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        reopened.getMessages().load();
+        SearchManager manager = reopened.getSearchManager();
+        assertEquals(0, manager.recoverPendingClaims(), "NaN 快照 REFUNDING 恢复不得猜余额");
+        assertEquals(1, reopened.getStorage().pendingClaims().size());
+        List<ClaimJournal.ClaimRecord> queue = manager.pendingReconciliations();
+        assertEquals(1, queue.size(), "重启恢复后必须从磁盘重建 REFUNDING 人工对账队列");
+        assertEquals(op, queue.get(0).operationId);
+        assertEquals("REFUNDING", queue.get(0).state.name(), "队列记录必须是最新 REFUNDING 状态");
+        assertTrue(Double.isNaN(queue.get(0).balanceBeforeRefund), "NaN 快照必须原样可见");
+        assertTrue(manager.isPendingReconciliation(op));
+        assertClaimsListShows(reopened, op, "REFUNDING");
+
+        VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+            @Override
+            public Boolean refunded(String operationId) {
+                return op.equals(operationId) ? Boolean.TRUE : null;
+            }
+        });
+        assertEquals(1, manager.recoverPendingClaims(), "可信回执 TRUE 应只补终态一次");
+        assertEquals(0, manager.recoverPendingClaims(), "二次恢复不得重复动作");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "重启恢复加回执结算不得调用 deposit");
+        assertTrue(reopened.getStorage().pendingClaims().isEmpty());
+        assertTrue(manager.pendingReconciliations().isEmpty());
+        reopened.getStorage().close();
+    }
+
+    @Test
+    void restartRebuildsReconciliationQueueForRefundingWithNumericMismatch(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(plugin.getSearchManager().resolveReconciliation(op, true, "admin"));
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+        storage.close();
+
+        // 重启前外部交易把余额改为不匹配的 60；恢复必须保留未决并重建队列。
+        writeBalance(balance, 60.0D);
+        installVault(balance);
+        XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        reopened.getMessages().load();
+        SearchManager manager = reopened.getSearchManager();
+        assertEquals(0, manager.recoverPendingClaims(), "数值不匹配时不得猜测余额");
+        List<ClaimJournal.ClaimRecord> queue = manager.pendingReconciliations();
+        assertEquals(1, queue.size());
+        assertEquals(op, queue.get(0).operationId);
+        assertEquals("REFUNDING", queue.get(0).state.name());
+        assertEquals(87.5D, queue.get(0).balanceBeforeRefund, 0.0001D,
+                "队列必须携带最新 balanceBeforeRefund 快照");
+        assertTrue(manager.isPendingReconciliation(op));
+        assertClaimsListShows(reopened, op, "REFUNDING");
+        assertEquals(60.0D, readBalance(balance), 0.0001D);
+
+        assertTrue(confirmCredited(manager, op, "auditor"),
+                "人工确认已到账只补终态不加款");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "人工确认不调用 deposit");
+        assertEquals(60.0D, readBalance(balance), 0.0001D);
+        assertTrue(reopened.getStorage().pendingClaims().isEmpty());
+        assertEquals(0, manager.recoverPendingClaims());
+        assertTrue(manager.pendingReconciliations().isEmpty());
+        reopened.getStorage().close();
+    }
+
+    @Test
+    void restartRebuildsReconciliationQueueWhenVaultMissingDuringRecovery(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(plugin.getSearchManager().resolveReconciliation(op, true, "admin"));
+        storage.close();
+
+        clearVault();
+        XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        SearchManager manager = reopened.getSearchManager();
+        assertEquals(0, manager.recoverPendingClaims(), "Vault 未就绪时 REFUNDING 不得自动处理");
+        assertEquals(1, manager.pendingReconciliations().size(), "Vault 未就绪也必须重建对账队列");
+        assertEquals("REFUNDING", manager.pendingReconciliations().get(0).state.name());
+        assertTrue(manager.isPendingReconciliation(op));
+        assertEquals(87.5D, readBalance(balance), 0.0001D);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "Vault 未就绪恢复不得再次调用 deposit（仅首轮失败调用 1 次）");
+        reopened.getStorage().close();
+    }
+
     // ------------------------------------------------------------------
     // 测试辅助（与 PaymentRecoveryAtomicityTest 相同语义，保持两个测试类彼此独立）
     // ------------------------------------------------------------------
@@ -589,6 +874,55 @@ class ReconciliationConcurrencyTest {
 
     private static void writeBalance(Path file, double value) throws Exception {
         Files.write(file, (Double.toString(value) + "\n").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 通过反射调用人工核对入口：修复前方法不存在时稳定失败，修复后真实执行同一路径。 */
+    private static boolean confirmCredited(SearchManager manager, String op, String actor) {
+        return invokeManual(manager, "confirmRefundCredited", op, actor);
+    }
+
+    private static boolean confirmNotCredited(SearchManager manager, String op, String actor) {
+        return invokeManual(manager, "confirmRefundNotCreditedAndRetry", op, actor);
+    }
+
+    private static boolean invokeManual(SearchManager manager, String methodName, String op, String actor) {
+        try {
+            Method method = manager.getClass().getMethod(methodName, String.class, String.class);
+            return Boolean.TRUE.equals(method.invoke(manager, op, actor));
+        } catch (NoSuchMethodException missing) {
+            throw new AssertionError("缺少可审计人工核对入口: " + methodName);
+        } catch (java.lang.reflect.InvocationTargetException target) {
+            Throwable cause = target.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new AssertionError(cause);
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static boolean manualAuditContains(Path dir, String op, String decision, String actor)
+            throws Exception {
+        Path audit = dir.resolve("claims.journal.manual-audit.log");
+        if (!Files.isRegularFile(audit)) {
+            return false;
+        }
+        String content = new String(Files.readAllBytes(audit), StandardCharsets.UTF_8);
+        return content.contains("op=" + op) && content.contains("decision=" + decision)
+                && content.contains("actor=" + actor);
+    }
+
+    private static void assertClaimsListShows(XrSearchContext plugin, String op, String state) {
+        org.bukkit.entity.Player admin = FakeBukkit.createPlayer("ClaimsAdmin", "world");
+        FakeBukkit.state(admin).grantedPermissions.add("xrsearch.admin");
+        FakeBukkit.state(admin).messages.clear();
+        new com.xrsearch.command.XrCommand(plugin)
+                .onCommand(admin, null, "xrs", new String[]{"claims", "list"});
+        String all = org.bukkit.ChatColor.stripColor(
+                String.join("\n", FakeBukkit.state(admin).messages));
+        assertTrue(all.contains(op), "/xrs claims list 必须展示重启后的未决 op: " + all);
+        assertTrue(all.contains(state), "/xrs claims list 必须展示最新状态 " + state + ": " + all);
     }
 
     private static double readBalance(Path file) throws Exception {

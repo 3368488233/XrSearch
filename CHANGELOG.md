@@ -2,6 +2,15 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-19 第八轮整改（P0-01 fail-closed、人工核对可审计、回滚双阻断与显式迁移）
+
+- P0-01 阻断关闭：`SearchManagerDataLayer` 移除按共享余额推断单笔退款的兜底。`REFUNDING` 恢复/重试默认 fail-closed：仅当 `VaultHook.verifyRefunded(operationId)` 提供 provider 可验证回执时才决策（TRUE 只补 REFUNDED 终态、FALSE 才重试一次 deposit）；无回执时即使余额恰好等于退款前或退款前+金额，也不自动再次加款、不自动写终态，保持持久化 REFUNDING 未决并进入人工对账队列。
+- 人工核对可审计：新增 `confirmRefundCredited(op, actor)` 与 `confirmRefundNotCreditedAndRetry(op, actor)`（及 `/xrs claims confirm-credited|confirm-not-credited`、对应消息键），人工决定写入 `claims.journal.manual-audit.log`；若 provider 回执已确认到账则拒绝“确认未退”以免重复加款。
+- P1-02 重启队列：`recoverPendingClaims` 结束后以 WAL 最新记录重建人工对账队列（覆盖 NaN 快照、Vault 未就绪、余额不匹配、WAL 写失败），队列记录保留最新 `state` 与 `balanceBeforeRefund`；`/xrs claims list` 展示状态与退款前余额。
+- P1-01 回滚门禁：`verification/check-rollback-safe.sh` 对 REFUNDING 与 REFUNDED 均 fail-closed 退出码 1，删除与旧版实测相反的保证；新增 `verification/migrate-rollback-safe.sh` 显式迁移（拒绝未决 REFUNDING，归档 REFUNDED 操作全部原始行到 `.refunded-audit`，不伪造 ROLLED_BACK）；新增 `verification/legacy-r4/` 旧版 r4（8b4e6c4）真实 `ClaimJournal` 源码与 `verification/rollback-compat-test.sh` 可执行回滚兼容测试。
+- P2-01/P2-02：`ReconciliationConcurrencyTest` 增加外部交易恰好等于 cost/阈值、同玩家两笔同金额一成一败、重启 NaN/不匹配/Vault 缺失队列、人工核对审计等回归（先失败日志 `verification/logs/mvn-targeted-1.5.44-r8-prefix-fail.log`）；README/VERIFICATION/CHANGELOG/脚本帮助同步 fail-closed 与回滚迁移说明。
+- 验证结果与命令日志见 `VERIFICATION.md` 第八轮小节与 `verification/logs/*-r8*`。
+
 ## 1.5.44 — 2026-12-18 第七轮整改（剩余风险闭环：Vault 三态、回滚检查、7 台矩阵、构建规范化与 429 重试）
 
 - Vault 异常/入账未知边界：`VaultHook` 新增 `depositStatus(UUID,double)` 与常量 `DEPOSIT_FAILED/DEPOSIT_SUCCESS/DEPOSIT_UNKNOWN`，旧 `deposit(UUID,double)` 保持兼容；`SearchManagerDataLayer.attemptDepositAndFinalize` 收到 UNKNOWN 时先查 `RefundVerifier` 回执，再按退款前余额快照核对（已到账只补写 `REFUNDED` 不再加款；外部交易改动余额或 NaN 保持 `REFUNDING` 待人工核对）；`ReconciliationConcurrencyTest` 新增 4 个边界测试（全量 229→233 tests）。
@@ -15,9 +24,9 @@
 
 - P0-01 持久化退款状态机：`ClaimJournal.State` 追加 `REFUNDING`、`REFUNDED`（原 6 个状态声明顺序不变）；`ClaimRecord` 新增 `balanceBeforeRefund` 退款前余额快照（WAL 第 8 列，6/7/8 列旧日志全部可读）；`doMarkRefunding` 只允许从 `WITHDRAWING/PAID` 原子转入并作为唯一退款权门槛，`doMarkRefunded` 只允许从 `REFUNDING` 转入（已是 `REFUNDED` 幂等成功），`doRollback` 拒绝 `REFUNDING/REFUNDED`，`doCommit`/`doMark` 拒绝退款链状态，`pending()` 与压缩排除 `REFUNDED`。新增同步/异步 `markRefunding(Async)`、`markRefunded(Async)` 以及 `Storage/YamlStorage/SqlStorage` 的 `markClaimRefundingNow/Async`、`markClaimRefundedNow/Async`（默认方法兼容外部 Storage）。
 - P0-01 per-operation 互斥与恢复/命令统一抢占：`SearchManagerDataLayer` 新增 `reconciliationInFlight` 原子集合；`resolveReconciliation` 必须先抢占成功才读取/推进记录，`recoverPendingClaims` 对每条记录同样先抢占再重读 WAL 最新状态，管理员命令与启动恢复线程共用同一把锁；`findLatestClaimRecord` 始终以 WAL 最新记录为准，不再使用队列里的旧快照。
-- P0-01 退款流程：任何退款（自动/人工）都先 `markClaimRefundingNow(op, 退款前余额)` 落盘再调用 `VaultHook.deposit`，成功后才 `markClaimRefundedNow(op)` 写终态；`REFUNDING` 记录重试/恢复只按 `VaultHook.verifyRefunded`（新增 `VaultHook.RefundVerifier` SPI）或退款前余额快照核对：余额等于“退款前 + 金额”视为已到账只补写终态不再加款，等于“退款前”才重试一次 deposit，NaN/不匹配保持未决；对 `REFUNDING` 的核销一律拒绝；`Vault` 未启用时保持原 `PAID/WITHDRAWING` 状态不写 `REFUNDING`；退款成功后 `REFUNDED` 终态写入失败返回 false 且记录保持 `REFUNDING`，重试不会第二次加款。
+- P0-01 退款流程：任何退款（自动/人工）都先 `markClaimRefundingNow(op, 退款前余额)` 落盘再调用 `VaultHook.deposit`，成功后才 `markClaimRefundedNow(op)` 写终态；r6 当时 `REFUNDING` 记录重试/恢复按 `VaultHook.verifyRefunded` 或退款前余额快照核对（该共享余额推断在 r8 评审中被证实可导致二次入账/漏退错终，已完整移除并改为 fail-closed + provider 回执/显式人工核对）；对 `REFUNDING` 的核销一律拒绝；`Vault` 未启用时保持原 `PAID/WITHDRAWING` 状态不写 `REFUNDING`；退款成功后 `REFUNDED` 终态写入失败返回 false 且记录保持 `REFUNDING`（r8 起该路径的余额推断已移除，改为 fail-closed + provider 回执/显式人工核对）。
 - P0-01 回归测试：新增 `ReconciliationConcurrencyTest`（8 tests）——16 线程并发 `resolveReconciliation(refund=true)` deposit 恰好 1 次、REFUNDED 终态写失败重试不二次 deposit、deposit 成功后终态落盘前崩溃重启不重复加款、并发 refund/writeoff 仅一方成功、REFUNDING 意图写失败不调用 deposit、deposit 失败保留 REFUNDING 且恢复只重试一次、NaN 快照等待 provider 回执、回执 FALSE 允许恰好一次重试。修复前基线运行 4/4 失败（6 个线程同时退款成功、4 个线程并发成功、终态写失败仍报告成功、无 REFUNDING 状态），日志 `verification/logs/reconciliation-concurrency-before-1.5.44.log`。全量测试 221→229。
-- P0-01 崩溃探针与脚本：`CrashRecoveryProbe` 新增 `admin_concurrent`（真实扣费后 SIGKILL + 16 线程并发人工退款只退一次）与 `refunding_crash`（REFUNDING 落盘 + deposit 成功一次 + REFUNDED 终态写入失败后 SIGKILL，重启只核对补写终态不再加款）两个阶段；`verification/crash-recovery-test.sh` 由 10 场景增至 12 场景，`CRASH_RECOVERY_PASS=12 FAIL=0`。
+- P0-01 崩溃探针与脚本：`CrashRecoveryProbe` 新增 `admin_concurrent`（真实扣费后 SIGKILL + 16 线程并发人工退款只退一次）与 `refunding_crash`（REFUNDING 落盘 + deposit 成功一次 + REFUNDED 终态写入失败后 SIGKILL，重启在 r8 起改为 fail-closed 保持未决并等待人工核对/回执）两个阶段；`verification/crash-recovery-test.sh` 由 10 场景增至 12 场景，`CRASH_RECOVERY_PASS=12 FAIL=0`。
 - 文案与文档：`messages.yml` 的 `claims.refund-ok` 改为“WAL 已写入 REFUNDED 终态”（键与 `%op%` 占位符不变）；README 更新 WAL 状态机、人工对账互斥说明与测试数；公共 API、命令名与别名、配置键、权限均未变（`xrsearch.command.claims` 仍 default=false）。
 - 验证结果见 `VERIFICATION.md` 2026-12-18 第六轮小节与 `verification/logs/*-r6*`、`verification/logs/reconciliation-concurrency-before-1.5.44.log`。
 

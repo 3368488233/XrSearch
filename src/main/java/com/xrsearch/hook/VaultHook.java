@@ -269,8 +269,9 @@ public final class VaultHook {
     }
 
     /**
-     * P0-01 退款状态版：区分“明确失败”与“调用异常结果未知”。
-     * 后者绝不能被上层当作未退款而盲目重试，必须先用 provider 回执或退款前余额快照核对是否已到账。
+     * P0-01 退款状态版：区分“明确失败”“明确成功”与“调用异常结果未知”。
+     * 后者绝不能被上层当作未退款而盲目重试；r8 起默认 fail-closed：无 provider 按 operationId
+     * 可验证回执时保持持久化 REFUNDING 未决，不凭共享余额猜测加款或写终态，等待可信回执或人工核对。
      */
     public static int depositStatus(UUID playerId, double amount) {
         if (!isEnabled() || playerId == null || amount <= 0.0D) {

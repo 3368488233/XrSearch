@@ -31,13 +31,15 @@ general:
 
 # P1-01 领奖 WAL 人工对账（无法自动确认经济状态时由管理员显式处理）
 claims:
-  usage: '&e用法：/xrs claims list &7| &e/xrs claims refund <operationId> &7| &e/xrs claims writeoff <operationId>'
+  usage: '&e用法：/xrs claims list &7| &e/xrs claims refund <operationId> &7| &e/xrs claims writeoff <operationId> &7| &e/xrs claims confirm-credited <operationId> &7| &e/xrs claims confirm-not-credited <operationId>'
   list-header: '&b待人工对账的领奖记录 &7(共 %count% 条)'
   list-empty: '&a当前没有待人工对账的领奖记录。'
-  list-line: '&8- &e%op% &7玩家 &f%player% &7点位 &f%point% &7金额 &f%cost% &7扣费前余额 &f%before%'
+  list-line: '&8- &e%op% &7状态 &f%state% &7玩家 &f%player% &7点位 &f%point% &7金额 &f%cost% &7扣费前余额 &f%before% &7退款前余额 &f%refund_before%'
   refund-ok: '&a已确认扣费并退款一次，WAL 已写入 REFUNDED 终态: &e%op%'
   writeoff-ok: '&a已核销（不退款）并回滚 WAL: &e%op%'
-  failed: '&c对账未完成（记录保持未决，可重试）: &e%op%'
+  confirm-credited-ok: '&a已人工确认退款到账，仅补写 REFUNDED 终态（未再次加款）: &e%op%'
+  confirm-not-credited-ok: '&a已人工确认未退款，重试退款一次并写入 REFUNDED 终态: &e%op%'
+  failed: '&c对账未完成（记录保持未决，请按状态使用对应核对命令或等待 provider 回执）: &e%op%'
 
 command:
   help-header: '&8&m----------&r &bXrSearch 帮助 &8&m----------'

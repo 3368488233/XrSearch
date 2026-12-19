@@ -46,11 +46,13 @@ class PaymentRecoveryAtomicityTest {
         FakeBukkit.scheduler().clear();
         clearVault();
         VaultHook.setDebitVerifier(null);
+        VaultHook.setRefundVerifier(null);
     }
 
     @AfterEach
     void stop() {
         VaultHook.setDebitVerifier(null);
+        VaultHook.setRefundVerifier(null);
         clearVault();
         FakeBukkit.uninstall();
     }
@@ -418,9 +420,15 @@ class PaymentRecoveryAtomicityTest {
         assertEquals(1, plugin.getStorage().pendingClaims().size());
         assertEquals(95.0D, readBalance(balance), 0.0001D);
         assertTrue(manager.isPendingReconciliation(pendingOp));
-        // 退款恢复后重试成功，只退一次。
+        // P0-01 r8：REFUNDING 无 provider 回执时普通重试必须 fail-closed，不凭余额自动再次加款。
         FakeVault.depositMode = 0;
-        assertTrue(manager.resolveReconciliation(pendingOp, true, "test-admin"));
+        assertFalse(manager.resolveReconciliation(pendingOp, true, "test-admin"),
+                "无回执的 REFUNDING 不得凭余额自动重试 deposit");
+        assertEquals(1, plugin.getStorage().pendingClaims().size());
+        assertTrue(manager.isPendingReconciliation(pendingOp));
+        // 管理员显式确认“未退款”后才允许重试一次，并写入 REFUNDED 终态。
+        assertTrue(manager.confirmRefundNotCreditedAndRetry(pendingOp, "test-admin"),
+                "人工确认未退款后应重试一次并写入终态");
         assertTrue(plugin.getStorage().pendingClaims().isEmpty());
         assertEquals(100.0D, readBalance(balance), 0.0001D);
         assertEquals(1, FakeVault.depositSuccesses);

@@ -177,6 +177,7 @@ public final class CrashRecoveryProbe {
 
         Storage storage = plugin.getStorage();
         String op = "crash-" + stage + "-" + UUID.randomUUID();
+        String opTwo = null;
         long now = System.currentTimeMillis();
         Player player = FakeBukkit.createPlayer("Probe", "world");
         if (!storage.beginClaimNow(op, OWNER, point.key(), now, PRICE)) {
@@ -210,9 +211,26 @@ public final class CrashRecoveryProbe {
             if (Math.abs(afterCharge - CHARGED) > 0.0001D) {
                 throw new IllegalStateException("扣费后余额异常: " + afterCharge);
             }
+            if ("same_player_multi".equals(stage)) {
+                opTwo = "crash-" + stage + "-second-" + UUID.randomUUID();
+                if (!storage.beginClaimNow(opTwo, OWNER, point.key(), now + 1L, PRICE)) {
+                    throw new IllegalStateException("第二笔 beginClaimNow 失败");
+                }
+                if (!storage.markClaimWithdrawingNow(opTwo, afterCharge)) {
+                    throw new IllegalStateException("第二笔 markClaimWithdrawingNow 失败");
+                }
+                if (!VaultHook.withdraw(player, PRICE)) {
+                    throw new IllegalStateException("第二笔真实 Vault 扣费失败");
+                }
+                double afterSecondCharge = readBalance(balanceFile);
+                if (Math.abs(afterSecondCharge - (INITIAL - 2.0D * PRICE)) > 0.0001D) {
+                    throw new IllegalStateException("第二笔扣费后余额异常: " + afterSecondCharge);
+                }
+            }
         }
-        Files.write(dir.resolve("probe-op.txt"),
-                (op + "\n" + point.key() + "\n" + stage).getBytes(StandardCharsets.UTF_8));
+        String metaText = op + "\n" + point.key() + "\n" + stage
+                + (opTwo == null ? "" : "\n" + opTwo);
+        Files.write(dir.resolve("probe-op.txt"), metaText.getBytes(StandardCharsets.UTF_8));
 
         if ("after_reveal".equals(stage) || "after_commit".equals(stage)) {
             if (!storage.markClaimPaidNow(op)) {
@@ -242,6 +260,7 @@ public final class CrashRecoveryProbe {
                 || "vault_missing".equals(stage) || "refund_fail_return".equals(stage)
                 || "refund_fail_throw".equals(stage) || "second_crash".equals(stage)
                 || "admin_concurrent".equals(stage) || "refunding_crash".equals(stage)
+                || "refunding_external_equal".equals(stage) || "same_player_multi".equals(stage)
                 ? "WITHDRAWING(no-PAID)" : stage)
                 + " balance=" + readBalance(balanceFile));
         System.out.flush();
@@ -255,8 +274,132 @@ public final class CrashRecoveryProbe {
         String op = meta[0];
         String pointKey = meta[1];
         String setupStage = meta.length >= 3 ? meta[2].trim() : stage;
+        String opTwo = meta.length >= 4 ? meta[3].trim() : null;
         Path balanceFile = dir.resolve("probe-balance.txt");
         Path itemsFile = dir.resolve("probe-items.log");
+
+        if ("same-player-multi".equals(action)) {
+            // P0-01 r8：同一玩家两笔同金额未决恢复：一笔成功一笔失败后，无回执时失败笔
+            // 不得凭共享余额变成 REFUNDED；仅显式人工确认未退款后才重试一次，余额精确回到 100。
+            check(opTwo != null, "same_player_multi 缺少第二笔 operationId");
+            installVault(balanceFile, 0);
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            check(storage.pendingClaims().size() == 2, "同玩家多笔场景应有两笔未决记录");
+            check(Math.abs(readBalance(balanceFile) - (INITIAL - 2.0D * PRICE)) < 0.0001D,
+                    "同玩家多笔初始余额异常: " + readBalance(balanceFile));
+            int recovered = manager.recoverPendingClaims();
+            check(recovered == 0, "同玩家两笔 WITHDRAWING 余额不匹配时不得自动处理: " + recovered);
+            check(FakeEconomy.depositCalls == 0, "自动恢复不得调用 deposit");
+            check(manager.isPendingReconciliation(op) && manager.isPendingReconciliation(opTwo),
+                    "两笔未决记录必须都进入人工对账队列");
+            boolean first = manager.resolveReconciliation(op, true, "probe-admin-first");
+            check(first, "第一笔人工退款应成功");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "第一笔 deposit 应恰好成功一次");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "第一笔退款后余额应为 " + CHARGED + " 实际 " + readBalance(balanceFile));
+            FakeEconomy.depositMode = 1;
+            boolean second = manager.resolveReconciliation(opTwo, true, "probe-admin-second");
+            check(!second, "第二笔退款明确失败必须返回 false");
+            check(FakeEconomy.depositCalls == 2 && FakeEconomy.depositSuccesses == 1,
+                    "第二笔失败后 deposit 计数应为一成一败");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "第二笔失败后余额不得变化");
+            List<ClaimJournal.ClaimRecord> remain = storage.pendingClaims();
+            check(remain.size() == 1 && opTwo.equals(remain.get(0).operationId)
+                    && "REFUNDING".equals(remain.get(0).state.name()),
+                    "第二笔失败后必须保留 opTwo 的 REFUNDING 未决");
+            // 无 provider 回执时恢复必须 fail-closed：不得把第一笔入账/共享余额归属给第二笔。
+            FakeEconomy.depositMode = 0;
+            int failClosed = manager.recoverPendingClaims();
+            check(failClosed == 0, "失败笔无回执恢复不得自动写终态或重试: " + failClosed);
+            check(FakeEconomy.depositCalls == 2, "失败笔无回执恢复不得再次 deposit");
+            check(storage.pendingClaims().size() == 1
+                    && "REFUNDING".equals(storage.pendingClaims().get(0).state.name()),
+                    "失败笔必须保持 REFUNDING 未决");
+            check(manager.isPendingReconciliation(opTwo) && !manager.isPendingReconciliation(op),
+                    "仅失败笔留在人工对账队列");
+            boolean retried = manager.confirmRefundNotCreditedAndRetry(opTwo, "probe-admin-retry");
+            check(retried, "人工确认未退款后第二笔重试应成功");
+            check(FakeEconomy.depositCalls == 3 && FakeEconomy.depositSuccesses == 2,
+                    "第二笔重试应仅新增一次 deposit: calls=" + FakeEconomy.depositCalls
+                            + " successes=" + FakeEconomy.depositSuccesses);
+            check(storage.pendingClaims().isEmpty(), "两笔都结算后不得残留未决");
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
+                    "两笔退款后余额应回到 100 实际 " + readBalance(balanceFile));
+            int depositsBeforeRepeat = FakeEconomy.depositCalls;
+            check(manager.recoverPendingClaims() == 0, "二次恢复不得重复处理");
+            check(FakeEconomy.depositCalls == depositsBeforeRepeat, "二次恢复不得再次退款");
+            storage.close();
+            XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            reopened.getLootManager().loadAll();
+            reopened.getSearchManager().load();
+            check(reopened.getStorage().pendingClaims().isEmpty(), "重启后仍残留未决记录");
+            check(reopened.getSearchManager().recoverPendingClaims() == 0, "重启恢复不得重复处理");
+            check(FakeEconomy.depositCalls == depositsBeforeRepeat, "重启恢复不得再次退款");
+            reopened.getStorage().close();
+            double netLoss = INITIAL - readBalance(balanceFile);
+            System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
+                    + " pendingBefore=2 recovered=0 adminApplied=1 adminRefunds=2 adminRetries=1"
+                    + " depositCalls=" + FakeEconomy.depositCalls
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " netLoss=" + netLoss + " repeatRecovered=0");
+            clearVault();
+            return;
+        }
+
+        if ("confirm-not-credited-retry".equals(action)) {
+            // r8：退款失败留下的 REFUNDING 无回执恢复必须保持未决；显式人工确认未退款后
+            // 才允许重试一次 deposit 并写入 REFUNDED 终态。
+            installVault(balanceFile, 0);
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            check(storage.pendingClaims().size() == 1
+                    && "REFUNDING".equals(storage.pendingClaims().get(0).state.name()),
+                    "人工确认重试前应为 REFUNDING 未决");
+            int recovered = manager.recoverPendingClaims();
+            check(recovered == 0, "无回执恢复不得自动重试 REFUNDING: " + recovered);
+            check(FakeEconomy.depositCalls == 0, "无回执恢复不得调用 deposit");
+            check(manager.isPendingReconciliation(op), "REFUNDING 必须留在人工对账队列");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "无回执恢复不得改变余额");
+            boolean retried = manager.confirmRefundNotCreditedAndRetry(op, "probe-admin-retry");
+            check(retried, "显式人工确认未退款后重试应成功");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "人工确认后只允许重试一次 deposit: calls=" + FakeEconomy.depositCalls
+                            + " successes=" + FakeEconomy.depositSuccesses);
+            check(storage.pendingClaims().isEmpty(), "重试成功后必须写入 REFUNDED 终态");
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
+                    "退款重试成功后余额应为 100 实际 " + readBalance(balanceFile));
+            int depositsBeforeRepeat = FakeEconomy.depositCalls;
+            check(manager.recoverPendingClaims() == 0, "二次恢复不得重复处理");
+            check(FakeEconomy.depositCalls == depositsBeforeRepeat, "二次恢复不得再次退款");
+            storage.close();
+            XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            reopened.getLootManager().loadAll();
+            reopened.getSearchManager().load();
+            check(reopened.getStorage().pendingClaims().isEmpty(), "重启后仍残留未决记录");
+            check(reopened.getSearchManager().recoverPendingClaims() == 0, "重启恢复不得重复处理");
+            check(FakeEconomy.depositCalls == depositsBeforeRepeat, "重启恢复不得再次退款");
+            reopened.getStorage().close();
+            double netLoss = INITIAL - readBalance(balanceFile);
+            System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
+                    + " pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1"
+                    + " depositCalls=" + FakeEconomy.depositCalls
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " netLoss=" + netLoss + " repeatRecovered=0");
+            clearVault();
+            return;
+        }
 
         if ("concurrent-refund".equals(action)) {
             // P0-01：真实扣费后崩溃 + 16 线程并发 /xrs claims refund，只允许一次 deposit。
@@ -419,9 +562,10 @@ public final class CrashRecoveryProbe {
         boolean nanStage = "nan_balance".equals(setupStage);
         boolean externalStage = "external_tx".equals(setupStage);
         boolean refundingCrash = "refunding_crash".equals(setupStage);
-        // P0-01：上一次人工退款已持久化 REFUNDING，但 deposit 明确失败（返回 false/抛异常）留下意图；
-        // 恢复时余额仍等于退款前快照 => 证据明确“尚未退款”，允许且只允许重试一次 deposit 并写终态。
-        boolean refundingRetry = !refundingCrash && "REFUNDING".equals(initialState);
+        boolean refundingExternal = "refunding_external_equal".equals(setupStage);
+        // P0-01 r8 fail-closed：REFUNDING 代表“已发起、结果未知”，无 provider 回执时恢复必须保留未决，
+        // 不凭共享余额自动重试 deposit 或自动写终态；人工核对入口由 confirm-* 显式驱动。
+        boolean refundingRetry = !refundingCrash && !refundingExternal && "REFUNDING".equals(initialState);
         boolean awaitingReward = "after_reveal".equals(setupStage) || "after_commit".equals(setupStage);
         boolean refundDecision = chargedCrash;
 
@@ -435,6 +579,11 @@ public final class CrashRecoveryProbe {
             finalCooldown = true;
         } else if (externalStage) {
             finalBalance = 70.0D;
+            finalItems = 0;
+            finalCooldown = false;
+        } else if (refundingExternal) {
+            // 外部交易消费恰好等于退款金额：余额回到 87.5，人工确认已到账只补终态不再加款。
+            finalBalance = CHARGED;
             finalItems = 0;
             finalCooldown = false;
         } else {
@@ -463,7 +612,8 @@ public final class CrashRecoveryProbe {
                     + " depositCalls=" + FakeEconomy.depositCalls
                     + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
                     + " cooldown=" + idleCooldown
-                    + " netLoss=" + (INITIAL - readBalance(balanceFile) - (externalStage ? 30.0D : 0.0D))
+                    + " netLoss=" + (INITIAL - readBalance(balanceFile)
+                            - (externalStage ? 30.0D : (refundingExternal ? PRICE : 0.0D)))
                     + " repeatRecovered=0");
             clearVault();
             return;
@@ -493,28 +643,75 @@ public final class CrashRecoveryProbe {
             return;
         }
 
+        int adminRefunds = 0;
+        boolean adminApplied = false;
         if (refundingCrash) {
-            // P0-01：REFUNDING 落盘且 deposit 已成功一次后崩溃；重启只允许核对余额补写终态，绝不再次加款。
+            // P0-01 r8：REFUNDING 落盘且 deposit 已成功一次后崩溃；无 provider 回执恢复必须 fail-closed
+            // 保持 REFUNDING 未决，不得凭余额自动写终态；显式人工确认已到账才补终态且不再加款。
             check(pendingBefore == 1, "REFUNDING 崩溃后应有 1 条未决记录，实际 " + pendingBefore);
             check(depositsDuringRecovery == 0,
                     "REFUNDING 恢复不得再次调用 deposit，实际 " + depositsDuringRecovery);
             check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
                     "REFUNDING 恢复不得改变余额: expected=" + INITIAL + " actual=" + readBalance(balanceFile));
             check(itemCount(itemsFile) == 0, "未决领奖不得发奖");
-            check(recovered == 1, "REFUNDING 记录必须核对已退款并补写终态: recovered=" + recovered);
-            check(pendingAfter == 0, "补写 REFUNDED 终态后应清空未决记录: pending=" + pendingAfter);
+            check(recovered == 0, "无 provider 回执时 REFUNDING 恢复必须 fail-closed: recovered=" + recovered);
+            check(pendingAfter == 1, "无回执恢复后必须保持 REFUNDING 未决: pending=" + pendingAfter);
+            check("REFUNDING".equals(remaining.get(0).state.name()), "未决状态必须保持 REFUNDING");
+            check(manager.isPendingReconciliation(op), "REFUNDING 未决必须留在人工对账队列");
+            check(!manager.resolveReconciliation(op, true, "probe-admin"),
+                    "管理员普通重试无回执同样必须 fail-closed");
+            check(FakeEconomy.depositCalls == 0, "人工核对前不得再次 deposit");
+            check(manager.confirmRefundCredited(op, "probe-admin"),
+                    "显式确认已到账后应补写 REFUNDED 终态");
+            check(storage.pendingClaims().isEmpty(), "确认已到账后应清空未决记录");
             check(!manager.isPendingReconciliation(op), "终态后不应再留在人工对账队列");
-        } else if (refundingRetry) {
-            // P0-01：REFUNDING + 余额等于退款前快照（明确未退款）：恢复重试一次 deposit 并落终态。
-            check(pendingBefore == 1, "REFUNDING 重试场景应有 1 条未决记录，实际 " + pendingBefore);
-            check(recovered == 1, "REFUNDING 未退款证据下恢复必须完成退款并写终态: recovered=" + recovered);
-            check(depositsDuringRecovery == 1,
-                    "REFUNDING 明确未退款时应重试一次 deposit，实际 " + depositsDuringRecovery);
-            check(pendingAfter == 0, "退款成功后应写入 REFUNDED 终态: pending=" + pendingAfter);
-            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
-                    "重试退款后余额应为 " + INITIAL + " 实际 " + readBalance(balanceFile));
+            check(FakeEconomy.depositCalls == 0, "确认已到账只补终态不得再次 deposit");
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D, "确认到账不得改动余额");
+            adminApplied = true;
+            adminRefunds = 0;
+        } else if (refundingExternal) {
+            // P0-01 r8 场景 A：REFUNDED 终态写失败后外部消费恰好等于 cost（余额回到 87.5）。
+            // 恢复/重试必须 fail-closed：不再次 deposit、不凭余额写终态；人工确认已到账仅补终态。
+            check(pendingBefore == 1, "外部消费场景应有 1 条 REFUNDING 未决记录");
+            check(depositsDuringRecovery == 0,
+                    "外部消费后恢复不得再次调用 deposit，实际 " + depositsDuringRecovery);
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "外部消费后余额应为 " + CHARGED + " 实际 " + readBalance(balanceFile));
             check(itemCount(itemsFile) == 0, "未决领奖不得发奖");
-            check(!manager.isPendingReconciliation(op), "终态后不应再留在人工对账队列");
+            check(recovered == 0, "余额恰好回到退款前也不得自动落终态: recovered=" + recovered);
+            check(pendingAfter == 1 && "REFUNDING".equals(remaining.get(0).state.name()),
+                    "外部交易相等值后必须保持 REFUNDING 未决");
+            check(manager.isPendingReconciliation(op), "未决 REFUNDING 必须留在人工对账队列");
+            check(!manager.resolveReconciliation(op, true, "probe-admin"),
+                    "管理员普通重试也不得凭余额再次加款或终态");
+            check(FakeEconomy.depositCalls == 0, "无回执时 depositCalls 必须保持 0（本进程）");
+            check(manager.confirmRefundCredited(op, "probe-admin"),
+                    "显式人工确认已到账后补写 REFUNDED 终态");
+            check(storage.pendingClaims().isEmpty(), "人工确认后应写入 REFUNDED 终态");
+            check(!manager.isPendingReconciliation(op), "终态后不得留在队列");
+            check(FakeEconomy.depositCalls == 0, "人工确认不得再次 deposit");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "确认到账不得把余额拉回 100: " + readBalance(balanceFile));
+            adminApplied = true;
+            adminRefunds = 0;
+        } else if (refundingRetry) {
+            // P0-01 r8：REFUNDING 明确失败后无 provider 回执：恢复必须保持未决，不凭余额自动重试。
+            check(pendingBefore == 1, "REFUNDING 保留场景应有 1 条未决记录，实际 " + pendingBefore);
+            check(recovered == 0, "无回执时 REFUNDING 恢复不得自动处理: recovered=" + recovered);
+            check(depositsDuringRecovery == 0,
+                    "无回执时 REFUNDING 恢复不得重试 deposit，实际 " + depositsDuringRecovery);
+            check(pendingAfter == 1, "REFUNDING 必须保持未决: pending=" + pendingAfter);
+            check("REFUNDING".equals(remaining.get(0).state.name()), "状态必须保持 REFUNDING");
+            check(manager.isPendingReconciliation(op), "重启后 REFUNDING 必须进入人工对账队列");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "无回执恢复不得改变余额: " + readBalance(balanceFile));
+            check(itemCount(itemsFile) == 0, "未决领奖不得发奖");
+            storage.close();
+            System.out.println("[probe] VERIFY_RETAINED_OK stage=" + setupStage + " action=" + action
+                    + " op=" + op + " pending=1 state=REFUNDING balance=" + readBalance(balanceFile)
+                    + " items=0 recovered=0 depositCalls=0");
+            clearVault();
+            return;
         } else if (!awaitingReward) {
             double afterCrash = externalStage ? 70.0D : (chargedCrash ? CHARGED : INITIAL);
             check(pendingBefore == 1, "崩溃后应有 1 条未决记录，实际 " + pendingBefore);
@@ -534,9 +731,8 @@ public final class CrashRecoveryProbe {
             }
         }
 
-        int adminRefunds = 0;
-        boolean adminApplied = false;
-        if (!"before_charge".equals(setupStage) && !refundingCrash && !refundingRetry && !awaitingReward) {
+        if (!"before_charge".equals(setupStage) && !refundingCrash && !refundingExternal
+                && !refundingRetry && !awaitingReward) {
             boolean resolved = manager.resolveReconciliation(op, refundDecision, "probe-admin");
             if (depositMode != 0) {
                 // 管理员确认退款时经济插件仍失败：必须留在队列里可重试，不能丢单。
@@ -589,7 +785,7 @@ public final class CrashRecoveryProbe {
         check(reopened.getStorage().pendingClaims().isEmpty(), "二次恢复后仍有未决记录");
         reopened.getStorage().close();
 
-        double externalSpend = externalStage ? 30.0D : 0.0D;
+        double externalSpend = externalStage ? 30.0D : (refundingExternal ? PRICE : 0.0D);
         double netLoss = INITIAL - readBalance(balanceFile) - externalSpend;
         System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
                 + " pendingBefore=" + pendingBefore + " recovered=" + recovered

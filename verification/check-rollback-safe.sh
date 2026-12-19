@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# 回滚前安全检查（r7）：旧版本不认识 REFUNDING / REFUNDED 状态，解析到未知状态会跳过该行。
+# 回滚前安全检查（r8 fail-closed）：旧版本二进制不认识 REFUNDING / REFUNDED 状态。
+# 旧版解析器遇到未知状态会跳过该行并保留此前同 operationId 的 PAID，随后 compact 将 PAID
+# 重写回文件，恢复时可能再次调用 Vault.deposit。因此当前 WAL 只要含任一 REFUNDING/REFUNDED
+# 状态，均禁止直接回滚；必须停服备份、在当前版本处置未决记录并执行显式迁移后再回滚。
 # 用法: bash verification/check-rollback-safe.sh [claims.journal 路径]
 # 默认路径: plugins/XrSearch/claims.journal（YAML 与 SQL 模式都使用该领奖 WAL 文件）。
-# 退出码: 0 可安全回滚（不存在最新状态为 REFUNDING 的记录）；1 存在未决 REFUNDING，禁止回滚。
+# 退出码: 0 不含 REFUNDING/REFUNDED；1 含任一退款链状态，fail-closed 禁止直接回滚。
 set -euo pipefail
 JOURNAL="${1:-plugins/XrSearch/claims.journal}"
 
@@ -11,41 +14,50 @@ if [ ! -f "$JOURNAL" ]; then
   exit 0
 fi
 
-# WAL 为追加式：同一 operationId 可能出现多行，只取每个 operationId 的最后一条状态。
-# 列格式: 1=operationId 2=owner 3=pointKey 4=lootTime 5=cost 6=state 7=balanceBefore 8=balanceBeforeRefund
+TMP_LIST="$(mktemp "${TMPDIR:-/tmp}/xrs-rollback-safe.XXXXXX")"
+trap 'rm -f "$TMP_LIST"' EXIT
+
+# WAL 为追加式：同一 operationId 可能出现多行。只要出现退款链状态，就无法保证旧二进制
+# 解析结果与当前语义一致，因此按 operationId 汇总是否出现 REFUNDING/REFUNDED 并 fail-closed。
 RESULT="$(awk -F'\t' '
   NF >= 6 {
     op = $1; st = $6;
-    if (st ~ /^(BEGIN|WITHDRAWING|PAID|AWARDED|COMMITTED|ROLLED_BACK|REFUNDING|REFUNDED)$/) {
-      latest[op] = st;
+    if (st == "REFUNDING" || st == "REFUNDED") {
+      seen[op] = st;
+    } else if (!(op in seen)) {
+      other[op] = st;
     }
   }
   END {
     refunding = 0; refunded = 0; pending = 0;
-    for (op in latest) {
-      if (latest[op] == "REFUNDING") { refunding++; print op > "/dev/stderr" }
-      else if (latest[op] == "REFUNDED") refunded++;
-      else if (latest[op] != "COMMITTED" && latest[op] != "ROLLED_BACK") pending++;
+    for (op in seen) {
+      if (seen[op] == "REFUNDING") refunding++;
+      else refunded++;
+      print op "\t" seen[op] > "/dev/stderr";
+    }
+    for (op in other) {
+      if (other[op] != "COMMITTED" && other[op] != "ROLLED_BACK") pending++;
     }
     printf "%d %d %d\n", refunding, refunded, pending;
   }
-' "$JOURNAL" 2>/tmp/xrs-rollback-refunding.$$)"
+' "$JOURNAL" 2>"$TMP_LIST")"
 read -r REFUNDING REFUNDED PENDING <<< "$RESULT"
 
-if [ "${REFUNDING:-0}" -gt 0 ]; then
-  echo "[FAIL] 发现 $REFUNDING 条最新状态为 REFUNDING 的记录，禁止直接回滚到旧版本："
-  sed 's/^/  op=/' /tmp/xrs-rollback-refunding.$$ || true
-  rm -f /tmp/xrs-rollback-refunding.$$
-  echo "请先在当前版本用 /xrs claims list 查看，并以 /xrs claims refund <operationId> 或人工核对处理（REFUNDING 只能核对，不可 writeoff）。"
-  echo "并先备份: cp '$JOURNAL' '$JOURNAL.bak'"
+if [ "${REFUNDING:-0}" -gt 0 ] || [ "${REFUNDED:-0}" -gt 0 ]; then
+  echo "[FAIL] 当前 WAL 含 REFUNDING=${REFUNDING:-0} / REFUNDED=${REFUNDED:-0} 条退款链记录，超出旧版本二进制解析范围："
+  sed 's/^/  op=/' "$TMP_LIST" || true
+  echo "  旧版解析器（State.valueOf）会忽略未知状态并可能保留先前 PAID 行，compact 后重写 PAID，恢复时可能再次调用 Vault.deposit。"
+  echo "  禁止直接回滚。处置步骤："
+  echo "  1) 先停服并备份: cp '$JOURNAL' '$JOURNAL.bak'"
+  echo "  2) 在当前版本运行 /xrs claims list 处置所有未决 REFUNDING（refund/writeoff/confirm-credited/confirm-not-credited）。"
+  echo "  3) 确认无 REFUNDING 后执行显式迁移（仅归档 REFUNDED 退款链，不伪造 ROLLED_BACK）:"
+  echo "     bash verification/migrate-rollback-safe.sh '$JOURNAL'"
+  echo "  4) 用旧版真实解析器验证 pendingClaims 为空、恢复不调用 deposit、文件不再出现 PAID；可执行:"
+  echo "     bash verification/rollback-compat-test.sh"
   exit 1
 fi
-rm -f /tmp/xrs-rollback-refunding.$$
 
-echo "[OK] 最新状态中无 REFUNDING（REFUNDED=$REFUNDED，其他未决=$PENDING）。"
-if [ "${REFUNDED:-0}" -gt 0 ]; then
-  echo "[NOTE] 存在 $REFUNDED 条已终态 REFUNDED：回滚后旧版本会忽略这些行（不会再次退款）；回滚前请先备份 WAL。"
-fi
+echo "[OK] 当前 WAL 不含 REFUNDING/REFUNDED 状态（其他未决=$PENDING），旧版本二进制可解析这些记录。"
 if [ "${PENDING:-0}" -gt 0 ]; then
   echo "[NOTE] 仍有 $PENDING 条其他未决领奖记录（WITHDRAWING/PAID/AWARDED 等）：建议先在当前版本完成恢复/对账，再回滚。"
 fi

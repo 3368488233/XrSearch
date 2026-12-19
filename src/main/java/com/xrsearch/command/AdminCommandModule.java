@@ -143,13 +143,14 @@ class AdminCommandModule extends CommandModuleSupport {
 
 
     /**
-     * P1-01 人工对账：列出 WITHDRAWING 崩溃后无法自动判定经济状态的领奖记录，并由管理员显式处理。
+     * 人工对账：列出无法自动判定经济状态的领奖记录，并由管理员显式处理。
      * <p>
      * 用法：{@code /xrs claims list}、{@code /xrs claims refund <operationId>}、
-     * {@code /xrs claims writeoff <operationId>}。退款会走 Vault 并只执行一次，
-     * 退款失败或 Vault 未启用时记录保持未决，可安全重试。P0-01 起对账由持久化状态机驱动：
-     * 同一 operationId 的并发命令与启动恢复共用 per-operation 原子互斥标记，先落盘
-     * REFUNDING 意图再调用 Vault，成功后写 REFUNDED 终态；重复/并发调用不会重复退款。
+     * {@code /xrs claims writeoff <operationId>}、{@code /xrs claims confirm-credited <operationId>}、
+     * {@code /xrs claims confirm-not-credited <operationId>}。
+     * P0-01（r8）起对 REFUNDING 采用 fail-closed：无 provider 按 operationId 可验证回执时，
+     * 不凭共享余额自动加款或自动写终态；管理员需显式录入人工核对结果（确认已到账只补
+     * REFUNDED 终态不再加款；确认未到账才允许重试一次 deposit），并写入人工核对审计文件。
      */
     public void claims(final CommandSender sender, String[] args, String sub) {
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
@@ -168,11 +169,17 @@ class AdminCommandModule extends CommandModuleSupport {
                         "player", String.valueOf(record.owner),
                         "point", record.pointKey,
                         "cost", String.valueOf(record.cost),
-                        "before", formatBalance(record.balanceBefore));
+                        "before", formatBalance(record.balanceBefore),
+                        "state", record.state.name(),
+                        "refund_before", formatBalance(record.balanceBeforeRefund));
             }
             return;
         }
-        if (!"refund".equals(action) && !"writeoff".equals(action)) {
+        final boolean confirmCredited = "confirm-credited".equals(action);
+        final boolean confirmNotCredited = "confirm-not-credited".equals(action);
+        final boolean refund = "refund".equals(action);
+        final boolean writeoff = "writeoff".equals(action);
+        if (!refund && !writeoff && !confirmCredited && !confirmNotCredited) {
             plugin.getMessages().send(sender, "claims.usage");
             return;
         }
@@ -180,21 +187,25 @@ class AdminCommandModule extends CommandModuleSupport {
             plugin.getMessages().send(sender, "claims.usage");
             return;
         }
-        final boolean refund = "refund".equals(action);
         final String operationId = args[2];
         final String actor = sender.getName();
         // 退款/回滚都要碰经济插件与 WAL 文件，必须离开主线程。
         Scheduler.runAsync(new Runnable() {
             @Override
             public void run() {
-                final boolean done = plugin.getSearchManager()
-                        .resolveReconciliation(operationId, refund, actor);
+                final boolean done = confirmCredited
+                        ? plugin.getSearchManager().confirmRefundCredited(operationId, actor)
+                        : (confirmNotCredited
+                                ? plugin.getSearchManager().confirmRefundNotCreditedAndRetry(operationId, actor)
+                                : plugin.getSearchManager().resolveReconciliation(operationId, refund, actor));
+                final String messageKey = confirmCredited ? "claims.confirm-credited-ok"
+                        : (confirmNotCredited ? "claims.confirm-not-credited-ok"
+                                : (refund ? "claims.refund-ok" : "claims.writeoff-ok"));
                 Runnable feedback = new Runnable() {
                     @Override
                     public void run() {
                         if (done) {
-                            plugin.getMessages().send(sender, refund ? "claims.refund-ok" : "claims.writeoff-ok",
-                                    "op", operationId);
+                            plugin.getMessages().send(sender, messageKey, "op", operationId);
                         } else {
                             plugin.getMessages().send(sender, "claims.failed", "op", operationId);
                         }

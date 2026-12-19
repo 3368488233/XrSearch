@@ -20,8 +20,8 @@ XrSearch 是一个仿三角洲搜刮节奏的 Minecraft 服务端战利品插件
 - 可选挂钩：Vault、PlaceholderAPI、ItemsAdder、CraftEngine、WorldGuard、WorldEdit
 - 管理工具：游戏内可视化编辑器、网页编辑器、备份/恢复、配置诊断 `/xrs compat`、状态 `/xrs status`
 - 热重载：整体配置快照原子替换，进行中的会话继续使用旧快照
-- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK，以及退款专用 REFUNDING → REFUNDED 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志），进入 REFUNDING 时记录退款前余额快照（第 8 列，兼容旧 6/7 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次。所有退款（自动/人工）都必须先持久化 REFUNDING 意图再调用 `Vault.deposit`，成功后写 REFUNDED 终态；REFUNDING 记录恢复时只按 provider 退款回执或余额快照核对（等于“退款前+金额”视为已到账、只补写终态不再加款；等于“退款前”才重试一次 deposit；NaN/不匹配保持未决）
-- 人工对账：`/xrs claims list` 列出无法自动判定经济状态的未决记录，`/xrs claims refund <operationId>` 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款；同一 operationId 的管理员命令与启动恢复线程共用 per-operation 原子互斥标记（`reconciliationInFlight`），并发重复调用只有抢占成功的线程可把 WITHDRAWING/PAID 转为 REFUNDING 并调用一次 `Vault.deposit`；退款成功后 REFUNDED 终态写入失败时记录保持 REFUNDING，重试只核对余额/回执补写终态而不会第二次加款；对 REFUNDING 记录的核销一律拒绝；并发 refund/writeoff 只有一方生效。`VaultHook.depositStatus` 区分 `DEPOSIT_SUCCESS` / `DEPOSIT_FAILED` / `DEPOSIT_UNKNOWN`：`deposit` 抛异常或返回失败时不再一律当作“未入账”，先查 `RefundVerifier` 回执，再按余额快照核对（已到账只补写终态），余额被外部交易改动或不可读则保持 REFUNDING 等待人工核对。回滚到旧版本前运行 `bash verification/check-rollback-safe.sh [claims.journal]`：存在未决 REFUNDING 时退出码 1 并阻止回滚，已完成/无记录时退出码 0 并提示备份。
+- 领奖 WAL 与崩溃恢复：BEGIN → WITHDRAWING → PAID → AWARDED → COMMITTED/ROLLED_BACK，以及退款专用 REFUNDING → REFUNDED 写前日志；`ClaimJournal` 全部文件操作固定在单线程 `XrSearch-ClaimJournal-IO-1`，主线程/区域线程通过异步 WAL fence 开箱与揭示；WAL 在进入 WITHDRAWING 前记录 operationId 与 Vault 余额快照（第 7 列，兼容旧 6 列日志），进入 REFUNDING 时记录退款前余额快照（第 8 列，兼容旧 6/7 列日志）。扣费前读不到余额时 **fail-closed**：不写 WITHDRAWING、不调用扣费、回滚 BEGIN。恢复只把“余额与扣费前完全一致”当作未扣费证据并直接回滚；余额差（含恰好等于 cost）、余额未知或 NaN 一律不自动退款，进入人工对账队列，由管理员用 `/xrs claims list|refund|writeoff|confirm-credited|confirm-not-credited` 显式处理；PAID（本次扣费的同步成功回执）与 provider 幂等回执确认已扣费的记录才会自动退款一次。所有退款（自动/人工）都必须先持久化 REFUNDING 意图再调用 `Vault.deposit`，只有 `depositStatus` 明确返回 `DEPOSIT_SUCCESS` 才写 REFUNDED 终态；REFUNDING 表示“已发起、结果未知”，恢复与重试默认 **fail-closed**：仅当安装按 operationId 提供可验证回执的 `VaultHook.RefundVerifier`（TRUE 只补终态、FALSE 才重试一次）时才自动决策；标准 Vault 无回执时，不因共享余额等于“退款前”而自动再次加款，也不因共享余额等于“退款前+金额”自动写终态，记录保持 REFUNDING 未决并由重启恢复重建人工对账队列
+- 人工对账与人工核对：`/xrs claims list` 列出无法自动判定经济状态的未决记录（含最新状态、扣费前余额与退款前余额；重启恢复结束后从 WAL 磁盘重建队列，NaN/不匹配/Vault 未就绪/WAL 写失败均会入队），`/xrs claims refund <operationId>` 对 WITHDRAWING/PAID 确认已扣费并退款一次，`/xrs claims writeoff <operationId>` 核销不退款，`/xrs claims confirm-credited <operationId>` 人工确认退款已到账（只补 REFUNDED 终态、不再加款），`/xrs claims confirm-not-credited <operationId>` 人工确认未退款（才允许重试一次 deposit）；人工核对结果写入 `claims.journal.manual-audit.log`（带操作人与决定）。同一 operationId 的管理员命令、人工核对与启动恢复线程共用 per-operation 原子互斥标记（`reconciliationInFlight`）；对 REFUNDING 的 writeoff 一律拒绝；并发 refund/writeoff 只有一方生效。`VaultHook.depositStatus` 区分 `DEPOSIT_SUCCESS` / `DEPOSIT_FAILED` / `DEPOSIT_UNKNOWN`，结果未知或终态写失败保持 REFUNDING 未决。回滚到旧版本前运行 `bash verification/check-rollback-safe.sh [claims.journal]`：当前 WAL 含任一 REFUNDING 或 REFUNDED 记录时均 fail-closed 退出码 1 并阻止直接回滚（旧版解析器会跳过未知状态、保留并重写历史 PAID，恢复时可能再次退款）；停服备份并确认无未决 REFUNDING 后执行 `bash verification/migrate-rollback-safe.sh [claims.journal]` 将 REFUNDED 操作的全部原始行归档到 `.refunded-audit`，再以旧版真实解析器验证 pendingClaims 为空且不自动 deposit（`bash verification/rollback-compat-test.sh`）
 - 同步 API 守卫：`XrSearch.reloadAll()`/`reloadAllChecked()`、`LootTable.save(File)` 在服务器主线程/区域线程立即拒绝且不执行文件 IO，热重载统一使用 `reloadAllAsync`
 - 多语言消息：`messages.yml` 支持颜色与占位符
 
@@ -129,9 +129,11 @@ bash verification/check-rollback-safe.sh
 | `/xrs status` | 存储、会话、网页状态 | `xrsearch.command.info` |
 | `/xrs migrate` | 把 `data.yml` 合并到当前数据库 | `xrsearch.command.migrate` |
 | `/xrs clean` | 清理过期数据 | `xrsearch.command.clean` |
-| `/xrs claims list` | 列出待人工对账的领奖记录 | `xrsearch.command.claims` |
-| `/xrs claims refund <operationId>` | 人工对账：确认已扣费并退款一次 | `xrsearch.command.claims` |
+| `/xrs claims list` | 列出待人工对账的领奖记录（含状态、扣费前/退款前余额） | `xrsearch.command.claims` |
+| `/xrs claims refund <operationId>` | 人工对账：对 WITHDRAWING/PAID 确认已扣费并退款一次 | `xrsearch.command.claims` |
 | `/xrs claims writeoff <operationId>` | 人工对账：核销（确认未扣费，不退款） | `xrsearch.command.claims` |
+| `/xrs claims confirm-credited <operationId>` | 人工核对：确认退款已到账，仅补 REFUNDED 终态不再加款 | `xrsearch.command.claims` |
+| `/xrs claims confirm-not-credited <operationId>` | 人工核对：确认未退款后才允许重试一次 deposit | `xrsearch.command.claims` |
 | `/xrs test <表>`、`/xrs touch` | 调试预览 | `xrsearch.command.debug` |
 | `/xrs reload` | 重载配置与战利品表 | `xrsearch.command.reload` |
 | `/xrs version` | 版本与兼容信息 | 无 |
