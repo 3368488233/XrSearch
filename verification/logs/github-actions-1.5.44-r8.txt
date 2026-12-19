@@ -1,0 +1,15 @@
+CI run 50469148694 https://github.com/3368488233/XrSearch/actions/runs/50469148694 head=1fd3f67195b9990ce76b93647d9fd4dbbb4eb94c attempt=1 success
+run jobs:
+  JDK 25 build + verify | completed | success
+  JDK 17 build + verify | completed | success
+  JDK 21 build + verify | completed | success
+  JDK 8 build + verify | completed | success
+  静态检查 + 依赖漏洞扫描 + 覆盖率 | completed | success
+  服务端矩阵冒烟（Paper / Purpur / Folia） | completed | success
+run jobs:
+  发布门禁：质量 / OSV / 许可证 | completed | success
+  发布门禁：JDK 矩阵测试 (25) | completed | success
+  发布门禁：JDK 矩阵测试 (8) | completed | success
+  发布门禁：JDK 矩阵测试 (17) | completed | success
+  发布门禁：JDK 矩阵测试 (21) | completed | success
+  发布 GitHub Release | completed | success

@@ -1,0 +1,193 @@
+Starting org.bukkit.craftbukkit.Main
+2026-12-19T09:17:17.313928381Z ServerMain WARN Advanced terminal features are not available in this environment
+[17:17:17 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.5+8-LTS; Eclipse Adoptium Temurin-25.0.5+8) on Linux 6.6.95.bck.4-rc6-amd64 (amd64)
+[17:17:17 INFO]: [bootstrap] Loading Paper 26.4-rc-2-48-dev/26.4@2c63d3d (2026-12-07T18:42:06Z) for Minecraft 26.4-rc-2
+[17:17:17 INFO]: [PluginInitializerManager] Initializing plugins...
+[17:17:18 INFO]: [PluginInitializerManager] Initialized 1 plugin
+[17:17:18 INFO]: [PluginInitializerManager] Bukkit plugins (1):
+ - XrSearch (1.5.44)
+[17:17:21 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[17:17:21 INFO]: [com.destroystokyo.paper.profile.PaperServicesDiscoveryService] Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[17:17:22 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 620.9ms
+[17:17:24 INFO]: Loaded 1919 advancements
+[17:17:24 INFO]: Starting minecraft server version 26.4 Release Candidate 2
+[17:17:24 INFO]: Loading properties
+[17:17:24 INFO]: [MoonriseCommon] Paper is using 1 worker threads, 1 I/O threads
+[17:17:24 INFO]: [ca.spottedleaf.moonrise.common.util.FMA] FMA supported: true (CPU feature flag)
+[17:17:25 INFO]: This server is running Paper version 26.4-rc-2-48-dev/26.4@2c63d3d (2026-12-07T18:42:06Z) (Implementing API version 26.4-rc-2.build.48-alpha)
+[17:17:25 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[17:17:25 INFO]: Default game type: SURVIVAL
+[17:17:25 INFO]: Starting Minecraft server on 127.0.0.1:25646
+[17:17:25 INFO]: Paper: Using libdeflate (Linux x86_64) compression from Velocity.
+[17:17:25 INFO]: Paper: Using OpenSSL 3.x.x (Linux x86_64) cipher from Velocity.
+[17:17:25 INFO]: [XrSearch] Loading server plugin XrSearch v1.5.44
+[17:17:25 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[17:17:25 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[17:17:25 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[17:17:25 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[17:17:25 INFO]: Preparing level "world264"
+[17:17:26 INFO]: Loading 49 persistent chunks for level 'minecraft:overworld'...
+[17:17:26 INFO]: Preparing spawn area: 16%
+[17:17:26 WARN]: [ca.spottedleaf.dataconverter.minecraft.MCDataConverter] Passing on conversion to Vanilla converters to version: 5135
+[17:17:26 INFO]: Prepared spawn area in 651 ms
+[17:17:26 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[17:17:26 INFO]: Prepared spawn area in 0 ms
+[17:17:26 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[17:17:26 INFO]: Prepared spawn area in 0 ms
+[17:17:26 INFO]: Done preparing level "world264" (1.107s)
+[17:17:26 INFO]: [XrSearch] Enabling XrSearch v1.5.44
+[17:17:26 WARN]: [XrSearch] [com/xrsearch/compat/Compat.java:185] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+java.lang.ClassNotFoundException: io.papermc.paper.threadedregions.RegionizedServer
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.compat.Compat.init(Compat.java:184) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:112) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:94) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[17:17:26 INFO]: [XrSearch] 检测到旧版 config.yml（config-version=1），已按 1.5.40 兼容默认值读取；如需新键可参考默认配置手动补充。
+[17:17:26 INFO]: [XrSearch] 检测到旧版默认进度底色（浅灰），已升级为绿色；当前四档：绿 / 浅蓝 / 黄 / 橙。
+[17:17:26 INFO]: [XrSearch] 已加载 5 张战利品表。
+[17:17:26 INFO]: [XrSearch] 已加载隔离 JDBC 驱动：com.mysql.cj.jdbc.Driver（mysql-connector-j-8.4.0.jar）
+[17:17:27 INFO]: [XrSearch] MySQL 存储已连接：127.0.0.1:3307/xrsearch
+[17:17:27 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[17:17:27 WARN]: [XrSearch] [com/xrsearch/hook/VaultHook.java:65] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+java.lang.ClassNotFoundException: net.milkbowl.vault.economy.Economy
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.VaultHook.init(VaultHook.java:42) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:134) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:94) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[17:17:27 WARN]: [XrSearch] [com/xrsearch/hook/PlaceholderHook.java:50] 捕获异常（已按行为要求忽略）: java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+java.lang.ClassNotFoundException: me.clip.placeholderapi.PlaceholderAPI
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at java.base/java.lang.Class.forName0(Native Method) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:467) ~[?:?]
+	at java.base/java.lang.Class.forName(Class.java:458) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.tryInit(PlaceholderHook.java:48) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.hook.PlaceholderHook.init(PlaceholderHook.java:30) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:135) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:94) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[17:17:27 WARN]: [XrSearch] web-editor.token 为空，已为本次运行生成临时随机 token（进程重启后会变化）。
+[17:17:27 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[17:17:27 WARN]: [XrSearch] 本次临时访问地址：http://127.0.0.1:8771/（token 已隐藏，指纹 ee8360d6ed89；请在游戏内执行 /xrs editor 查看完整地址）
+[17:17:27 WARN]: [XrSearch] [com/xrsearch/gui/ChatInputManager.java:138] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+java.lang.NoSuchMethodException: io.papermc.paper.event.player.AsyncChatEvent.getMessage()
+	at java.base/java.lang.Class.getMethod(Class.java:2166) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.gui.ChatInputManager.registerModernChatEvent(ChatInputManager.java:105) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.enableComponents(XrSearch.java:147) ~[?:?]
+	at XrSearch-1.5.44.jar//com.xrsearch.XrSearch.onEnable(XrSearch.java:94) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:280) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.4-rc-2.build.48-alpha.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:564) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:521) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:647) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:344) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1256) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:302) ~[paper-26.4-rc-2.jar:26.4-rc-2-48-2c63d3d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[17:17:27 INFO]: [XrSearch] ==============================================
+[17:17:27 INFO]: [XrSearch]   XrSearch v1.5.44 启动完成
+[17:17:27 INFO]: [XrSearch]   服务端: 26.4 (1.13+ 扁平化)
+[17:17:27 INFO]: [XrSearch]   战利品表: 5 张
+[17:17:27 INFO]: [XrSearch]   搜刮点: 1 个
+[17:17:27 INFO]: [XrSearch]   存储: MYSQL
+[17:17:27 INFO]: [XrSearch]   经济: 未安装 Vault
+[17:17:27 INFO]: [XrSearch]   耗时: 431 ms
+[17:17:27 INFO]: [XrSearch] ==============================================
+[17:17:27 INFO]: [spark] Starting background profiler...
+[17:17:27 INFO]: Starting remote control listener
+[17:17:27 INFO]: Thread RCON Listener started
+[17:17:27 INFO]: RCON running on 127.0.0.1:25647
+[17:17:27 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:overworld
+[17:17:27 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_nether
+[17:17:27 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_end
+[17:17:27 INFO]: Running delayed init tasks
+[17:17:27 INFO]: Done (10.756s)! For help, type "help"
+[17:17:27 INFO]: [XrSearch] 检测到旧版 config.yml（config-version=1），已按 1.5.40 兼容默认值读取；如需新键可参考默认配置手动补充。
+[17:17:28 INFO]: [XrSearch] 已加载 5 张战利品表。
+[17:17:28 INFO]: [XrSearch] 已加载 1 个搜刮点。
+[17:17:28 INFO]: [XrSearch] web-editor.token 为空，沿用本次运行已生成的临时 token。
+[17:17:28 INFO]: [XrSearch] 网页编辑器已启动: http://127.0.0.1:8771/（token 已设置，访问时请附加 ?token=...）
+[17:17:28 INFO]: [XrSearch] 配置与战利品表已重新加载，用时 95 ms。
+[17:17:28 INFO]: -------- XrSearch 状态 --------
+[17:17:28 INFO]: 版本: 1.5.44 | 服务端: 26.4-rc-2.build.48-alpha
+[17:17:28 INFO]: 存储: MYSQL
+[17:17:28 INFO]: 战利品表: 5 | 搜刮点: 1 | 会话: 0
+[17:17:28 INFO]: 网页编辑器: 运行中 | 地址: http://127.0.0.1:8771/（token 已隐藏，指纹 ee8360d6ed89）
+[17:17:29 INFO]: *** Currently you are 1 build behind ***
+[17:17:29 INFO]: *** It is highly recommended to download the latest build from https://papermc.io/downloads/paper ***
+[17:17:30 INFO]: System chat: Stopping the server
+[17:17:30 INFO]: Stopping server
+[17:17:30 INFO]: [XrSearch] Disabling XrSearch v1.5.44
+[17:17:30 INFO]: [XrSearch] XrSearch 已关闭；若上方有保存警告，请按提示检查对应文件或数据库。
+[17:17:30 INFO]: Saving players
+[17:17:30 INFO]: Saving worlds
+[17:17:30 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:overworld
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[17:17:30 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[17:17:30 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[17:17:30 INFO]: [ChunkHolderManager] Saved 0 block chunks, 6 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.01s
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[17:17:30 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[17:17:30 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_nether
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[17:17:30 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[17:17:30 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[17:17:30 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[17:17:30 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[17:17:30 INFO]: Saving chunks for level 'ServerLevel[world264]'/minecraft:the_end
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[17:17:30 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[17:17:30 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[17:17:30 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[17:17:30 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[17:17:30 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[17:17:30 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[17:17:30 INFO]: All RegionFile I/O tasks to complete
+[17:17:30 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[17:17:30 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
