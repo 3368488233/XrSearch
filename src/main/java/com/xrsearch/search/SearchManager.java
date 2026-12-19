@@ -81,16 +81,50 @@ public class SearchManager extends SearchManagerPointLayer {
         return super.resolveReconciliation(operationId, refund, actor);
     }
 
-    /** P0-01 r8：显式人工核对确认退款已到账，只补 REFUNDED 终态不再加款（写审计文件）。 */
+    /** P0-01 r8/r9：显式人工核对确认退款已到账，只补 REFUNDED 终态不再加款（写审计文件）。 */
     @Override
     public boolean confirmRefundCredited(String operationId, String actor) {
         return super.confirmRefundCredited(operationId, actor);
     }
 
-    /** P0-01 r8：显式人工核对确认未退款，才允许重试一次 deposit（写审计文件）。 */
+    /**
+     * P0-01 r9：显式人工核对确认退款已到账（三态结果）。含审计 fsync/WAL 写入，
+     * 必须在后台/异步线程调用；服务器主线程/区域线程入口最开头立即返回 REJECTED 且无 IO/Vault/余额/WAL 变更。
+     */
+    @Override
+    public ManualReconciliationResult confirmRefundCreditedResult(String operationId, String actor) {
+        return super.confirmRefundCreditedResult(operationId, actor);
+    }
+
+    /** P0-01 r8/r9：显式人工核对确认未退款，原子消费唯一一次重试后最多调用一次 deposit（写审计文件）。 */
     @Override
     public boolean confirmRefundNotCreditedAndRetry(String operationId, String actor) {
         return super.confirmRefundNotCreditedAndRetry(operationId, actor);
+    }
+
+    /**
+     * P0-01 r9：显式人工核对确认未退款（三态结果）。只有 REFUNDING 会先原子落盘
+     * REFUNDING→REFUND_RETRYING 再重试一次；REFUND_RETRYING 重复确认立即 REJECTED 且绝不调用 deposit。
+     * 含审计 fsync/WAL 写入/Vault 调用，必须在后台/异步线程调用；服务器主线程/区域线程入口最开头
+     * 立即返回 REJECTED 且无 IO/Vault/余额/WAL 变更。
+     */
+    @Override
+    public ManualReconciliationResult confirmRefundNotCreditedAndRetryResult(String operationId, String actor) {
+        return super.confirmRefundNotCreditedAndRetryResult(operationId, actor);
+    }
+
+    /** P2-01：人工确认已到账的异步包装（任意线程可调用，实际 IO/Vault 在异步线程执行）。 */
+    @Override
+    public void confirmRefundCreditedAsync(String operationId, String actor,
+                                           java.util.function.Consumer<ManualReconciliationResult> callback) {
+        super.confirmRefundCreditedAsync(operationId, actor, callback);
+    }
+
+    /** P2-01：人工确认未退款并唯一重试的异步包装（任意线程可调用，实际 IO/Vault 在异步线程执行）。 */
+    @Override
+    public void confirmRefundNotCreditedAndRetryAsync(String operationId, String actor,
+                                                      java.util.function.Consumer<ManualReconciliationResult> callback) {
+        super.confirmRefundNotCreditedAndRetryAsync(operationId, actor, callback);
     }
 
     /**

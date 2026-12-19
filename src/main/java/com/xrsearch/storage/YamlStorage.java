@@ -722,6 +722,17 @@ public final class YamlStorage implements Storage {
     }
 
     @Override
+    public void markClaimRefundRetryingAsync(final String operationId, final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefundRetrying(operationId));
+            }
+        }, callback);
+    }
+
+    @Override
     public void markClaimRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
         runJournalTask(new java.util.concurrent.Callable<Boolean>() {
             @Override
@@ -807,6 +818,14 @@ public final class YamlStorage implements Storage {
             return false;
         }
         return claimJournal != null && claimJournal.markRefunding(operationId, balanceBeforeRefund);
+    }
+
+    @Override
+    public boolean markClaimRefundRetryingNow(final String operationId) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefundRetrying(operationId);
     }
 
     @Override

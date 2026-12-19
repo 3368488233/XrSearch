@@ -192,16 +192,21 @@ public int recoverPendingClaims() {
                 if (record == null || activeClaimOperations.contains(record.operationId)) {
                     continue;
                 }
-                if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
+                if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING
+                        || record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
                     /*
-                     * P0-01（r8 fail-closed）：REFUNDING 代表“退款已发起、结果未知”。只能使用 provider
-                     * 按 operationId 可验证的回执；无回执时既不按共享余额自动加款，也不按共享余额自动
-                     * 写终态，保留 REFUNDING 并在恢复结束后重建人工对账队列。
+                     * P0-01（r8/r9 fail-closed）：REFUNDING/REFUND_RETRYING 都代表“退款已发起、结果未知”。
+                     * 只能使用 provider 按 operationId 可验证的回执；REFUND_RETRYING 的唯一一次重试已经
+                     * 持久化消费，恢复绝不再调用 deposit，只允许 provider TRUE 或 confirm-credited 补终态，
+                     * 无回执时保留未决并在恢复结束后重建人工对账队列。
                      */
                     if (finalizeRefunding(record, record.balanceBeforeRefund, true, "recovery")) {
                         recovered++;
                     } else {
-                        retainForReconciliation(record, "REFUNDING 结果未知且无 provider 回执，fail-closed 保持未决");
+                        retainForReconciliation(record,
+                                record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING
+                                        ? "REFUND_RETRYING 人工重试已消费且无 provider 回执，fail-closed 保持未决"
+                                        : "REFUNDING 结果未知且无 provider 回执，fail-closed 保持未决");
                     }
                     continue;
                 }
@@ -214,12 +219,14 @@ public int recoverPendingClaims() {
                 }
                 if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING) {
                     /*
-                     * P1-01：WITHDRAWING 只代表“即将/正在扣费”，不是扣费回执。该窗口内崩溃后，
-                     * 余额差既可能来自本次扣费，也可能来自外部经济交易，因此只有两类证据可自动处理：
-                     *   1) provider 幂等回执明确回答“未扣费” -> 回滚，不退款；
-                     *   2) 当前余额与扣费前快照一致（余额未动） -> 回滚，不退款。
-                     * 其余情况（含快照 NaN、当前余额 NaN、余额差恰好等于 cost）一律保留未决并进入
-                     * 人工对账队列：宁可让管理员确认，也不能凭空退款。
+                     * P1-01（r9 fail-closed）：WITHDRAWING 只代表“即将/正在扣费”，不是扣费回执。
+                     * 共享余额永远不是单笔 operationId 的证据：真实扣费 12.5 后再来一笔 12.5 外部
+                     * 入账，余额会恰好回到扣费前快照，凭余额相等自动回滚会让玩家既无奖励也无退款。
+                     * 因此只在两类明确证据下自动处理：
+                     *   1) provider 按 operationId 幂等回执明确回答“未扣费”（FALSE） -> 回滚，不退款；
+                     *   2) 零成本（无经济副作用） -> 回滚。
+                     * 无 provider 回执（null）一律保持 WITHDRAWING 进入人工队列，不读取共享余额；
+                     * provider TRUE 才进入确认退款路径；管理员确认未扣费才可 writeoff，确认已扣费才退款。
                      */
                     if (record.cost <= 0.0D) {
                         if (storage.rollbackClaimNow(record.operationId)) {
@@ -238,27 +245,8 @@ public int recoverPendingClaims() {
                         continue;
                     }
                     if (receipt == null) {
-                        if (!com.xrsearch.hook.VaultHook.isEnabled()) {
-                            retainForReconciliation(record, "Vault 未初始化/未启用，无法确认经济状态");
-                            continue;
-                        }
-                        double currentBalance =
-                                com.xrsearch.hook.VaultHook.balanceOrNaN(record.owner);
-                        if (Double.isNaN(record.balanceBefore) || Double.isNaN(currentBalance)) {
-                            retainForReconciliation(record, "扣费前余额快照或当前余额未知");
-                            continue;
-                        }
-                        double tolerance = Math.max(1e-6D, Math.abs(record.cost) * 1e-6D);
-                        if (Math.abs(currentBalance - record.balanceBefore) <= tolerance) {
-                            if (storage.rollbackClaimNow(record.operationId)) {
-                                recovered++;
-                                reconciliationQueue.remove(record.operationId);
-                                plugin.getLogger().info("恢复领奖 WAL：余额与扣费前一致，确认未扣费并回滚: op="
-                                        + record.operationId + " 玩家=" + record.owner);
-                            }
-                            continue;
-                        }
-                        retainForReconciliation(record, "余额差不足以确认本次扣费（可能已扣费，也可能存在外部交易）");
+                        retainForReconciliation(record,
+                                "无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费");
                         continue;
                     }
                     // provider 明确确认已扣费：落到下方“确认退款”路径。
@@ -353,12 +341,19 @@ public int recoverPendingClaims() {
         boolean added = !reconciliationQueue.containsKey(record.operationId);
         reconciliationQueue.put(record.operationId, record);
         if (added) {
-            String hint = record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING
-                    ? "；请核对 provider 回执或人工确认资金归属后执行 /xrs claims confirm-credited "
-                            + record.operationId + "（仅补终态）或 /xrs claims confirm-not-credited "
-                            + record.operationId + "（确认未退后才允许重试一次）"
-                    : "；确认经济结果后执行 /xrs claims refund " + record.operationId
-                            + " 或 /xrs claims writeoff " + record.operationId;
+            String hint;
+            if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
+                hint = "；人工重试已消费（REFUND_RETRYING），禁止再次 confirm-not-credited 或自动 deposit；"
+                        + "请核对到账后仅执行 /xrs claims confirm-credited " + record.operationId
+                        + " 补终态（或等待 provider 回执）";
+            } else if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
+                hint = "；请核对 provider 回执或人工确认资金归属后执行 /xrs claims confirm-credited "
+                        + record.operationId + "（仅补终态）或 /xrs claims confirm-not-credited "
+                        + record.operationId + "（确认未退后才原子消费唯一一次重试）";
+            } else {
+                hint = "；确认经济结果后执行 /xrs claims refund " + record.operationId
+                        + " 或 /xrs claims writeoff " + record.operationId;
+            }
             plugin.getLogger().warning("领奖 WAL 进入人工对账队列: op=" + record.operationId
                     + " 状态=" + record.state
                     + " 玩家=" + record.owner + " 点位=" + record.pointKey
@@ -371,7 +366,7 @@ public int recoverPendingClaims() {
     /**
      * P1-02：以 WAL 最新记录重建人工对账队列（启动恢复结束后调用）。
      * 覆盖 NaN 快照、Vault 未就绪、余额不匹配、WAL 写失败等所有仍停留在
-     * WITHDRAWING/PAID/REFUNDING 的未决记录；活动会话由 activeClaimOperations 排除。
+     * WITHDRAWING/PAID/REFUNDING/REFUND_RETRYING 的未决记录；活动会话由 activeClaimOperations 排除。
      */
     private void rebuildReconciliationQueue() {
         java.util.Set<String> live = new java.util.HashSet<String>();
@@ -383,7 +378,8 @@ public int recoverPendingClaims() {
                 }
                 if (record.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
                         || record.state == com.xrsearch.storage.ClaimJournal.State.PAID
-                        || record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
+                        || record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING
+                        || record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
                     live.add(record.operationId);
                     reconciliationQueue.put(record.operationId, record);
                 }
@@ -447,7 +443,9 @@ public int recoverPendingClaims() {
      *       再调用 Vault.deposit，成功后写 REFUNDED 终态；任何一步失败都保持 REFUNDING 可安全重试；</li>
      *   <li>WITHDRAWING/PAID + refund=false：核销只回滚 WAL，不触碰钱包；</li>
      *   <li>REFUNDING：只接受 refund=true，且只按 provider 回执/余额快照核对：确认已到账则补写终态，
-     *       明确未退款才重试一次 deposit，无法确认时保持未决；核销被拒绝；</li>
+     *       明确未退款才原子转为 REFUND_RETRYING 后重试一次 deposit，无法确认时保持未决；核销被拒绝；</li>
+     *   <li>REFUND_RETRYING：唯一一次重试已持久化消费，只接受 provider TRUE/confirm-credited 补终态，
+     *       任何恢复/重复确认都不再调用 deposit；</li>
      *   <li>同一 operationId 的所有入口（管理员命令 / 恢复线程）共用 per-operation 原子抢占标记，
      *       并发调用不会重复退款。</li>
      * </ul>
@@ -459,6 +457,10 @@ public int recoverPendingClaims() {
      *         或需要重试，记录保持未决（REFUNDING 时绝不会已被重复加款），可安全重试
      */
     public boolean resolveReconciliation(String operationId, boolean refund, String actor) {
+        if (ServerThreads.isServerThread()) {
+            // P2-01：同步对账入口会写 WAL/审计并调用 Vault，绝不能在服务器主线程或 Folia 区域线程执行。
+            return false;
+        }
         if (operationId == null || operationId.trim().isEmpty()) {
             return false;
         }
@@ -487,10 +489,12 @@ public int recoverPendingClaims() {
         if (activeClaimOperations.contains(record.operationId)) {
             return false;
         }
-        if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
+        if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING
+                || record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
             if (!refund) {
-                plugin.getLogger().warning("人工对账核销被拒绝：记录已持久化 REFUNDING 退款意图，"
-                        + "只能等待退款结果核对后写入 REFUNDED 终态: op=" + operationId
+                plugin.getLogger().warning("人工对账核销被拒绝：记录已处于退款链"
+                        + "（REFUNDING/REFUND_RETRYING），只能等待退款结果核对后写入 REFUNDED 终态: op="
+                        + operationId + " 状态=" + record.state
                         + " 操作人=" + (actor == null ? "未知" : actor));
                 return false;
             }
@@ -567,16 +571,17 @@ public int recoverPendingClaims() {
         }
         if (status != com.xrsearch.hook.VaultHook.DEPOSIT_SUCCESS) {
             refreshQueuedRecord(record.operationId);
-            plugin.getLogger().warning("退款未确认成功或结果未知，记录保持持久化 REFUNDING 未决（fail-closed，"
+            plugin.getLogger().warning("退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，"
                     + "不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op="
-                    + record.operationId + " status=" + status + " 操作人="
+                    + record.operationId + " state=" + record.state + " status=" + status + " 操作人="
                     + (actor == null ? "未知" : actor));
             return false;
         }
         if (!storage.markClaimRefundedNow(record.operationId)) {
             refreshQueuedRecord(record.operationId);
-            plugin.getLogger().warning("退款调用返回成功但写入 REFUNDED 终态失败，记录保持 REFUNDING；"
-                    + "无 provider 回执时不自动补写终态或再次加款，需人工/回执核对: op=" + record.operationId);
+            plugin.getLogger().warning("退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（"
+                    + record.state + "）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op="
+                    + record.operationId);
             return false;
         }
         reconciliationQueue.remove(record.operationId);
@@ -594,6 +599,7 @@ public int recoverPendingClaims() {
             return;
         }
         if (latest.state == com.xrsearch.storage.ClaimJournal.State.REFUNDING
+                || latest.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING
                 || latest.state == com.xrsearch.storage.ClaimJournal.State.WITHDRAWING
                 || latest.state == com.xrsearch.storage.ClaimJournal.State.PAID) {
             reconciliationQueue.put(operationId, latest);
@@ -617,16 +623,20 @@ public int recoverPendingClaims() {
             return true;
         }
         refreshQueuedRecord(op);
-        plugin.getLogger().warning("核对确认已退款但写入 REFUNDED 终态失败，保持 REFUNDING 等待人工/回执重试: op=" + op);
+        plugin.getLogger().warning("核对确认已退款但写入 REFUNDED 终态失败，保持原未决状态等待人工/回执重试: op="
+                + op + " 状态=" + record.state);
         return false;
     }
 
     /**
-     * P0-01（r8 fail-closed）：处理已持久化 REFUNDING 的记录（管理员重试或启动恢复共用）。
+     * P0-01（r8/r9 fail-closed）：处理已持久化 REFUNDING/REFUND_RETRYING 的记录（管理员重试或启动恢复共用）。
      * <ol>
-     *   <li>仅当 provider 按 operationId 提供可验证回执时据此决策：TRUE 只补终态；FALSE 只重试一次 deposit；</li>
+     *   <li>REFUND_RETRYING：唯一一次重试已持久化消费，绝不再调用 deposit；provider TRUE 只补终态，
+     *       无回执或 FALSE 一律保持未决等待可信回执/confirm-credited；</li>
+     *   <li>REFUNDING：仅当 provider 按 operationId 提供可验证回执时据此决策：TRUE 只补终态；
+     *       FALSE 必须先原子落盘 REFUNDING→REFUND_RETRYING 消费唯一重试权，成功后才可调用一次 deposit；</li>
      *   <li>无 provider 回执时禁止用共享余额推断单笔退款：不因余额等于“退款前”再次加款，
-     *       也不因余额等于“退款前 + 金额”自动写终态；保持 REFUNDING 未决并要求显式人工核对或回执。</li>
+     *       也不因余额等于“退款前 + 金额”自动写终态；保持未决并要求显式人工核对或回执。</li>
      * </ol>
      */
     private boolean finalizeRefunding(com.xrsearch.storage.ClaimJournal.ClaimRecord record,
@@ -635,89 +645,219 @@ public int recoverPendingClaims() {
         Boolean receipt = com.xrsearch.hook.VaultHook.verifyRefunded(op);
         if (receipt == null) {
             refreshQueuedRecord(op);
-            plugin.getLogger().warning("REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决："
-                    + "不按余额自动加款或写终态，需 /xrs claims confirm-credited " + op
-                    + " 或 /xrs claims confirm-not-credited " + op + " 人工核对（操作人="
+            plugin.getLogger().warning(record.state + " 无 provider 按 operationId 可验证回执，fail-closed 保持未决："
+                    + "不按余额自动加款或写终态，"
+                    + (record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING
+                            ? "人工重试已消费，仅可用 /xrs claims confirm-credited " + op + " 补终态（操作人="
+                            : "需 /xrs claims confirm-credited " + op
+                            + " 或 /xrs claims confirm-not-credited " + op + " 人工核对（操作人=")
                     + (actor == null ? "未知" : actor) + "）");
             return false;
         }
         if (receipt.booleanValue()) {
             return confirmRefunded(record, recovery, actor);
         }
+        if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
+            refreshQueuedRecord(op);
+            plugin.getLogger().warning("REFUND_RETRYING 人工重试已持久化消费，provider 回执为未退款也不得再次 deposit: op="
+                    + op + " 操作人=" + (actor == null ? "未知" : actor));
+            return false;
+        }
         if (!com.xrsearch.hook.VaultHook.isEnabled()) {
             refreshQueuedRecord(op);
             plugin.getLogger().warning("REFUNDING provider 回执未退款但 Vault 未启用，保持未决: op=" + op);
             return false;
         }
-        // 可信回执明确回答“尚未退款”：才允许重试一次 deposit（成功后仍由 attemptDepositAndFinalize 落终态）。
-        return attemptDepositAndFinalize(record, balanceBeforeRefund, actor);
+        // 可信回执明确回答“尚未退款”：先原子消费唯一重试权（REFUNDING→REFUND_RETRYING 落盘），
+        // 转换失败绝不调用 deposit；转换成功后只允许一次 attemptDepositAndFinalize。
+        if (!storage.markClaimRefundRetryingNow(op)) {
+            refreshQueuedRecord(op);
+            plugin.getLogger().warning("持久化 REFUND_RETRYING 失败，未调用 Vault 重试 deposit: op=" + op
+                    + " 操作人=" + (actor == null ? "未知" : actor));
+            return false;
+        }
+        com.xrsearch.storage.ClaimJournal.ClaimRecord persisted = findLatestClaimRecord(op);
+        com.xrsearch.storage.ClaimJournal.ClaimRecord queued = persisted != null ? persisted : record;
+        reconciliationQueue.put(op, queued);
+        return attemptDepositAndFinalize(queued, balanceBeforeRefund, actor);
     }
 
     /**
-     * P0-01（r8）：管理员显式录入人工核对结果——确认该 operationId 的退款资金已到账。
-     * 只补写 REFUNDED 终态，绝不再调用 deposit；结果写入 claims.journal.manual-audit.log。
+     * P0-01（r8/r9）：管理员显式录入人工核对结果——确认该 operationId 的退款资金已到账。
+     * <p>
+     * <b>线程约定（P2-01）：</b>包含审计 fsync 与 WAL 写入，必须在后台/异步线程调用；
+     * 服务器主线程或 Folia 区域线程会在最开头立即返回 {@link ManualReconciliationResult#REJECTED}，
+     * 不发生任何 FileChannel/force、Vault、余额或 WAL 变更。服务器线程请使用
+     * {@link #confirmRefundCreditedAsync(String, String, java.util.function.Consumer)}。
+     * 只补写 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING），绝不再调用 deposit。
      */
-    public boolean confirmRefundCredited(String operationId, String actor) {
+    public ManualReconciliationResult confirmRefundCreditedResult(String operationId, String actor) {
+        if (ServerThreads.isServerThread()) {
+            // P2-01：最开头 fail-closed，禁止在主线程/区域线程做任何审计 IO、WAL 或经济调用。
+            return ManualReconciliationResult.REJECTED;
+        }
         if (operationId == null || operationId.trim().isEmpty()) {
-            return false;
+            return ManualReconciliationResult.REJECTED;
         }
         if (!reconciliationInFlight.add(operationId)) {
             plugin.getLogger().warning("人工核对被拒绝：同一 operationId 正在处理中: op=" + operationId
                     + " 操作人=" + (actor == null ? "未知" : actor));
-            return false;
+            return ManualReconciliationResult.REJECTED;
         }
         try {
             com.xrsearch.storage.ClaimJournal.ClaimRecord record = findLatestClaimRecord(operationId);
-            if (record == null || record.state != com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
-                return false;
+            if (record == null
+                    || (record.state != com.xrsearch.storage.ClaimJournal.State.REFUNDING
+                    && record.state != com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING)) {
+                return ManualReconciliationResult.REJECTED;
             }
             if (!appendManualAudit(operationId, actor, "confirm-credited", "start")) {
-                return false;
+                return ManualReconciliationResult.REJECTED;
             }
             boolean ok = confirmRefunded(record, false, actor);
             appendManualAudit(operationId, actor, "confirm-credited", ok ? "refunded-terminal" : "terminal-failed");
-            return ok;
+            return ok ? ManualReconciliationResult.SETTLED : ManualReconciliationResult.UNKNOWN;
         } finally {
             reconciliationInFlight.remove(operationId);
         }
     }
 
     /**
-     * P0-01（r8）：管理员显式录入人工核对结果——确认该 operationId 的退款资金未到账。
-     * 只有显式录入后才允许重试一次 deposit；若 provider 回执已明确 TRUE 则拒绝以免重复加款。
-     * 结果写入 claims.journal.manual-audit.log。
+     * P0-01（r8/r9）：管理员显式录入人工核对结果——确认该 operationId 的退款资金未到账。
+     * <p>
+     * 只有记录处于 REFUNDING 时才会先原子落盘 REFUNDING→REFUND_RETRYING（消费唯一一次重试权），
+     * 落盘成功后才调用一次 deposit；若到达时已是 REFUND_RETRYING（人工重试已消费）、REFUNDED
+     * 或其它状态，立即拒绝且不调用 deposit。结果未知/终态写失败仍保持 REFUND_RETRYING，后续
+     * 重复确认与重启恢复都不会再次加款，只能由 confirm-credited 或可信 provider 回执补终态。
+     * <p>
+     * <b>线程约定（P2-01）：</b>包含审计 fsync、WAL 写入与 Vault 调用，必须在后台/异步线程调用；
+     * 服务器主线程或 Folia 区域线程会在最开头立即返回 {@link ManualReconciliationResult#REJECTED}，
+     * 不发生任何 FileChannel/force、Vault、余额或 WAL 变更。服务器线程请使用
+     * {@link #confirmRefundNotCreditedAndRetryAsync(String, String, java.util.function.Consumer)}。
      */
-    public boolean confirmRefundNotCreditedAndRetry(String operationId, String actor) {
+    public ManualReconciliationResult confirmRefundNotCreditedAndRetryResult(String operationId, String actor) {
+        if (ServerThreads.isServerThread()) {
+            // P2-01：最开头 fail-closed，禁止在主线程/区域线程做任何审计 IO、WAL 或经济调用。
+            return ManualReconciliationResult.REJECTED;
+        }
         if (operationId == null || operationId.trim().isEmpty()) {
-            return false;
+            return ManualReconciliationResult.REJECTED;
         }
         if (!reconciliationInFlight.add(operationId)) {
             plugin.getLogger().warning("人工核对被拒绝：同一 operationId 正在处理中: op=" + operationId
                     + " 操作人=" + (actor == null ? "未知" : actor));
-            return false;
+            return ManualReconciliationResult.REJECTED;
         }
         try {
             com.xrsearch.storage.ClaimJournal.ClaimRecord record = findLatestClaimRecord(operationId);
-            if (record == null || record.state != com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
-                return false;
+            if (record == null) {
+                return ManualReconciliationResult.REJECTED;
+            }
+            if (record.state == com.xrsearch.storage.ClaimJournal.State.REFUND_RETRYING) {
+                plugin.getLogger().warning("人工重试被拒绝：REFUND_RETRYING 状态表明唯一一次重试已持久化消费，"
+                        + "绝不再次调用 Vault.deposit；只能核对到账后用 confirm-credited 补终态: op=" + operationId
+                        + " 操作人=" + (actor == null ? "未知" : actor));
+                return ManualReconciliationResult.REJECTED;
+            }
+            if (record.state != com.xrsearch.storage.ClaimJournal.State.REFUNDING) {
+                return ManualReconciliationResult.REJECTED;
             }
             if (Boolean.TRUE.equals(com.xrsearch.hook.VaultHook.verifyRefunded(operationId))) {
                 plugin.getLogger().warning("人工确认未退款被拒绝：provider 回执已确认到账，"
                         + "请使用 confirm-credited 只补终态: op=" + operationId);
-                return false;
+                return ManualReconciliationResult.REJECTED;
             }
             if (!com.xrsearch.hook.VaultHook.isEnabled()) {
-                plugin.getLogger().warning("人工确认未退款但 Vault 未启用，无法重试 deposit: op=" + operationId);
-                return false;
+                plugin.getLogger().warning("人工确认未退款但 Vault 未启用，未发起重试 deposit: op=" + operationId);
+                return ManualReconciliationResult.REJECTED;
             }
             if (!appendManualAudit(operationId, actor, "confirm-not-credited", "start")) {
-                return false;
+                return ManualReconciliationResult.REJECTED;
             }
-            boolean ok = attemptDepositAndFinalize(record, record.balanceBeforeRefund, actor);
+            // 关键互斥：先原子持久化 REFUNDING→REFUND_RETRYING（force 落盘）消费唯一重试权，
+            // 成功前绝不调用 deposit；崩溃在转换前不会加款且可重试，转换后崩溃/重复确认绝不再加款。
+            if (!storage.markClaimRefundRetryingNow(operationId)) {
+                refreshQueuedRecord(operationId);
+                appendManualAudit(operationId, actor, "confirm-not-credited", "retry-state-not-persisted");
+                plugin.getLogger().warning("持久化 REFUND_RETRYING 消费状态失败，未调用 Vault.deposit: op="
+                        + operationId + " 操作人=" + (actor == null ? "未知" : actor));
+                return ManualReconciliationResult.REJECTED;
+            }
+            com.xrsearch.storage.ClaimJournal.ClaimRecord persisted = findLatestClaimRecord(operationId);
+            com.xrsearch.storage.ClaimJournal.ClaimRecord queued = persisted != null ? persisted : record;
+            reconciliationQueue.put(operationId, queued);
+            boolean ok = attemptDepositAndFinalize(queued, queued.balanceBeforeRefund, actor);
             appendManualAudit(operationId, actor, "confirm-not-credited", ok ? "refunded-terminal" : "retry-not-settled");
-            return ok;
+            return ok ? ManualReconciliationResult.SETTLED : ManualReconciliationResult.UNKNOWN;
         } finally {
             reconciliationInFlight.remove(operationId);
+        }
+    }
+
+    /** 兼容旧公共 API：返回是否已结算成功（SETTLED）。 */
+    public boolean confirmRefundCredited(String operationId, String actor) {
+        return confirmRefundCreditedResult(operationId, actor) == ManualReconciliationResult.SETTLED;
+    }
+
+    /** 兼容旧公共 API：返回是否已结算成功（SETTLED）；UNKNOWN/REJECTED 均返回 false。 */
+    public boolean confirmRefundNotCreditedAndRetry(String operationId, String actor) {
+        return confirmRefundNotCreditedAndRetryResult(operationId, actor)
+                == ManualReconciliationResult.SETTLED;
+    }
+
+    /** 异步包装：任意线程可安全入队，在异步线程执行人工确认，结果通过回调返回。 */
+    public void confirmRefundCreditedAsync(final String operationId, final String actor,
+                                           final Consumer<ManualReconciliationResult> callback) {
+        runManualReconciliationAsync(callback, new java.util.concurrent.Callable<ManualReconciliationResult>() {
+            @Override
+            public ManualReconciliationResult call() {
+                return confirmRefundCreditedResult(operationId, actor);
+            }
+        });
+    }
+
+    /** 异步包装：任意线程可安全入队，在异步线程执行唯一一次人工重试，结果通过回调返回。 */
+    public void confirmRefundNotCreditedAndRetryAsync(final String operationId, final String actor,
+                                                      final Consumer<ManualReconciliationResult> callback) {
+        runManualReconciliationAsync(callback, new java.util.concurrent.Callable<ManualReconciliationResult>() {
+            @Override
+            public ManualReconciliationResult call() {
+                return confirmRefundNotCreditedAndRetryResult(operationId, actor);
+            }
+        });
+    }
+
+    private void runManualReconciliationAsync(final Consumer<ManualReconciliationResult> callback,
+                                              final java.util.concurrent.Callable<ManualReconciliationResult> task) {
+        try {
+            Scheduler.runAsync(new Runnable() {
+                @Override
+                public void run() {
+                    ManualReconciliationResult result;
+                    try {
+                        result = task.call();
+                    } catch (Throwable failure) {
+                        plugin.getLogger().warning("人工对账异步任务异常，结果未知需核对: " + failure.getMessage());
+                        result = ManualReconciliationResult.UNKNOWN;
+                    }
+                    deliverManualResult(callback, result);
+                }
+            });
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("人工对账异步调度失败，未发起经济动作: " + failure.getMessage());
+            deliverManualResult(callback, ManualReconciliationResult.REJECTED);
+        }
+    }
+
+    private void deliverManualResult(Consumer<ManualReconciliationResult> callback,
+                                     ManualReconciliationResult result) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.accept(result);
+        } catch (Throwable failure) {
+            plugin.getLogger().warning("人工对账回调异常: " + failure.getMessage());
         }
     }
 

@@ -501,7 +501,7 @@ class PaymentRecoveryAtomicityTest {
     }
 
     @Test
-    void withdrawingCrashBeforeDebitRollsBackWithoutRefund(@TempDir Path dir) throws Exception {
+    void withdrawingCrashBeforeDebitStaysPendingUntilAdminWriteoff(@TempDir Path dir) throws Exception {
         Path balance = dir.resolve("balance.txt");
         writeBalance(balance, 100.0D);
         installVault(balance);
@@ -519,15 +519,30 @@ class PaymentRecoveryAtomicityTest {
 
         installVault(balance);
         XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        SearchManager manager = reopened.getSearchManager();
         List<ClaimJournal.ClaimRecord> pending = reopened.getStorage().pendingClaims();
         assertEquals(1, pending.size());
         assertEquals(100.0D, pending.get(0).balanceBefore, 0.0001D,
                 "operationId 经济账本必须跨进程保留扣费前余额");
-        assertEquals(1, reopened.getSearchManager().recoverPendingClaims());
+        // P1-01 r9：无 provider 回执时“余额仍等于扣费前”也不是证据（可能已被外部入账掩盖），
+        // 必须保持 WITHDRAWING 进入人工队列；只能由管理员显式确认未扣费后 writeoff。
+        assertEquals(0, manager.recoverPendingClaims(),
+                "无 provider 回执时 WITHDRAWING 不得凭余额相等自动回滚");
+        assertEquals(1, reopened.getStorage().pendingClaims().size(), "未决记录必须保留");
+        assertEquals(ClaimJournal.State.WITHDRAWING, reopened.getStorage().pendingClaims().get(0).state);
+        assertTrue(manager.isPendingReconciliation(op), "WITHDRAWING 必须进入人工对账队列");
+        assertEquals(0, FakeVault.depositCalls, "未确认状态不得调用 Vault 退款");
+        assertEquals(0, FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+
+        assertTrue(manager.resolveReconciliation(op, false, "test-admin"),
+                "管理员确认未扣费后才允许 writeoff 回滚");
         assertTrue(reopened.getStorage().pendingClaims().isEmpty());
+        assertFalse(manager.isPendingReconciliation(op));
         assertEquals(100.0D, readBalance(balance), 0.0001D, "未扣费崩溃不得凭空退款");
         assertEquals(0, FakeVault.depositCalls, "未扣费不得调用 Vault 退款");
         assertEquals(0, FakeVault.depositSuccesses);
+        assertEquals(0, manager.recoverPendingClaims(), "回滚后二次恢复幂等");
         reopened.getStorage().close();
     }
 
@@ -690,13 +705,19 @@ class PaymentRecoveryAtomicityTest {
         assertEquals(0, FakeVault.depositCalls);
         assertEquals(1, reopened.getStorage().pendingClaims().size());
         assertTrue(manager.isPendingReconciliation(op));
-        // 余额重新可读且显示未扣费（等于扣费前）时才自动回滚，仍不退款。
+        // P1-01 r9：余额恢复可读且等于扣费前也不是未扣费证据；仍须人工确认未扣费后 writeoff。
         FakeVault.balanceThrows = false;
-        assertEquals(1, manager.recoverPendingClaims());
+        assertEquals(0, manager.recoverPendingClaims(),
+                "余额恢复可读且相等不得触发自动回滚");
         assertEquals(0, FakeVault.depositCalls);
         assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertEquals(1, reopened.getStorage().pendingClaims().size());
+        assertTrue(manager.isPendingReconciliation(op));
+        assertTrue(manager.resolveReconciliation(op, false, "test-admin"));
         assertTrue(reopened.getStorage().pendingClaims().isEmpty());
         assertFalse(manager.isPendingReconciliation(op));
+        assertEquals(0, FakeVault.depositCalls);
+        assertEquals(0, manager.recoverPendingClaims());
         reopened.getStorage().close();
     }
 

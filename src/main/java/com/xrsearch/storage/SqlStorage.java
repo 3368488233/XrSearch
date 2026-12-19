@@ -1324,6 +1324,16 @@ public final class SqlStorage implements Storage {
     }
 
     @Override
+    public void markClaimRefundRetryingAsync(final String operationId, final Consumer<Boolean> callback) {
+        runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal.markRefundRetrying(operationId));
+            }
+        }, callback);
+    }
+
+    @Override
     public void markClaimRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
         runClaimJournalTask(new java.util.concurrent.Callable<Boolean>() {
             @Override
@@ -1408,6 +1418,14 @@ public final class SqlStorage implements Storage {
             return false;
         }
         return claimJournal.markRefunding(operationId, balanceBeforeRefund);
+    }
+
+    @Override
+    public boolean markClaimRefundRetryingNow(final String operationId) {
+        if (isServerThread()) {
+            return false;
+        }
+        return claimJournal.markRefundRetrying(operationId);
     }
 
     @Override

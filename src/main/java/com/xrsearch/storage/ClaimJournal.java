@@ -33,12 +33,15 @@ import java.util.logging.Logger;
  * 领奖/扣费写前日志（WAL，P0-01/P0-02）。
  * <p>
  * 状态机：BEGIN（已持久化占位与唯一 operationId）→ WITHDRAWING（持久化扣费前余额快照，
- * 即将/已经进入扣费；恢复时结合余额区分“未扣费回滚 / 已扣费退款 / 无法确认保留重试”）
- * → PAID（扣费回执成功）→ AWARDED（首件奖励可见前已持久化）→ COMMITTED（冷却与一次性
- * 标记已提交）；任何未发奖的未决记录只有在确认未扣费或已收到退款成功回执后才回滚为
- * ROLLED_BACK。退款专用链：WITHDRAWING/PAID → REFUNDING（调用 Vault.deposit 前必须
- * 持久化的退款意图，附退款前余额快照；唯一退款权门槛）→ REFUNDED（退款成功终态，
- * 只按 provider 回执或余额快照核对后补写，永不重复加款）。
+ * 即将/已经进入扣费；恢复到 WITHDRAWING 时不得凭共享余额相等推断未扣费，无 provider
+ * 按 operationId 回执一律保留未决进入人工队列）→ PAID（扣费回执成功）→ AWARDED（首件
+ * 奖励可见前已持久化）→ COMMITTED（冷却与一次性标记已提交）；任何未发奖的未决记录只有
+ * 在 provider 明确未扣费或管理员确认未扣费后才回滚为 ROLLED_BACK。退款专用链：
+ * WITHDRAWING/PAID → REFUNDING（调用 Vault.deposit 前必须持久化的初始退款意图，附退款前
+ * 余额快照；唯一初始退款权门槛）→ REFUND_RETRYING（唯一一次重试 deposit 前原子落盘的
+ * 消费状态，只能由 REFUNDING 进入；进入后永不再自动或人工重试 deposit，只能按 provider
+ * 回执或 confirm-credited 补写终态）→ REFUNDED（退款成功终态，只按 provider 回执或管理员
+ * 确认到账补写，永不重复加款）。
  * <p>
  * 线程模型：构造器只投递加载任务，不在调用线程读盘；所有读取、追加、force、压缩与原子
  * move 都只在本实例独占的单线程 I/O 执行器执行。同步公开方法仅供恢复线程/后台线程/测试
@@ -53,10 +56,14 @@ public final class ClaimJournal {
      *   <li>REFUNDING（P0-01）：管理员或恢复线程在调用 Vault.deposit 之前必须先持久化该意图，
      *       并记录退款前余额快照；它是“唯一退款权”的持久化凭证，只有把 WITHDRAWING/PAID
      *       原子转为 REFUNDING 的那个线程可以调用 deposit。</li>
+     *   <li>REFUND_RETRYING（P0-01 r9）：唯一一次人工/provider 重试 deposit 前必须原子落盘的
+     *       消费状态；REFUNDING→REFUND_RETRYING 转换成功是调用重试 deposit 的必要条件，之后
+     *       任何重复 confirm-not-credited、恢复或重启都不得再次 deposit，只能等待可信回执或
+     *       confirm-credited 补写 REFUNDED。</li>
      *   <li>REFUNDED（P0-01）：退款成功后的终态；之后任何重试/恢复都只能核对后补写，不得再次加款。</li>
      * </ul>
      */
-    public enum State { BEGIN, WITHDRAWING, PAID, AWARDED, COMMITTED, ROLLED_BACK, REFUNDING, REFUNDED }
+    public enum State { BEGIN, WITHDRAWING, PAID, AWARDED, COMMITTED, ROLLED_BACK, REFUNDING, REFUNDED, REFUND_RETRYING }
 
     public static final class ClaimRecord {
         public final String operationId;
@@ -248,8 +255,14 @@ public final class ClaimJournal {
         if (existing == null || existing.state == State.COMMITTED
                 || existing.state == State.ROLLED_BACK
                 || existing.state == State.REFUNDING
+                || existing.state == State.REFUND_RETRYING
                 || existing.state == State.REFUNDED) {
             return existing != null && existing.state == State.COMMITTED;
+        }
+        if (state == State.REFUNDING || state == State.REFUND_RETRYING
+                || state == State.REFUNDED) {
+            // 退款链状态只能通过专用原子方法推进，禁止通用 mark 旁路。
+            return false;
         }
         if (state.ordinal() < existing.state.ordinal() && state != State.ROLLED_BACK) {
             return true;
@@ -273,7 +286,8 @@ public final class ClaimJournal {
                 || existing.state == State.ROLLED_BACK) {
             return existing != null && existing.state == State.COMMITTED;
         }
-        if (existing.state == State.REFUNDING || existing.state == State.REFUNDED) {
+        if (existing.state == State.REFUNDING || existing.state == State.REFUND_RETRYING
+                || existing.state == State.REFUNDED) {
             return false;
         }
         if (existing.state.ordinal() > State.WITHDRAWING.ordinal()) {
@@ -312,8 +326,28 @@ public final class ClaimJournal {
     }
 
     /**
-     * P0-01：退款成功后的终态落盘。仅允许从 REFUNDING 推进；已是 REFUNDED 时幂等返回 true
-     * （用于重启恢复后确认终态），其它状态一律拒绝。
+     * P0-01 r9：唯一一次重试 deposit 的原子消费状态。仅允许从 REFUNDING 推进到
+     * REFUND_RETRYING 并立即 force 落盘；已是 REFUND_RETRYING/REFUNDED 或其它状态一律
+     * 返回 false，确保并发与重复确认中只有一个调用方获得重试权，且转换返回 true 之前
+     * 调用方绝不能调用 Vault.deposit。
+     */
+    private boolean doMarkRefundRetrying(String operationId) {
+        if (operationId == null) {
+            return false;
+        }
+        ClaimRecord existing = latest.get(operationId);
+        if (existing == null || existing.state != State.REFUNDING) {
+            return false;
+        }
+        ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
+                existing.lootTime, existing.cost, existing.balanceBefore,
+                existing.balanceBeforeRefund, State.REFUND_RETRYING);
+        return appendInternal(next);
+    }
+
+    /**
+     * P0-01：退款成功后的终态落盘。允许从 REFUNDING/REFUND_RETRYING 推进；已是 REFUNDED 时
+     * 幂等返回 true（用于重启恢复后确认终态），其它状态一律拒绝。
      */
     private boolean doMarkRefunded(String operationId) {
         if (operationId == null) {
@@ -326,7 +360,7 @@ public final class ClaimJournal {
         if (existing.state == State.REFUNDED) {
             return true;
         }
-        if (existing.state != State.REFUNDING) {
+        if (existing.state != State.REFUNDING && existing.state != State.REFUND_RETRYING) {
             return false;
         }
         ClaimRecord next = new ClaimRecord(existing.operationId, existing.owner, existing.pointKey,
@@ -341,7 +375,9 @@ public final class ClaimJournal {
         }
         ClaimRecord existing = latest.get(operationId);
         if (existing == null || existing.state == State.ROLLED_BACK
-                || existing.state == State.REFUNDING || existing.state == State.REFUNDED) {
+                || existing.state == State.REFUNDING
+                || existing.state == State.REFUND_RETRYING
+                || existing.state == State.REFUNDED) {
             return false;
         }
         if (existing.state == State.COMMITTED) {
@@ -367,8 +403,8 @@ public final class ClaimJournal {
         if (existing.state == State.ROLLED_BACK) {
             return true;
         }
-        if (existing.state == State.REFUNDING) {
-            // 已持久化退款意图：不允许用“核销/回滚”丢弃退款中状态，只能按退款结果推进到 REFUNDED。
+        if (existing.state == State.REFUNDING || existing.state == State.REFUND_RETRYING) {
+            // 已持久化退款意图/人工重试消费状态：不允许用“核销/回滚”丢弃退款中状态，只能按退款结果推进到 REFUNDED。
             return false;
         }
         if (existing.state == State.REFUNDED) {
@@ -452,7 +488,21 @@ public final class ClaimJournal {
         }, Boolean.FALSE).booleanValue();
     }
 
-    /** P0-01：同步写入 REFUNDED 终态；仅后台/恢复/测试线程调用。 */
+    /**
+     * P0-01 r9：同步原子消费唯一一次重试权（REFUNDING→REFUND_RETRYING），成功返回前已 force 落盘；
+     * 仅后台/恢复/测试线程调用。返回 false 时调用方绝不能调用 Vault.deposit。
+     */
+    public boolean markRefundRetrying(String operationId) {
+        final String op = operationId;
+        return callSync("同步 mark REFUND_RETRYING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefundRetrying(op));
+            }
+        }, Boolean.FALSE).booleanValue();
+    }
+
+    /** P0-01：同步写入 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING）；仅后台/恢复/测试线程调用。 */
     public boolean markRefunded(String operationId) {
         final String op = operationId;
         return callSync("同步 mark REFUNDED", new Callable<Boolean>() {
@@ -563,7 +613,17 @@ public final class ClaimJournal {
         }, callback);
     }
 
-    /** P0-01：异步写入 REFUNDED 终态，回调在专用 IO 线程。 */
+    /** P0-01 r9：异步原子消费唯一一次重试权（REFUNDING→REFUND_RETRYING），回调在专用 IO 线程。 */
+    public void markRefundRetryingAsync(final String operationId, final Consumer<Boolean> callback) {
+        submitAsync("异步 mark REFUND_RETRYING", new Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(doMarkRefundRetrying(operationId));
+            }
+        }, callback);
+    }
+
+    /** P0-01：异步写入 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING），回调在专用 IO 线程。 */
     public void markRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
         submitAsync("异步 mark REFUNDED", new Callable<Boolean>() {
             @Override

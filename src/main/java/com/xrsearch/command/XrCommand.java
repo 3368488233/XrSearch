@@ -134,7 +134,7 @@ public final class XrCommand implements CommandExecutor, TabCompleter {
             {"claims refund <op>", "人工对账：确认已扣费并退款一次（WITHDRAWING/PAID）", "xrsearch.command.claims"},
             {"claims writeoff <op>", "人工对账：核销（确认未扣费，不退款）", "xrsearch.command.claims"},
             {"claims confirm-credited <op>", "人工核对：确认退款已到账，仅补 REFUNDED 终态不再加款", "xrsearch.command.claims"},
-            {"claims confirm-not-credited <op>", "人工核对：确认未退款，才允许重试一次退款", "xrsearch.command.claims"},
+            {"claims confirm-not-credited <op>", "人工核对：确认未退款，原子消费 REFUND_RETRYING 后最多重试一次（已消费/重启后拒绝）", "xrsearch.command.claims"},
             {"test <表>", "调试：模拟一次搜刮（不记冷却）", "xrsearch.command.debug"},
             {"touch", "调试：模拟右键最近搜刮点", "xrsearch.command.debug"},
             {"reload", "重载配置与战利品表", "xrsearch.command.reload"},

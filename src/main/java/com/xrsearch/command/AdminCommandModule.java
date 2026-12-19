@@ -148,9 +148,11 @@ class AdminCommandModule extends CommandModuleSupport {
      * 用法：{@code /xrs claims list}、{@code /xrs claims refund <operationId>}、
      * {@code /xrs claims writeoff <operationId>}、{@code /xrs claims confirm-credited <operationId>}、
      * {@code /xrs claims confirm-not-credited <operationId>}。
-     * P0-01（r8）起对 REFUNDING 采用 fail-closed：无 provider 按 operationId 可验证回执时，
-     * 不凭共享余额自动加款或自动写终态；管理员需显式录入人工核对结果（确认已到账只补
-     * REFUNDED 终态不再加款；确认未到账才允许重试一次 deposit），并写入人工核对审计文件。
+     * P0-01（r8/r9）起对 REFUNDING/REFUND_RETRYING 采用 fail-closed：无 provider 按 operationId
+     * 可验证回执时，不凭共享余额自动加款或自动写终态；确认已到账只补 REFUNDED 终态不再加款；
+     * 确认未到账仅在 REFUNDING 时先原子落盘 REFUND_RETRYING 消费唯一一次重试权，再尝试一次
+     * deposit；REFUND_RETRYING 后重复确认立即拒绝且不再调用 deposit。命令反馈区分“结算成功 /
+     * 未发起已拒绝 / 结果未知需核对”，写入人工核对审计文件。
      */
     public void claims(final CommandSender sender, String[] args, String sub) {
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
@@ -193,22 +195,32 @@ class AdminCommandModule extends CommandModuleSupport {
         Scheduler.runAsync(new Runnable() {
             @Override
             public void run() {
-                final boolean done = confirmCredited
-                        ? plugin.getSearchManager().confirmRefundCredited(operationId, actor)
-                        : (confirmNotCredited
-                                ? plugin.getSearchManager().confirmRefundNotCreditedAndRetry(operationId, actor)
-                                : plugin.getSearchManager().resolveReconciliation(operationId, refund, actor));
-                final String messageKey = confirmCredited ? "claims.confirm-credited-ok"
-                        : (confirmNotCredited ? "claims.confirm-not-credited-ok"
-                                : (refund ? "claims.refund-ok" : "claims.writeoff-ok"));
+                String messageKey;
+                if (confirmCredited) {
+                    com.xrsearch.search.ManualReconciliationResult result =
+                            plugin.getSearchManager().confirmRefundCreditedResult(operationId, actor);
+                    messageKey = result == com.xrsearch.search.ManualReconciliationResult.SETTLED
+                            ? "claims.confirm-credited-ok"
+                            : (result == com.xrsearch.search.ManualReconciliationResult.REJECTED
+                                    ? "claims.confirm-credited-rejected"
+                                    : "claims.confirm-credited-unknown");
+                } else if (confirmNotCredited) {
+                    com.xrsearch.search.ManualReconciliationResult result =
+                            plugin.getSearchManager().confirmRefundNotCreditedAndRetryResult(operationId, actor);
+                    messageKey = result == com.xrsearch.search.ManualReconciliationResult.SETTLED
+                            ? "claims.confirm-not-credited-ok"
+                            : (result == com.xrsearch.search.ManualReconciliationResult.REJECTED
+                                    ? "claims.confirm-not-credited-rejected"
+                                    : "claims.confirm-not-credited-unknown");
+                } else {
+                    boolean done = plugin.getSearchManager().resolveReconciliation(operationId, refund, actor);
+                    messageKey = done ? (refund ? "claims.refund-ok" : "claims.writeoff-ok") : "claims.failed";
+                }
+                final String finalMessageKey = messageKey;
                 Runnable feedback = new Runnable() {
                     @Override
                     public void run() {
-                        if (done) {
-                            plugin.getMessages().send(sender, messageKey, "op", operationId);
-                        } else {
-                            plugin.getMessages().send(sender, "claims.failed", "op", operationId);
-                        }
+                        plugin.getMessages().send(sender, finalMessageKey, "op", operationId);
                     }
                 };
                 try {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 显式回滚迁移（r8）：仅当 WAL 中不存在未决 REFUNDING、且存在最终状态为 REFUNDED 的记录时，
+# 显式回滚迁移（r8/r9）：仅当 WAL 中不存在未决 REFUNDING/REFUND_RETRYING、且存在最终状态为 REFUNDED 的记录时，
 # 将这些 operationId 的全部原始 WAL 行原样归档到 <journal>.refunded-audit，并从活动 WAL 移除，
 # 避免旧版本解析器忽略 REFUNDED 行后保留/重写历史 PAID 行并再次自动退款。
 # 不把 REFUNDED 伪造成 ROLLED_BACK 或其他状态；原退款审计保留在 sidecar 中可追溯。
@@ -30,15 +30,16 @@ for line in raw_lines:
     if len(parts) < 6:
         continue
     op, state = parts[0], parts[5]
-    if state in ("REFUNDING", "REFUNDED"):
+    if state in ("REFUNDING", "REFUND_RETRYING", "REFUNDED"):
         seen_refund[op] = state
     latest[op] = state
 
-refunding = sorted(op for op, state in seen_refund.items() if state == "REFUNDING")
-if refunding:
-    print("[FAIL] 仍存在未决 REFUNDING，禁止迁移/回滚；请先在当前版本完成退款核对或等待 provider 回执：")
-    for op in refunding:
-        print("  op=" + op + " state=REFUNDING")
+pending_refund = sorted(op for op, state in seen_refund.items()
+                       if state in ("REFUNDING", "REFUND_RETRYING"))
+if pending_refund:
+    print("[FAIL] 仍存在未决 REFUNDING/REFUND_RETRYING，禁止迁移/回滚；请先在当前版本完成退款核对或等待 provider 回执（REFUND_RETRYING 只能 confirm-credited 补终态）：")
+    for op in pending_refund:
+        print("  op=" + op + " state=" + seen_refund[op])
     sys.exit(1)
 
 # 任何出现退款链状态但最终不是 REFUNDED 的操作也保守拒绝迁移。

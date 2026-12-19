@@ -823,6 +823,223 @@ class ReconciliationConcurrencyTest {
         reopened.getStorage().close();
     }
 
+    @Test
+    void manualRetryTerminalWriteFailureThenRepeatedConfirmIsRejected(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        // 初始退款明确失败 -> REFUNDING。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 第一次人工确认未退款：重试 deposit 成功一次，但 REFUNDED 终态写入失败 -> 返回 false。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        replaceJournal(storage, dir, "REFUNDED");
+        assertFalse(confirmNotCredited(manager, op, "auditor"),
+                "REFUNDED 终态写入失败时不得报告结算成功");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "初始失败 + 人工重试各调用一次 deposit");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+
+        // 第二次同命令：人工重试已持久化消费，必须拒绝且绝不能再次 deposit。
+        boolean second = confirmNotCredited(manager, op, "auditor");
+        assertFalse(second, "重复 confirm-not-credited 必须拒绝: depositCalls="
+                + PaymentRecoveryAtomicityTest.FakeVault.depositCalls
+                + " depositSuccesses=" + PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses
+                + " balance=" + readBalance(balance));
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "重复人工确认不得新增 depositCalls");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses,
+                "重复人工确认不得新增入账");
+        assertEquals(100.0D, readBalance(balance), 0.0001D, "余额只能退一次到 100");
+        List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        assertEquals(1, pending.size(), "终态写失败后必须保留未决记录");
+        assertEquals("REFUND_RETRYING", pending.get(0).state.name(),
+                "人工重试必须原子持久化消费状态 REFUND_RETRYING");
+        assertTrue(manager.isPendingReconciliation(op), "REFUND_RETRYING 必须保留在人工对账队列");
+
+        // 已到账只能由 confirm-credited 补终态，绝不再调用 deposit。
+        assertTrue(confirmCredited(manager, op, "auditor"),
+                "显式确认已到账必须能够为 REFUND_RETRYING 补写 REFUNDED 终态");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "confirm-credited 不得再次调用 deposit");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty(), "补终态后不得残留未决记录");
+        assertFalse(confirmNotCredited(manager, op, "late-auditor"), "终态后不得再次确认重试");
+        assertFalse(confirmCredited(manager, op, "late-auditor"), "终态后不得重复补终态");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        storage.close();
+    }
+
+    @Test
+    void manualRetryUnknownResultThenRepeatedConfirmAndRestartNeverDepositAgain(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        // 初始退款明确失败 -> REFUNDING。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals("REFUNDING", storage.pendingClaims().get(0).state.name());
+
+        // 第一次人工确认未退款：deposit 实际入账后抛异常（结果未知），只能返回 false。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 3;
+        assertFalse(confirmNotCredited(manager, op, "auditor"),
+                "入账后抛异常属于结果未知，不得报告结算成功");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses, "只允许实际入账一次");
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+
+        // 第二次同命令必须拒绝，不得二次入账。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        boolean second = confirmNotCredited(manager, op, "auditor");
+        assertFalse(second, "结果未知后重复 confirm-not-credited 必须拒绝: depositCalls="
+                + PaymentRecoveryAtomicityTest.FakeVault.depositCalls
+                + " depositSuccesses=" + PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses
+                + " balance=" + readBalance(balance));
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        assertEquals(1, pending.size());
+        assertEquals("REFUND_RETRYING", pending.get(0).state.name());
+        storage.close();
+
+        // 关闭重开：恢复必须识别 REFUND_RETRYING 已消费，不得再次 deposit。
+        installVault(balance);
+        XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        reopened.getMessages().load();
+        SearchManager recoveredManager = reopened.getSearchManager();
+        assertEquals(0, recoveredManager.recoverPendingClaims(),
+                "REFUND_RETRYING 无 provider 回执恢复必须 fail-closed");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "重启恢复不得对已消费人工重试的记录再次 deposit");
+        assertEquals(1, reopened.getStorage().pendingClaims().size());
+        assertEquals("REFUND_RETRYING", reopened.getStorage().pendingClaims().get(0).state.name());
+        assertTrue(recoveredManager.isPendingReconciliation(op),
+                "重启后 REFUND_RETRYING 必须重建到人工对账队列");
+        assertFalse(confirmNotCredited(recoveredManager, op, "auditor-after-restart"),
+                "重启后重复 confirm-not-credited 仍必须拒绝");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertEquals(0, recoveredManager.recoverPendingClaims(), "二次恢复保持幂等");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+
+        // 只有 confirm-credited 可补终态，且绝不再次加款。
+        assertTrue(confirmCredited(recoveredManager, op, "auditor-after-restart"),
+                "重启后 confirm-credited 只能补终态");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(reopened.getStorage().pendingClaims().isEmpty());
+        assertEquals(0, recoveredManager.recoverPendingClaims());
+        reopened.getStorage().close();
+    }
+
+    @Test
+    void manualRetryTransitionPersistenceFailureNeverCallsDeposit(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+
+        // 注入 REFUND_RETRYING 消费状态落盘失败：模拟转换落盘前崩溃/磁盘故障，绝不能调用 deposit。
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 0;
+        replaceJournal(storage, dir, "REFUND_RETRYING");
+        assertFalse(confirmNotCredited(manager, op, "auditor"),
+                "REFUND_RETRYING 消费状态落盘失败时不得报告重试成功");
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
+                "转换未落盘前绝不能调用 Vault.deposit");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(87.5D, readBalance(balance), 0.0001D, "转换未落盘绝不能改动余额");
+        List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
+        assertEquals(1, pending.size());
+        assertEquals("REFUNDING", pending.get(0).state.name(),
+                "消费状态写入失败必须保持原 REFUNDING（未消费重试权）");
+        assertTrue(manager.isPendingReconciliation(op));
+
+        // 磁盘恢复后再次人工确认：转换才能落盘并执行唯一一次重试 deposit。
+        assertTrue(confirmNotCredited(manager, op, "auditor"),
+                "转换落盘成功后应完成唯一一次重试并写终态");
+        assertEquals(2, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals(100.0D, readBalance(balance), 0.0001D);
+        assertTrue(storage.pendingClaims().isEmpty());
+        storage.close();
+    }
+
+    @Test
+    void manualRetryConsumedStateSurvivesCrashBeforeDepositAndRecoveryIsIdempotent(@TempDir Path dir) throws Exception {
+        Path balance = dir.resolve("balance.txt");
+        writeBalance(balance, 87.5D);
+        installVault(balance);
+        XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        Storage storage = plugin.getStorage();
+        SearchManager manager = plugin.getSearchManager();
+        String op = seedWithdrawing(storage, 100.0D, 12.5D);
+
+        PaymentRecoveryAtomicityTest.FakeVault.depositMode = 1;
+        assertFalse(manager.resolveReconciliation(op, true, "admin"));
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        // 模拟唯一一次人工重试权已原子落盘、但调用 deposit 前进程崩溃。
+        assertTrue(storage.markClaimRefundRetryingNow(op), "REFUNDING→REFUND_RETRYING 必须原子持久化");
+        assertEquals("REFUND_RETRYING", storage.pendingClaims().get(0).state.name());
+        assertEquals(1, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        storage.close();
+
+        installVault(balance);
+        XrSearchContext firstRestart = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        SearchManager firstManager = firstRestart.getSearchManager();
+        assertEquals(0, firstManager.recoverPendingClaims(),
+                "转向 REFUND_RETRYING 后崩溃：恢复不得再次调用 deposit");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(1, firstRestart.getStorage().pendingClaims().size());
+        assertEquals("REFUND_RETRYING", firstRestart.getStorage().pendingClaims().get(0).state.name());
+        assertTrue(firstManager.isPendingReconciliation(op), "重启必须重建 REFUND_RETRYING 对账队列");
+        assertFalse(confirmNotCredited(firstManager, op, "auditor-after-crash"),
+                "重启后重复 confirm-not-credited 仍必须拒绝");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, firstManager.recoverPendingClaims(), "同一进程二次恢复幂等");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        firstRestart.getStorage().close();
+
+        installVault(balance);
+        XrSearchContext secondRestart = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+        assertEquals(0, secondRestart.getSearchManager().recoverPendingClaims(),
+                "再次重启仍不得对已消费 REFUND_RETRYING 调用 deposit");
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);
+        assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositSuccesses);
+        assertEquals("REFUND_RETRYING", secondRestart.getStorage().pendingClaims().get(0).state.name());
+        assertEquals(87.5D, readBalance(balance), 0.0001D, "未真正发起重试时余额不得变化");
+        assertTrue(secondRestart.getSearchManager().isPendingReconciliation(op));
+        secondRestart.getStorage().close();
+    }
+
     // ------------------------------------------------------------------
     // 测试辅助（与 PaymentRecoveryAtomicityTest 相同语义，保持两个测试类彼此独立）
     // ------------------------------------------------------------------

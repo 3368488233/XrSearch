@@ -4,8 +4,9 @@
 # Vault 缺失保留未决、退款 false/异常可重试、恢复前二次崩溃、NaN 余额快照不误退款、
 # 外部交易造成余额不匹配不误退款、人工对账 16 线程并发只退款一次、REFUNDING 落盘后
 # deposit 成功但 REFUNDED 终态前崩溃不重复加款、外部消费恰好等于退款金额仍 fail-closed、
-# 同玩家两笔未决一成一败恢复不串账、二次恢复不重复退款/发奖，以及 AWARDED/COMMITTED 回归。
-# r8 共 14 个场景。
+# 同玩家两笔未决一成一败恢复不串账、二次恢复不重复退款/发奖、AWARDED/COMMITTED 回归，
+# 以及 r9 人工确认重试持久化消费状态（REFUND_RETRYING）在终态失败/结果未知下重复确认与重启不重复入账。
+# r9 共 16 个场景（保留 r8 全部 14 个场景并按 P1-01 更新 before_charge 语义）。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -78,20 +79,26 @@ setup_and_kill() {
   grep "READY" "$LOG_DIR/$stage-setup.log" || true
 }
 
-# operationId 经济账本：WITHDRAWING 落盘但尚未真实扣费即强杀 -> 余额与扣费前一致，直接回滚不退款。
+# operationId 经济账本：WITHDRAWING 落盘但尚未真实扣费即强杀 -> 无 provider 回执时
+# 即使余额等于扣费前快照也不得凭余额自动回滚（P1-01 r9），必须保留 WITHDRAWING 入人工队列，
+# 由管理员确认未扣费后 writeoff 一次，绝不退款。
 stage_before_charge() {
   local stage="before_charge"
   local dir="target/crash-probe/$stage"
   rm -rf "$dir"; mkdir -p "$dir"
-  echo "=== stage=$stage (WITHDRAWING 落盘后、真实扣费前 SIGKILL) ==="
+  echo "=== stage=$stage (WITHDRAWING 落盘后、真实扣费前 SIGKILL -> fail-closed 人工核销) ==="
   setup_and_kill "$stage" "$dir" || return 1
   grep -q "balance=100.0" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 扣费前崩溃余额异常"; return 1; }
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover.log" "VERIFY_OK" || return 1
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 未扣费崩溃发生误退款"; return 1; }
-  grep -q "recovered=1" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 未扣费崩溃未回滚未决记录"; return 1; }
+  grep -q "recovered=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 无回执时不得凭余额相等自动回滚"; return 1; }
+  grep -q "adminApplied=1 adminRefunds=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 管理员确认未扣费 writeoff 异常"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover.log" || { echo "[FAIL] 未扣费场景不得调用 deposit"; return 1; }
   run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "pendingBefore=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 核销后二次恢复仍有未决"; return 1; }
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
-  echo "  结果: 未扣费崩溃直接回滚不退款 余额=100.0 无重复退款/发奖"
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: WITHDRAWING 无回执 fail-closed 保留并入队 -> 管理员确认未扣费 writeoff 余额=100.0 无退款"
 }
 
 # 真实扣费(WITHDRAWING，无 PAID) 后强杀 -> 退款一次，净损失 0，重复恢复不重复退款或发奖。
@@ -311,6 +318,40 @@ stage_same_player_multi() {
   echo "  结果: 同玩家两笔一成一败恢复 fail-closed，人工确认后重试一次 余额=100.0 净损失=0.0"
 }
 
+# P0-01 r9 新场景：人工确认重试入账成功后 REFUNDED 终态写失败（或入账后抛异常结果未知），
+# 首次 confirm-not-credited 返回 UNKNOWN 且状态原子落盘 REFUND_RETRYING；重复同命令必须拒绝，
+# 重启后仍拒绝且绝不新增 deposit；confirm-credited 只补终态，二次恢复幂等，每 operationId 入账 1 次。
+stage_manual_retry_consumed() {
+  local stage="$1" hold_action="$2"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (人工重试入账后终态失败/结果未知 -> 重复确认拒绝 + 重启不再 deposit) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 人工重试场景初始余额异常"; return 1; }
+  local pid
+  pid=$(kill_at_ready "$dir" recover "$stage" "$hold_action" "$LOG_DIR/$stage-hold.log") || return 1
+  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (REFUND_RETRYING 已持久化，人工重试已消费)"
+  grep "RECOVER_READY" "$LOG_DIR/$stage-hold.log" || true
+  grep -q "state=REFUND_RETRYING" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未持久化 REFUND_RETRYING 消费状态"; return 1; }
+  grep -q "balance=100.0" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 首次人工重试入账后余额异常"; return 1; }
+  grep -q "depositCalls=2 depositSuccesses=1" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 首次人工重试应仅入账一次（初始失败1次+重试1次）"; return 1; }
+  grep -q "manualRetries=1 outcome=UNKNOWN" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 人工重试终态失败/未知必须返回 UNKNOWN"; return 1; }
+  if grep -q "depositSuccesses=2" "$LOG_DIR/$stage-setup.log" "$LOG_DIR/$stage-hold.log" 2>/dev/null; then
+    echo "[FAIL] 出现同 operationId 二次入账 depositSuccesses=2"; return 1
+  fi
+  run_recover_ok "$dir" "$stage" "verify-manual-retry-consumed" "$LOG_DIR/$stage-verify.log" "VERIFY_OK" || return 1
+  grep -q "confirmNotCreditedRejected=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 重启后重复 confirm-not-credited 未拒绝"; return 1; }
+  grep -q "depositCalls=0 depositSuccesses=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 重启后恢复/重复确认/补终态新增了 deposit"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 重启后余额被错误改动"; return 1; }
+  grep -q "adminRefunds=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] confirm-credited 不应计为新增退款"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 人工重试场景净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "pendingBefore=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 补终态后二次恢复仍有未决"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: REFUND_RETRYING 唯一消费落盘、重复确认拒绝、重启不重复 deposit、confirm-credited 只补终态 余额=100.0"
+}
+
 # 回归：已揭示(AWARDED)/已提交(COMMITTED) 不退款、不重复发奖，冷确恢复正确。
 stage_awarded_or_committed() {
   local stage="$1" expect_balance="$2"
@@ -347,6 +388,8 @@ run_case admin_concurrent stage_admin_concurrent
 run_case refunding_crash stage_refunding_crash
 run_case refunding_external_equal stage_refunding_external_equal
 run_case same_player_multi stage_same_player_multi
+run_case manual_retry_terminal_fail stage_manual_retry_consumed manual_retry_terminal_fail hold-after-manual-retry-terminal-fail
+run_case manual_retry_unknown stage_manual_retry_consumed manual_retry_unknown hold-after-manual-retry-unknown
 run_case after_reveal stage_awarded_or_committed after_reveal 87.5
 run_case after_commit stage_awarded_or_committed after_commit 87.5
 

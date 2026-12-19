@@ -179,7 +179,17 @@ public interface Storage {
         }
     }
 
-    /** P0-01：退款成功后写入 REFUNDED 终态。 */
+    /**
+     * P0-01 r9：唯一一次重试 deposit 前原子消费重试权（REFUNDING→REFUND_RETRYING）。
+     * 只有返回 true 的调用方可以调用 Vault.deposit；默认实现无持久日志直接成功，兼容外部 Storage。
+     */
+    default void markClaimRefundRetryingAsync(String operationId, Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    /** P0-01：退款成功后写入 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING）。 */
     default void markClaimRefundedAsync(String operationId, Consumer<Boolean> callback) {
         if (callback != null) {
             callback.accept(Boolean.TRUE);
@@ -229,7 +239,12 @@ public interface Storage {
         return true;
     }
 
-    /** P0-01 同步入口：写入 REFUNDED 终态；服务器线程必须失败关闭。 */
+    /** P0-01 r9 同步入口：原子消费唯一一次重试权；服务器线程必须失败关闭。 */
+    default boolean markClaimRefundRetryingNow(String operationId) {
+        return true;
+    }
+
+    /** P0-01 同步入口：写入 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING）；服务器线程必须失败关闭。 */
     default boolean markClaimRefundedNow(String operationId) {
         return true;
     }
