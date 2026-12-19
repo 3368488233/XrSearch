@@ -733,6 +733,42 @@ public final class YamlStorage implements Storage {
     }
 
     @Override
+    public void markClaimRefundRetryingAsync(final String operationId, final int expectedAttempt,
+                                              final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefundRetrying(operationId, expectedAttempt));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimRefundRetryFailedAsync(final String operationId, final int expectedAttempt,
+                                                 final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefundRetryFailed(operationId, expectedAttempt));
+            }
+        }, callback);
+    }
+
+    @Override
+    public void markClaimRefundRetryUnknownAsync(final String operationId, final int expectedAttempt,
+                                                  final Consumer<Boolean> callback) {
+        runJournalTask(new java.util.concurrent.Callable<Boolean>() {
+            @Override
+            public Boolean call() {
+                return Boolean.valueOf(claimJournal != null
+                        && claimJournal.markRefundRetryUnknown(operationId, expectedAttempt));
+            }
+        }, callback);
+    }
+
+    @Override
     public void markClaimRefundedAsync(final String operationId, final Consumer<Boolean> callback) {
         runJournalTask(new java.util.concurrent.Callable<Boolean>() {
             @Override
@@ -826,6 +862,30 @@ public final class YamlStorage implements Storage {
             return false;
         }
         return claimJournal != null && claimJournal.markRefundRetrying(operationId);
+    }
+
+    @Override
+    public boolean markClaimRefundRetryingNow(final String operationId, final int expectedAttempt) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefundRetrying(operationId, expectedAttempt);
+    }
+
+    @Override
+    public boolean markClaimRefundRetryFailedNow(final String operationId, final int expectedAttempt) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefundRetryFailed(operationId, expectedAttempt);
+    }
+
+    @Override
+    public boolean markClaimRefundRetryUnknownNow(final String operationId, final int expectedAttempt) {
+        if (ServerThreads.isServerThread()) {
+            return false;
+        }
+        return claimJournal != null && claimJournal.markRefundRetryUnknown(operationId, expectedAttempt);
     }
 
     @Override

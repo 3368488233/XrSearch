@@ -5,8 +5,10 @@
 # 外部交易造成余额不匹配不误退款、人工对账 16 线程并发只退款一次、REFUNDING 落盘后
 # deposit 成功但 REFUNDED 终态前崩溃不重复加款、外部消费恰好等于退款金额仍 fail-closed、
 # 同玩家两笔未决一成一败恢复不串账、二次恢复不重复退款/发奖、AWARDED/COMMITTED 回归，
-# 以及 r9 人工确认重试持久化消费状态（REFUND_RETRYING）在终态失败/结果未知下重复确认与重启不重复入账。
-# r9 共 16 个场景（保留 r8 全部 14 个场景并按 P1-01 更新 before_charge 语义）。
+# r9 人工确认重试持久化消费状态在终态失败/结果未知下重复确认与重启不重复入账；
+# r10 在保留 r9 16 个场景基础上新增 2 个真实进程场景：明确重试失败（REFUND_RETRY_FAILED）后
+# provider FALSE 经新显式授权恰好恢复一次；REFUND_RETRYING 转换后调用前崩溃 + provider FALSE 处置。
+# r10 共 18 个场景（每 operationId 成功入账 <= 1，最终义务全部可达终态，二次恢复幂等）。
 # 依赖本机 JDK / Maven（可用 JAVA_HOME / MAVEN_HOME 覆盖），不访问网络。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -330,14 +332,14 @@ stage_manual_retry_consumed() {
   grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 人工重试场景初始余额异常"; return 1; }
   local pid
   pid=$(kill_at_ready "$dir" recover "$stage" "$hold_action" "$LOG_DIR/$stage-hold.log") || return 1
-  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (REFUND_RETRYING 已持久化，人工重试已消费)"
+  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (REFUND_RETRY_UNKNOWN 已持久化，人工重试已消费)"
   grep "RECOVER_READY" "$LOG_DIR/$stage-hold.log" || true
-  grep -q "state=REFUND_RETRYING" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未持久化 REFUND_RETRYING 消费状态"; return 1; }
+  grep -q "state=REFUND_RETRY_UNKNOWN attempt=2" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未持久化 REFUND_RETRY_UNKNOWN(attempt=2) 消费状态"; return 1; }
   grep -q "balance=100.0" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 首次人工重试入账后余额异常"; return 1; }
   grep -q "depositCalls=2 depositSuccesses=1" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 首次人工重试应仅入账一次（初始失败1次+重试1次）"; return 1; }
   grep -q "manualRetries=1 outcome=UNKNOWN" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 人工重试终态失败/未知必须返回 UNKNOWN"; return 1; }
-  if grep -q "depositSuccesses=2" "$LOG_DIR/$stage-setup.log" "$LOG_DIR/$stage-hold.log" 2>/dev/null; then
-    echo "[FAIL] 出现同 operationId 二次入账 depositSuccesses=2"; return 1
+  if grep -q "depositSuccesses=[2-9]" "$LOG_DIR/$stage-setup.log" "$LOG_DIR/$stage-hold.log" 2>/dev/null; then
+    echo "[FAIL] 出现同 operationId 二次入账 depositSuccesses>=2"; return 1
   fi
   run_recover_ok "$dir" "$stage" "verify-manual-retry-consumed" "$LOG_DIR/$stage-verify.log" "VERIFY_OK" || return 1
   grep -q "confirmNotCreditedRejected=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 重启后重复 confirm-not-credited 未拒绝"; return 1; }
@@ -349,7 +351,78 @@ stage_manual_retry_consumed() {
   grep -q "pendingBefore=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 补终态后二次恢复仍有未决"; return 1; }
   grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
   grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
-  echo "  结果: REFUND_RETRYING 唯一消费落盘、重复确认拒绝、重启不重复 deposit、confirm-credited 只补终态 余额=100.0"
+  echo "  结果: REFUND_RETRY_UNKNOWN 结果类别落盘、重复确认拒绝、重启不重复 deposit、confirm-credited 只补终态 余额=100.0"
+}
+
+# r10 P1-01 新场景 1：初始退款与第一次人工重试均明确失败（零入账）-> REFUND_RETRY_FAILED(attempt=2) 强杀；
+# 重启 provider 权威回执 FALSE，恢复不自动退；经新的显式授权 attempt=3 恰好成功退款一次，余额回到 100，
+# 重复同一新授权不再调用 deposit，审计与二次恢复幂等。
+stage_manual_retry_explicit_fail_recovery() {
+  local stage="manual_retry_explicit_fail_recovery"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (两次明确失败 REFUND_RETRY_FAILED -> provider FALSE 新授权恰好恢复一次) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 明确失败恢复场景初始余额异常"; return 1; }
+  local pid
+  pid=$(kill_at_ready "$dir" recover "$stage" hold-after-manual-retry-explicit-fail "$LOG_DIR/$stage-hold.log") || return 1
+  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (两次明确失败后 REFUND_RETRY_FAILED 已落盘，零入账)"
+  grep "RECOVER_READY" "$LOG_DIR/$stage-hold.log" || true
+  grep -q "state=REFUND_RETRY_FAILED attempt=2" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未 fsync 记录 REFUND_RETRY_FAILED(attempt=2)"; return 1; }
+  grep -q "depositCalls=2 depositSuccesses=0" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 两次明确失败应共调用 2 次且零入账"; return 1; }
+  grep -q "explicitFailures=2" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未标记两次明确失败"; return 1; }
+  grep -q "balance=87.5" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 明确失败后余额被改动"; return 1; }
+  if grep -q "depositSuccesses=[1-9]" "$LOG_DIR/$stage-setup.log" "$LOG_DIR/$stage-hold.log" 2>/dev/null; then
+    echo "[FAIL] 两次明确失败阶段出现真实入账"; return 1
+  fi
+  run_recover_ok "$dir" "$stage" "verify-manual-retry-explicit-fail-new-auth" "$LOG_DIR/$stage-verify.log" "VERIFY_OK" || return 1
+  grep -q "state=REFUND_RETRY_FAILED attempt=2" "$LOG_DIR/$stage-hold.log"
+  grep -q "recovered=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] provider FALSE 恢复不应自动退款"; return 1; }
+  grep -q "confirmCreditedRejected=1 confirmNotCreditedRejected=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] provider FALSE 拒绝/重复新授权未拒绝"; return 1; }
+  grep -q "adminRefunds=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 新显式授权未恰好成功退款一次"; return 1; }
+  grep -q "depositCalls=1 depositSuccesses=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 新授权应恰好调用并成功入账一次"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 恢复成功后余额非 100"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 新授权恢复后净损失非 0"; return 1; }
+  grep -q "attempt=3" "$dir/claims.journal.manual-audit.log" || { echo "[FAIL] 新授权 attempt=3 未写入审计"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "pendingBefore=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复仍有未决"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: 两次明确失败零入账 -> 新显式授权(attempt=3)恰好成功一次 余额=100.0 重复授权拒绝 二次恢复幂等"
+}
+
+# r10 P1-01 新场景 2：REFUNDING→REFUND_RETRYING(attempt=2) 落盘后、调用 deposit 前 SIGKILL；
+# 重启 provider 权威回执 FALSE：恢复不盲退、confirm-credited 拒绝；新显式授权才尝试一次并结算一次，二次恢复幂等。
+stage_manual_retry_crash_before_deposit() {
+  local stage="manual_retry_crash_before_deposit"
+  local dir="target/crash-probe/$stage"
+  rm -rf "$dir"; mkdir -p "$dir"
+  echo "=== stage=$stage (转换后调用前崩溃 REFUND_RETRYING + provider FALSE 处置) ==="
+  setup_and_kill "$stage" "$dir" || return 1
+  grep -q "balance=87.5" "$LOG_DIR/$stage-setup.log" || { echo "[FAIL] 调用前崩溃场景初始余额异常"; return 1; }
+  local pid
+  pid=$(kill_at_ready "$dir" recover "$stage" hold-after-manual-retry-crash-before-deposit "$LOG_DIR/$stage-hold.log") || return 1
+  echo "  hold pid=$pid kill_signal=SIGKILL(kill -9) ready=1 (REFUND_RETRYING 已落盘，deposit 调用前强杀)"
+  grep "RECOVER_READY" "$LOG_DIR/$stage-hold.log" || true
+  grep -q "state=REFUND_RETRYING attempt=2" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未持久化调用前崩溃 REFUND_RETRYING(attempt=2)"; return 1; }
+  grep -q "depositCalls=1 depositSuccesses=0" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 调用前崩溃阶段 counters 异常"; return 1; }
+  grep -q "transitionedWithoutDeposit=1" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 未模拟转换后调用前崩溃"; return 1; }
+  grep -q "balance=87.5" "$LOG_DIR/$stage-hold.log" || { echo "[FAIL] 调用前崩溃改动余额"; return 1; }
+  if grep -q "depositSuccesses=[1-9]" "$LOG_DIR/$stage-setup.log" "$LOG_DIR/$stage-hold.log" 2>/dev/null; then
+    echo "[FAIL] 调用前崩溃阶段出现真实入账"; return 1
+  fi
+  run_recover_ok "$dir" "$stage" "verify-manual-retry-crash-before-deposit-false" "$LOG_DIR/$stage-verify.log" "VERIFY_OK" || return 1
+  grep -q "recovered=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] provider FALSE 恢复不得自动退款"; return 1; }
+  grep -q "confirmCreditedRejected=1 confirmNotCreditedRejected=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] provider FALSE/重复新授权未拒绝"; return 1; }
+  grep -q "adminRefunds=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 新授权未恰好退款一次"; return 1; }
+  grep -q "depositCalls=1 depositSuccesses=1" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 新授权应恰好调用并成功入账一次"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 处置后余额非 100"; return 1; }
+  grep -q "netLoss=0.0" "$LOG_DIR/$stage-verify.log" || { echo "[FAIL] 处置后净损失非 0"; return 1; }
+  run_recover_ok "$dir" "$stage" "normal" "$LOG_DIR/$stage-recover-second.log" "VERIFY_OK" || return 1
+  grep -q "pendingBefore=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复仍有未决"; return 1; }
+  grep -q "balance=100.0 items=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复改动余额"; return 1; }
+  grep -q "depositCalls=0" "$LOG_DIR/$stage-recover-second.log" || { echo "[FAIL] 二次恢复调用 deposit"; return 1; }
+  echo "  结果: 转换后调用前崩溃不盲退 -> provider FALSE 拒绝 confirm-credited -> 新授权恰好成功一次 余额=100.0 二次恢复幂等"
 }
 
 # 回归：已揭示(AWARDED)/已提交(COMMITTED) 不退款、不重复发奖，冷确恢复正确。
@@ -390,6 +463,8 @@ run_case refunding_external_equal stage_refunding_external_equal
 run_case same_player_multi stage_same_player_multi
 run_case manual_retry_terminal_fail stage_manual_retry_consumed manual_retry_terminal_fail hold-after-manual-retry-terminal-fail
 run_case manual_retry_unknown stage_manual_retry_consumed manual_retry_unknown hold-after-manual-retry-unknown
+run_case manual_retry_explicit_fail_recovery stage_manual_retry_explicit_fail_recovery
+run_case manual_retry_crash_before_deposit stage_manual_retry_crash_before_deposit
 run_case after_reveal stage_awarded_or_committed after_reveal 87.5
 run_case after_commit stage_awarded_or_committed after_commit 87.5
 

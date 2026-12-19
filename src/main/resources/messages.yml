@@ -31,19 +31,23 @@ general:
 
 # P1-01 领奖 WAL 人工对账（无法自动确认经济状态时由管理员显式处理）
 claims:
-  usage: '&e用法：/xrs claims list &7| &e/xrs claims refund <operationId> &7| &e/xrs claims writeoff <operationId> &7| &e/xrs claims confirm-credited <operationId> &7| &e/xrs claims confirm-not-credited <operationId>'
+  usage: '&e用法：/xrs claims list &7| &e/xrs claims refund <operationId> &7| &e/xrs claims writeoff <operationId> &7| &e/xrs claims confirm-credited <operationId> &7| &e/xrs claims confirm-not-credited <operationId> &7| &e/xrs claims confirm-attempt-failed <operationId> <核对理由>'
   list-header: '&b待人工对账的领奖记录 &7(共 %count% 条)'
   list-empty: '&a当前没有待人工对账的领奖记录。'
-  list-line: '&8- &e%op% &7状态 &f%state% &7玩家 &f%player% &7点位 &f%point% &7金额 &f%cost% &7扣费前余额 &f%before% &7退款前余额 &f%refund_before%'
-  refund-ok: '&a已确认扣费并退款一次，WAL 已写入 REFUNDED 终态: &e%op%'
+  list-line: '&8- &e%op% &7状态 &f%state% &7尝试 &f#%attempt% &7玩家 &f%player% &7点位 &f%point% &7金额 &f%cost% &7扣费前余额 &f%before% &7退款前余额 &f%refund_before%'
+  refund-ok: '&a已确认扣费并发起退款，WAL 已写入 REFUNDED 终态: &e%op%'
   writeoff-ok: '&a已核销（不退款）并回滚 WAL: &e%op%'
-  confirm-credited-ok: '&a【结算成功】已人工确认退款到账，仅补写 REFUNDED 终态（未再次加款）: &e%op%'
-  confirm-credited-rejected: '&c【未发起已拒绝】记录不处于 REFUNDING/REFUND_RETRYING（未改动 WAL/Vault/余额）: &e%op%'
-  confirm-credited-unknown: '&e【结果未知需核对】已尝试补写终态但未确认成功，记录保持未决；可安全重试 confirm-credited 仅补终态（不会加款）: &e%op%'
-  confirm-not-credited-ok: '&a【结算成功】已人工确认未退款，先持久化消费 REFUND_RETRYING 再重试一次并写入 REFUNDED 终态: &e%op%'
-  confirm-not-credited-rejected: '&c【未发起已拒绝】记录不是 REFUNDING（人工重试已消费/已终态/状态不符），未调用 Vault.deposit 且余额/WAL 未变: &e%op%'
-  confirm-not-credited-unknown: '&e【结果未知需核对】重试已发起但未确认结算，记录保持 REFUND_RETRYING 未决；请核对到账后只执行 confirm-credited 补终态，禁止重复 confirm-not-credited 或任何加款操作: &e%op%'
+  confirm-credited-ok: '&a【结算成功】已确认退款到账（provider TRUE 或独立人工核对），仅补写 REFUNDED 终态（未再次加款）: &e%op%'
+  confirm-credited-rejected: '&c【未发起已拒绝】provider 明确回执未退款、记录状态不允许，或 REFUND_RETRY_FAILED 无 TRUE 回执（未改动 WAL/Vault/余额）: &e%op%'
+  confirm-credited-unknown: '&e【结果未知需核对】已尝试补写终态或审计未确认成功，记录/审计待恢复；可安全重试 confirm-credited 仅补终态（不会加款）: &e%op%'
+  confirm-not-credited-ok: '&a【结算成功】已发起一次新的显式授权（先落盘 REFUND_RETRYING 与 attempt+1、写审计），本次调用 deposit 并发起一次重试并写入 REFUNDED 终态: &e%op%'
+  confirm-not-credited-rejected: '&c【未发起已拒绝】当前状态/回执不允许新的显式授权（如 provider TRUE、UNKNOWN/RETRYING 无 FALSE 回执、已终态），未调用 Vault.deposit 且余额/WAL 未变: &e%op%'
+  confirm-not-credited-unknown: '&e【结果未知需核对】新授权已落盘并尝试一次 deposit，但明确失败/结果未知/终态写盘失败（已 fsync 记录 REFUND_RETRY_FAILED 或 REFUND_RETRY_UNKNOWN）；禁止盲目重复，请按状态使用 confirm-credited 或核对后新授权: &e%op%'
+  confirm-attempt-failed-ok: '&a【核对已记录】已独立核对并记录该次 attempt 未入账（REFUND_RETRY_FAILED，未调用 Vault）；可再执行 confirm-not-credited 发起新的显式授权: &e%op%'
+  confirm-attempt-failed-rejected: '&c【未发起已拒绝】记录不是 REFUND_RETRYING/REFUND_RETRY_UNKNOWN、provider 已回执已到账或理由为空（未改动 WAL/Vault/余额）: &e%op%'
+  confirm-attempt-failed-unknown: '&e【结果未知需核对】状态/审计结果未确认成功，已保留 pending 待重启幂等补写；请先 /xrs claims list 核对状态: &e%op%'
   failed: '&c【结算未完成】对账未完成或已拒绝（记录保持未决，请先 /xrs claims list 按状态核对，勿盲目重复执行）: &e%op%'
+
 
 command:
   help-header: '&8&m----------&r &bXrSearch 帮助 &8&m----------'

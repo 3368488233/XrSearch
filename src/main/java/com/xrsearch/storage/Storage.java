@@ -189,6 +189,28 @@ public interface Storage {
         }
     }
 
+    /** r10：异步带旧 attempt 校验的新显式授权（进入 attempt+1 的 REFUND_RETRYING）。 */
+    default void markClaimRefundRetryingAsync(String operationId, int expectedAttempt,
+                                              Consumer<Boolean> callback) {
+        markClaimRefundRetryingAsync(operationId, callback);
+    }
+
+    /** r10：异步记录人工重试明确 DEPOSIT_FAILED 结果类别（保持同一 attempt）。 */
+    default void markClaimRefundRetryFailedAsync(String operationId, int expectedAttempt,
+                                                 Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
+    /** r10：异步记录人工重试 UNKNOWN/终态写失败结果类别（保持同一 attempt）。 */
+    default void markClaimRefundRetryUnknownAsync(String operationId, int expectedAttempt,
+                                                  Consumer<Boolean> callback) {
+        if (callback != null) {
+            callback.accept(Boolean.TRUE);
+        }
+    }
+
     /** P0-01：退款成功后写入 REFUNDED 终态（允许 REFUNDING/REFUND_RETRYING）。 */
     default void markClaimRefundedAsync(String operationId, Consumer<Boolean> callback) {
         if (callback != null) {
@@ -241,6 +263,21 @@ public interface Storage {
 
     /** P0-01 r9 同步入口：原子消费唯一一次重试权；服务器线程必须失败关闭。 */
     default boolean markClaimRefundRetryingNow(String operationId) {
+        return true;
+    }
+
+    /** r10 同步入口：带旧 attempt 校验的新显式授权（进入 attempt+1 的 REFUND_RETRYING）。 */
+    default boolean markClaimRefundRetryingNow(String operationId, int expectedAttempt) {
+        return markClaimRefundRetryingNow(operationId);
+    }
+
+    /** r10 同步入口：记录人工重试明确 DEPOSIT_FAILED 结果类别；服务器线程必须失败关闭。 */
+    default boolean markClaimRefundRetryFailedNow(String operationId, int expectedAttempt) {
+        return true;
+    }
+
+    /** r10 同步入口：记录人工重试 UNKNOWN/终态写失败结果类别；服务器线程必须失败关闭。 */
+    default boolean markClaimRefundRetryUnknownNow(String operationId, int expectedAttempt) {
         return true;
     }
 

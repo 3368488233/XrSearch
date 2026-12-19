@@ -863,9 +863,10 @@ class ReconciliationConcurrencyTest {
         assertEquals(100.0D, readBalance(balance), 0.0001D, "余额只能退一次到 100");
         List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
         assertEquals(1, pending.size(), "终态写失败后必须保留未决记录");
-        assertEquals("REFUND_RETRYING", pending.get(0).state.name(),
-                "人工重试必须原子持久化消费状态 REFUND_RETRYING");
-        assertTrue(manager.isPendingReconciliation(op), "REFUND_RETRYING 必须保留在人工对账队列");
+        assertEquals("REFUND_RETRY_UNKNOWN", pending.get(0).state.name(),
+                "入账成功但 REFUNDED 终态写失败必须 fsync 记录 REFUND_RETRY_UNKNOWN（不再保持无结果类别）");
+        assertEquals(2, pending.get(0).refundAttempt, "结果状态必须保留已消费的 attempt=2 代次");
+        assertTrue(manager.isPendingReconciliation(op), "REFUND_RETRY_UNKNOWN 必须保留在人工对账队列");
 
         // 已到账只能由 confirm-credited 补终态，绝不再调用 deposit。
         assertTrue(confirmCredited(manager, op, "auditor"),
@@ -918,22 +919,25 @@ class ReconciliationConcurrencyTest {
         assertEquals(100.0D, readBalance(balance), 0.0001D);
         List<ClaimJournal.ClaimRecord> pending = storage.pendingClaims();
         assertEquals(1, pending.size());
-        assertEquals("REFUND_RETRYING", pending.get(0).state.name());
+        assertEquals("REFUND_RETRY_UNKNOWN", pending.get(0).state.name(),
+                "入账后抛异常（UNKNOWN）必须 fsync 记录结果类别 REFUND_RETRY_UNKNOWN");
+        assertEquals(2, pending.get(0).refundAttempt, "未知结果必须保留 attempt=2 代次");
         storage.close();
 
-        // 关闭重开：恢复必须识别 REFUND_RETRYING 已消费，不得再次 deposit。
+        // 关闭重开：恢复必须识别 REFUND_RETRY_UNKNOWN 已消费，不得再次 deposit。
         installVault(balance);
         XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
         reopened.getMessages().load();
         SearchManager recoveredManager = reopened.getSearchManager();
         assertEquals(0, recoveredManager.recoverPendingClaims(),
-                "REFUND_RETRYING 无 provider 回执恢复必须 fail-closed");
+                "REFUND_RETRY_UNKNOWN 无 provider 回执恢复必须 fail-closed");
         assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls,
                 "重启恢复不得对已消费人工重试的记录再次 deposit");
         assertEquals(1, reopened.getStorage().pendingClaims().size());
-        assertEquals("REFUND_RETRYING", reopened.getStorage().pendingClaims().get(0).state.name());
+        assertEquals("REFUND_RETRY_UNKNOWN", reopened.getStorage().pendingClaims().get(0).state.name());
+        assertEquals(2, reopened.getStorage().pendingClaims().get(0).refundAttempt);
         assertTrue(recoveredManager.isPendingReconciliation(op),
-                "重启后 REFUND_RETRYING 必须重建到人工对账队列");
+                "重启后 REFUND_RETRY_UNKNOWN 必须重建到人工对账队列");
         assertFalse(confirmNotCredited(recoveredManager, op, "auditor-after-restart"),
                 "重启后重复 confirm-not-credited 仍必须拒绝");
         assertEquals(0, PaymentRecoveryAtomicityTest.FakeVault.depositCalls);

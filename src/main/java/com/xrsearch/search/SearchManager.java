@@ -127,6 +127,26 @@ public class SearchManager extends SearchManagerPointLayer {
         super.confirmRefundNotCreditedAndRetryAsync(operationId, actor, callback);
     }
 
+    /** r10：独立人工核对记录某次未决 attempt 实际未入账（REFUND_RETRYING/UNKNOWN→FAILED，不调用 Vault）。 */
+    @Override
+    public ManualReconciliationResult confirmRefundAttemptFailedResult(String operationId, String actor,
+                                                                        String reason) {
+        return super.confirmRefundAttemptFailedResult(operationId, actor, reason);
+    }
+
+    /** r10：独立人工核对的 boolean 兼容包装（SETTLED 返回 true）。 */
+    @Override
+    public boolean confirmRefundAttemptFailed(String operationId, String actor, String reason) {
+        return super.confirmRefundAttemptFailed(operationId, actor, reason);
+    }
+
+    /** r10：独立人工核对的异步包装（任意线程可调用，实际 IO/WAL 在异步线程执行）。 */
+    @Override
+    public void confirmRefundAttemptFailedAsync(String operationId, String actor, String reason,
+                                                java.util.function.Consumer<ManualReconciliationResult> callback) {
+        super.confirmRefundAttemptFailedAsync(operationId, actor, reason, callback);
+    }
+
     /**
      * 删除战利品表前取得独占闸门。
      * <p>

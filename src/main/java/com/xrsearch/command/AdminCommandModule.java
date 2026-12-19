@@ -147,12 +147,13 @@ class AdminCommandModule extends CommandModuleSupport {
      * <p>
      * 用法：{@code /xrs claims list}、{@code /xrs claims refund <operationId>}、
      * {@code /xrs claims writeoff <operationId>}、{@code /xrs claims confirm-credited <operationId>}、
-     * {@code /xrs claims confirm-not-credited <operationId>}。
-     * P0-01（r8/r9）起对 REFUNDING/REFUND_RETRYING 采用 fail-closed：无 provider 按 operationId
-     * 可验证回执时，不凭共享余额自动加款或自动写终态；确认已到账只补 REFUNDED 终态不再加款；
-     * 确认未到账仅在 REFUNDING 时先原子落盘 REFUND_RETRYING 消费唯一一次重试权，再尝试一次
-     * deposit；REFUND_RETRYING 后重复确认立即拒绝且不再调用 deposit。命令反馈区分“结算成功 /
-     * 未发起已拒绝 / 结果未知需核对”，写入人工核对审计文件。
+     * {@code /xrs claims confirm-not-credited <operationId>}、
+     * {@code /xrs claims confirm-attempt-failed <operationId> <reason>}。
+     * r10：确认已到账先查 provider 回执，FALSE 明确拒绝且不改 WAL/余额，仅 TRUE/无结论可补终态；
+     * REFUND_RETRY_FAILED（明确失败已落盘）与 provider FALSE 的未决 attempt 可经新的显式授权
+     * 生成 attempt+1 并最多调用一次 deposit；转换后崩溃的 REFUND_RETRYING/UNKNOWN 无回执时需先由
+     * confirm-attempt-failed 独立核对落盘，再新授权推进。命令反馈区分“结算成功 / 未发起已拒绝 /
+     * 结果未知需核对”，每次人工决定写入固定审计 ID 的幂等审计文件。
      */
     public void claims(final CommandSender sender, String[] args, String sub) {
         String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "list";
@@ -173,23 +174,37 @@ class AdminCommandModule extends CommandModuleSupport {
                         "cost", String.valueOf(record.cost),
                         "before", formatBalance(record.balanceBefore),
                         "state", record.state.name(),
+                        "attempt", String.valueOf(record.refundAttempt),
                         "refund_before", formatBalance(record.balanceBeforeRefund));
             }
             return;
         }
         final boolean confirmCredited = "confirm-credited".equals(action);
         final boolean confirmNotCredited = "confirm-not-credited".equals(action);
+        final boolean confirmAttemptFailed = "confirm-attempt-failed".equals(action);
         final boolean refund = "refund".equals(action);
         final boolean writeoff = "writeoff".equals(action);
-        if (!refund && !writeoff && !confirmCredited && !confirmNotCredited) {
+        if (!refund && !writeoff && !confirmCredited && !confirmNotCredited && !confirmAttemptFailed) {
             plugin.getMessages().send(sender, "claims.usage");
             return;
         }
-        if (args.length < 3) {
+        if (args.length < 3 || (confirmAttemptFailed && args.length < 4)) {
             plugin.getMessages().send(sender, "claims.usage");
             return;
         }
         final String operationId = args[2];
+        String reasonText = "";
+        if (confirmAttemptFailed) {
+            StringBuilder joined = new StringBuilder();
+            for (int i = 3; i < args.length; i++) {
+                if (joined.length() > 0) {
+                    joined.append(' ');
+                }
+                joined.append(args[i]);
+            }
+            reasonText = joined.toString();
+        }
+        final String reason = reasonText;
         final String actor = sender.getName();
         // 退款/回滚都要碰经济插件与 WAL 文件，必须离开主线程。
         Scheduler.runAsync(new Runnable() {
@@ -212,6 +227,14 @@ class AdminCommandModule extends CommandModuleSupport {
                             : (result == com.xrsearch.search.ManualReconciliationResult.REJECTED
                                     ? "claims.confirm-not-credited-rejected"
                                     : "claims.confirm-not-credited-unknown");
+                } else if (confirmAttemptFailed) {
+                    com.xrsearch.search.ManualReconciliationResult result =
+                            plugin.getSearchManager().confirmRefundAttemptFailedResult(operationId, actor, reason);
+                    messageKey = result == com.xrsearch.search.ManualReconciliationResult.SETTLED
+                            ? "claims.confirm-attempt-failed-ok"
+                            : (result == com.xrsearch.search.ManualReconciliationResult.REJECTED
+                                    ? "claims.confirm-attempt-failed-rejected"
+                                    : "claims.confirm-attempt-failed-unknown");
                 } else {
                     boolean done = plugin.getSearchManager().resolveReconciliation(operationId, refund, actor);
                     messageKey = done ? (refund ? "claims.refund-ok" : "claims.writeoff-ok") : "claims.failed";

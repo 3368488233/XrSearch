@@ -2,6 +2,13 @@
 
 本项目遵循“只记录可复核事实”的原则；版本号与 `pom.xml`、`plugin.yml`、`build.sh` 保持一致。
 
+## 1.5.44 — 2026-12-19 第十轮整改（P1-01 退款尝试代次状态机、P2-01 对称回执守卫、P3-01 幂等审计）
+
+- P1-01 退款可达性：`ClaimJournal.State` 末尾追加 `REFUND_RETRY_FAILED`、`REFUND_RETRY_UNKNOWN`；退款链第 9 列持久化 `refundAttempt`（兼容旧 6/7/8 列，旧 8 列退款链 attempt=1）。明确 `DEPOSIT_FAILED` 先 fsync 记录 FAILED；UNKNOWN/异常/入账后终态写失败 fsync 记录 UNKNOWN；转换后调用前崩溃保持 `REFUND_RETRYING(attempt+1)`。管理员每次新显式授权先固定审计 ID 与 CAS fsync `REFUND_RETRYING(attempt+1)` 再最多调用一次 deposit；FAILED 或 provider FALSE 的 RETRYING/UNKNOWN 可再新授权，无回执需先执行新增 `/xrs claims confirm-attempt-failed <op> <理由>` 独立核对；恢复线程对所有已入账/重试消费路径不重复 deposit，仅 provider TRUE 补终态。
+- P2-01 对称回执：`confirm-credited` 先查询 provider 回执；明确 FALSE 直接 REJECTED 且不改 WAL/余额/审计，TRUE 只补终态不调 deposit，仅 null 允许人工核对；`REFUND_RETRY_FAILED` 无 TRUE 拒绝。
+- P3-01 审计可靠：新增 `ManualAuditLog`（循环写完全部字节、失败截断并 force、写前裁半行、固定 `id`/幂等 `key`、outcome `.pending` sidecar 重启幂等补写）；审计写失败返回 UNKNOWN 并通过重启补写，不静默丢行或重复加款；`/xrs claims list` 显示 `#attempt`，消息与帮助同步。
+- 回归与证据：新增 `RefundRetryLivenessAndAuditTest` 8 项，先失败日志 `verification/logs/mvn-targeted-1.5.44-r10-prefix-fail.log`（5 tests / 4 failures）；定向 58 tests 全过（`mvn-targeted-1.5.44-r10-final.log`）；四 JDK 全量 256 tests 全过；quality 256 tests、Checkstyle 0、SpotBugs 0、OSV 4 组件 0 漏洞；真实进程崩溃 `CRASH_RECOVERY_PASS=18 FAIL=0`；回滚兼容 `ROLLBACK_COMPAT_PASS=22 FAIL=0`。详细证据见 `VERIFICATION.md` 第十轮小节。
+
 ## 1.5.44 — 2026-12-19 第八轮整改（P0-01 fail-closed、人工核对可审计、回滚双阻断与显式迁移）
 
 - P0-01 阻断关闭：`SearchManagerDataLayer` 移除按共享余额推断单笔退款的兜底。`REFUNDING` 恢复/重试默认 fail-closed：仅当 `VaultHook.verifyRefunded(operationId)` 提供 provider 可验证回执时才决策（TRUE 只补 REFUNDED 终态、FALSE 才重试一次 deposit）；无回执时即使余额恰好等于退款前或退款前+金额，也不自动再次加款、不自动写终态，保持持久化 REFUNDING 未决并进入人工对账队列。

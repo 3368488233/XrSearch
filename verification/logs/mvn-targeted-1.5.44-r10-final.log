@@ -1,0 +1,979 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------------< com.xrsearch:XrSearch >------------------------
+[INFO] Building XrSearch 1.5.44
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- jacoco:0.8.14:prepare-agent (prepare-agent) @ XrSearch ---
+[INFO] argLine set to -javaagent:/home/user/.m2/repository/org/jacoco/org.jacoco.agent/0.8.14/org.jacoco.agent-0.8.14-runtime.jar=destfile=/home/user/Doubao/chats/38458560756367362/XrSearch/target/jacoco.exec
+[INFO] 
+[INFO] --- resources:3.4.0:resources (default-resources) @ XrSearch ---
+[INFO] Copying 7 resources from src/main/resources to target/classes
+[INFO] Copying 2 resources from . to target/classes
+[INFO] Copying 2 resources from licenses to target/classes/licenses
+[INFO] Copying 2 resources from lib to target/classes/lib
+[INFO] 
+[INFO] --- compiler:3.11.0:compile (default-compile) @ XrSearch ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO] 
+[INFO] --- resources:3.4.0:testResources (default-testResources) @ XrSearch ---
+[INFO] skip non existing resourceDirectory /home/user/Doubao/chats/38458560756367362/XrSearch/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.11.0:testCompile (default-testCompile) @ XrSearch ---
+[INFO] Nothing to compile - all classes are up to date
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ XrSearch ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.xrsearch.LegacySyncApiGuardTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.569 s -- in com.xrsearch.LegacySyncApiGuardTest
+[INFO] Running com.xrsearch.storage.ClaimJournalIoAffinityTest
+Dec 19, 2026 8:48:32 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:33 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/search/SlotProgress.java:197] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: org.bukkit.inventory.meta.ItemMeta.setMaxStackSize(java.lang.Integer)
+java.lang.NoSuchMethodException: org.bukkit.inventory.meta.ItemMeta.setMaxStackSize(java.lang.Integer)
+	at java.base/java.lang.Class.getMethod(Class.java:2229)
+	at com.xrsearch.search.SlotProgress.resolveMaxStackSizeMethod(SlotProgress.java:198)
+	at com.xrsearch.search.SlotProgress.createTemplate(SlotProgress.java:143)
+	at com.xrsearch.search.SlotProgress.createForDisplay(SlotProgress.java:96)
+	at com.xrsearch.search.SearchSessionRenderer.buildUnknownItem(SearchSessionRenderer.java:62)
+	at com.xrsearch.search.SearchSessionRenderer.updateSlotProgress(SearchSessionRenderer.java:146)
+	at com.xrsearch.search.SearchSessionRenderer.refreshSlotProgress(SearchSessionRenderer.java:195)
+	at com.xrsearch.search.SearchSession.open(SearchSession.java:190)
+	at com.xrsearch.search.SearchManager.openSessionAfterAsyncClaimLocked(SearchManager.java:1216)
+	at com.xrsearch.search.SearchManager.onClaimPaidDone(SearchManager.java:1109)
+	at com.xrsearch.search.SearchManager.access$700(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$6$1.run(SearchManager.java:1082)
+	at com.xrsearch.search.SearchManager$7.run(SearchManager.java:1254)
+	at com.xrsearch.testsupport.FakeScheduler$Task.run(FakeScheduler.java:40)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest$Driver.driveUntil(ClaimJournalIoAffinityTest.java:269)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.warmUpHotPath(ClaimJournalIoAffinityTest.java:77)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptLifecycleMethod(TimeoutExtension.java:128)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptBeforeAllMethod(TimeoutExtension.java:70)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.lambda$invokeBeforeAllMethods$13(ClassBasedTestDescriptor.java:412)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.invokeBeforeAllMethods(ClassBasedTestDescriptor.java:410)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.before(ClassBasedTestDescriptor.java:216)
+	at org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor.before(ClassBasedTestDescriptor.java:85)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:148)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+
+Dec 19, 2026 8:48:33 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:36 PM com.xrsearch.search.SearchSessionSettlement$1 accept
+WARNING: 领取 WAL 异步回滚失败，保留未决记录供重启恢复: op=742faaa5-583d-4ea2-bf42-0c9dd10d647b
+Dec 19, 2026 8:48:36 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:39 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/compat/Compat.java:353] 捕获异常（已按行为要求忽略）: java.lang.NoSuchMethodException: org.bukkit.entity.Player.sendTitle(java.lang.String,java.lang.String,int,int,int)
+java.lang.NoSuchMethodException: org.bukkit.entity.Player.sendTitle(java.lang.String,java.lang.String,int,int,int)
+	at java.base/java.lang.Class.getMethod(Class.java:2229)
+	at com.xrsearch.compat.Compat.resolveTitle(Compat.java:357)
+	at com.xrsearch.compat.Compat.sendTitle(Compat.java:327)
+	at com.xrsearch.search.SearchSessionSettlement.finishSearch(SearchSessionSettlement.java:386)
+	at com.xrsearch.search.SearchSession.tickInternal(SearchSession.java:371)
+	at com.xrsearch.search.SearchSession.tick(SearchSession.java:276)
+	at com.xrsearch.search.SearchSession.access$000(SearchSession.java:48)
+	at com.xrsearch.search.SearchSession$1.run(SearchSession.java:211)
+	at com.xrsearch.testsupport.FakeScheduler$Task.run(FakeScheduler.java:40)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.assertServerTaskQuick(ClaimJournalIoAffinityTest.java:301)
+	at com.xrsearch.storage.ClaimJournalIoAffinityTest.commitWriteFailureOnNormalCompletionKeepsPendingAndServerThreadFree(ClaimJournalIoAffinityTest.java:636)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+
+Dec 19, 2026 8:48:40 PM com.xrsearch.search.SearchSessionSettlement commitClaimSafely
+WARNING: 领取 WAL 提交失败，保留未决记录供重启恢复: op=58abcc11-f424-4919-a75e-df4f4c1cff3d
+Dec 19, 2026 8:48:40 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:43 PM com.xrsearch.search.SearchSessionSettlement onClaimAwardResult
+WARNING: 领取 WAL 标记 AWARDED 失败，奖励保持隐藏并保留未决记录供恢复: op=8034b0cb-9610-4d72-9a27-1e488270a29b
+Dec 19, 2026 8:48:44 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:49 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:53 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.76 s -- in com.xrsearch.storage.ClaimJournalIoAffinityTest
+[INFO] Running com.xrsearch.storage.ManualReconciliationThreadGuardTest
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=guard-3cbc0ad6-b920-4c27-a26c-7b04c507f4fa state=REFUNDING status=0 操作人=seed-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=guard-3cbc0ad6-b920-4c27-a26c-7b04c507f4fa 金额=12.5 玩家=00000000-0000-0000-0000-000000000654 attempt=2 操作人=async-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:depositStatus] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.depositStatus(VaultHook.java:285)
+	at com.xrsearch.search.SearchManagerDataLayer.attemptDepositAndFinalize(SearchManagerDataLayer.java:587)
+	at com.xrsearch.search.SearchManagerDataLayer.startRefund(SearchManagerDataLayer.java:568)
+	at com.xrsearch.search.SearchManagerDataLayer.resolveReconciliationClaimed(SearchManagerDataLayer.java:536)
+	at com.xrsearch.search.SearchManagerDataLayer.resolveReconciliation(SearchManagerDataLayer.java:487)
+	at com.xrsearch.search.SearchManager.resolveReconciliation(SearchManager.java:81)
+	at com.xrsearch.storage.ManualReconciliationThreadGuardTest.asyncConfirmCreditedRunsOffServerThreadAndOnlyFinalizes(ManualReconciliationThreadGuardTest.java:208)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected deposit exception after credit
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.depositPlayer(PaymentRecoveryAtomicityTest.java:106)
+	... 82 more
+
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=guard-credited-adb7ba31-34b7-4de6-8173-8a99e66d1412 state=REFUNDING status=-1 操作人=seed-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=guard-credited-adb7ba31-34b7-4de6-8173-8a99e66d1412 操作人=async-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=guard-c7f28d8c-b8cd-4ebd-be0c-13b785aa2392 state=REFUNDING status=0 操作人=seed-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=guard-93eb49d7-5538-4ed0-b89a-5a147813a514 state=REFUNDING status=0 操作人=seed-admin
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.079 s -- in com.xrsearch.storage.ManualReconciliationThreadGuardTest
+[INFO] Running com.xrsearch.storage.PaymentRecoveryAtomicityTest
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=crash-charge-410a60b5-9397-4319-8c0c-348125a1d495 状态=WITHDRAWING 玩家=b9d9f321-e043-4492-b576-ffd8281de7d8 点位=world:81:64:81 金额=12.5 扣费前余额=NaN 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund crash-charge-410a60b5-9397-4319-8c0c-348125a1d495 或 /xrs claims writeoff crash-charge-410a60b5-9397-4319-8c0c-348125a1d495
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=crash-charge-410a60b5-9397-4319-8c0c-348125a1d495 金额=12.5 玩家=b9d9f321-e043-4492-b576-ffd8281de7d8 attempt=1 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=receipt-true-6ea88b70-20c5-4b90-87da-19da2e41d7a7 金额=12.5 玩家=d7b0bdbc-915c-4385-bb79-6642a2f6c0eb attempt=1 操作人=recovery
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+INFO: 恢复领奖 WAL：provider 回执确认未扣费，回滚不退款: op=receipt-false-e92f3cdb-9d25-41e1-a4c3-b7de6b1d81ef 玩家=19d30481-89da-46fb-8cf8-ae1953afced3
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:83] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.invokeBalance(VaultHook.java:112)
+	at com.xrsearch.hook.VaultHook.balanceOrNaN(VaultHook.java:90)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:709)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:541)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:549)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:534)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1336)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:534)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:516)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:424)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:278)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:227)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.balanceReadFailureFailsClosedWithoutWithdrawingOrDebit(PaymentRecoveryAtomicityTest.java:607)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected balance failure
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.getBalance(PaymentRecoveryAtomicityTest.java:73)
+	... 92 more
+
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: 无法读取扣费前余额，按 fail-closed 中止本次领奖（不写 WITHDRAWING、不调用扣费）: op=abe162db-f3eb-4612-946f-3ef292906153 玩家=NoBalance 金额=5.0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=external-tx-51981b52-2477-4037-8b69-aec6bf900de7 状态=WITHDRAWING 玩家=024732d2-b90f-42c7-a36e-88f44df7372d 点位=world:10:64:10 金额=12.5 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund external-tx-51981b52-2477-4037-8b69-aec6bf900de7 或 /xrs claims writeoff external-tx-51981b52-2477-4037-8b69-aec6bf900de7
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=external-tx-51981b52-2477-4037-8b69-aec6bf900de7 决定=核销不退款 金额=12.5 玩家=024732d2-b90f-42c7-a36e-88f44df7372d 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=unknown-balance-01e54c4f-7c36-4e2d-ba38-04587b769601 状态=WITHDRAWING 玩家=ef6d353d-8722-4ba3-8b67-6e2fbb39705c 点位=world:8:64:8 金额=12.5 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund unknown-balance-01e54c4f-7c36-4e2d-ba38-04587b769601 或 /xrs claims writeoff unknown-balance-01e54c4f-7c36-4e2d-ba38-04587b769601
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=unknown-balance-01e54c4f-7c36-4e2d-ba38-04587b769601 金额=12.5 玩家=ef6d353d-8722-4ba3-8b67-6e2fbb39705c attempt=1 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:109] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.withdrawStatus(VaultHook.java:233)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:734)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:541)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:549)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:534)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1336)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:534)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:516)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:424)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:278)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:227)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.withdrawExceptionKeepsWithdrawingPendingAndRecoversAfterConfirmedRefund(PaymentRecoveryAtomicityTest.java:484)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected withdraw exception after debit
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.withdrawPlayer(PaymentRecoveryAtomicityTest.java:90)
+	... 91 more
+
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: 扣费调用异常，无法确认经济状态，保留未决记录待恢复: op=0e24d638-23ad-4418-a072-91589a2d2a2c 玩家=WithdrawUnknown 金额=5.0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=0e24d638-23ad-4418-a072-91589a2d2a2c 状态=WITHDRAWING 玩家=95fc7e9e-01f1-4d28-a34f-33b499533ded 点位=world:86:64:86 金额=5.0 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund 0e24d638-23ad-4418-a072-91589a2d2a2c 或 /xrs claims writeoff 0e24d638-23ad-4418-a072-91589a2d2a2c
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=0e24d638-23ad-4418-a072-91589a2d2a2c 金额=5.0 玩家=95fc7e9e-01f1-4d28-a34f-33b499533ded attempt=1 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=recovery-unknown-balance-898274a9-e6f4-493b-bc16-2699006aaf10 状态=WITHDRAWING 玩家=671e5e20-f7b1-43a2-833a-3e2585decb53 点位=world:11:64:11 金额=12.5 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund recovery-unknown-balance-898274a9-e6f4-493b-bc16-2699006aaf10 或 /xrs claims writeoff recovery-unknown-balance-898274a9-e6f4-493b-bc16-2699006aaf10
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=recovery-unknown-balance-898274a9-e6f4-493b-bc16-2699006aaf10 决定=核销不退款 金额=12.5 玩家=671e5e20-f7b1-43a2-833a-3e2585decb53 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=before-debit-80cab296-9aa3-446a-89d8-741b5ad6bf8c 状态=WITHDRAWING 玩家=a9aec033-4d07-4365-9d73-ebaa2c7446fc 点位=world:7:64:7 金额=12.5 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund before-debit-80cab296-9aa3-446a-89d8-741b5ad6bf8c 或 /xrs claims writeoff before-debit-80cab296-9aa3-446a-89d8-741b5ad6bf8c
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=before-debit-80cab296-9aa3-446a-89d8-741b5ad6bf8c 决定=核销不退款 金额=12.5 玩家=a9aec033-4d07-4365-9d73-ebaa2c7446fc 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=6ec83174-5532-491d-8118-f84f4a6416c4 金额=5.0 玩家=2e6554ea-fb8b-490b-a29d-d813b496037f attempt=1 操作人=recovery
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.util.ExceptionLog warn
+WARNING: [com/xrsearch/hook/VaultHook.java:122] 捕获异常（已按行为要求忽略）: java.lang.reflect.InvocationTargetException: null
+java.lang.reflect.InvocationTargetException
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at com.xrsearch.hook.VaultHook.deposit(VaultHook.java:248)
+	at com.xrsearch.search.SearchManager.completeTryStart(SearchManager.java:759)
+	at com.xrsearch.search.SearchManager.access$300(SearchManager.java:56)
+	at com.xrsearch.search.SearchManager$3$1.run(SearchManager.java:541)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:549)
+	at com.xrsearch.search.SearchManager$3.accept(SearchManager.java:534)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1336)
+	at com.xrsearch.search.SearchManagerDataLayer$9.accept(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.storage.Storage.getLastLootAsync(Storage.java:54)
+	at com.xrsearch.search.SearchManagerDataLayer.readLastLootAsync(SearchManagerDataLayer.java:1332)
+	at com.xrsearch.search.SearchManager.readLastLootAndContinue(SearchManager.java:534)
+	at com.xrsearch.search.SearchManager.tryStart(SearchManager.java:516)
+	at com.xrsearch.search.SearchManager.startSearchInternal(SearchManager.java:424)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:278)
+	at com.xrsearch.search.SearchManager.startSearch(SearchManager.java:227)
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest.markPaidFailureWithRefundExceptionRetainsPendingForRetry(PaymentRecoveryAtomicityTest.java:410)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.platform.commons.util.ReflectionUtils.invokeMethod(ReflectionUtils.java:728)
+	at org.junit.jupiter.engine.execution.MethodInvocation.proceed(MethodInvocation.java:60)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$ValidatingInvocation.proceed(InvocationInterceptorChain.java:131)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.intercept(TimeoutExtension.java:156)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestableMethod(TimeoutExtension.java:147)
+	at org.junit.jupiter.engine.extension.TimeoutExtension.interceptTestMethod(TimeoutExtension.java:86)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker$ReflectiveInterceptorCall.lambda$ofVoidMethod$0(InterceptingExecutableInvoker.java:103)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.lambda$invoke$0(InterceptingExecutableInvoker.java:93)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain$InterceptedInvocation.proceed(InvocationInterceptorChain.java:106)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.proceed(InvocationInterceptorChain.java:64)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.chainAndInvoke(InvocationInterceptorChain.java:45)
+	at org.junit.jupiter.engine.execution.InvocationInterceptorChain.invoke(InvocationInterceptorChain.java:37)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:92)
+	at org.junit.jupiter.engine.execution.InterceptingExecutableInvoker.invoke(InterceptingExecutableInvoker.java:86)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.lambda$invokeTestMethod$7(TestMethodTestDescriptor.java:218)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.invokeTestMethod(TestMethodTestDescriptor.java:214)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:139)
+	at org.junit.jupiter.engine.descriptor.TestMethodTestDescriptor.execute(TestMethodTestDescriptor.java:69)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:151)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1511)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.invokeAll(SameThreadHierarchicalTestExecutorService.java:41)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$6(NodeTestTask.java:155)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$8(NodeTestTask.java:141)
+	at org.junit.platform.engine.support.hierarchical.Node.around(Node.java:137)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.lambda$executeRecursively$9(NodeTestTask.java:139)
+	at org.junit.platform.engine.support.hierarchical.ThrowableCollector.execute(ThrowableCollector.java:73)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.executeRecursively(NodeTestTask.java:138)
+	at org.junit.platform.engine.support.hierarchical.NodeTestTask.execute(NodeTestTask.java:95)
+	at org.junit.platform.engine.support.hierarchical.SameThreadHierarchicalTestExecutorService.submit(SameThreadHierarchicalTestExecutorService.java:35)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestExecutor.execute(HierarchicalTestExecutor.java:57)
+	at org.junit.platform.engine.support.hierarchical.HierarchicalTestEngine.execute(HierarchicalTestEngine.java:54)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:198)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:169)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:93)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.lambda$execute$0(EngineExecutionOrchestrator.java:58)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.withInterceptedStreams(EngineExecutionOrchestrator.java:141)
+	at org.junit.platform.launcher.core.EngineExecutionOrchestrator.execute(EngineExecutionOrchestrator.java:57)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:103)
+	at org.junit.platform.launcher.core.DefaultLauncher.execute(DefaultLauncher.java:85)
+	at org.junit.platform.launcher.core.DelegatingLauncher.execute(DelegatingLauncher.java:47)
+	at org.apache.maven.surefire.junitplatform.LazyLauncher.execute(LazyLauncher.java:56)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.execute(JUnitPlatformProvider.java:184)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invokeAllTests(JUnitPlatformProvider.java:148)
+	at org.apache.maven.surefire.junitplatform.JUnitPlatformProvider.invoke(JUnitPlatformProvider.java:122)
+	at org.apache.maven.surefire.booter.ForkedBooter.runSuitesInProcess(ForkedBooter.java:385)
+	at org.apache.maven.surefire.booter.ForkedBooter.execute(ForkedBooter.java:162)
+	at org.apache.maven.surefire.booter.ForkedBooter.run(ForkedBooter.java:507)
+	at org.apache.maven.surefire.booter.ForkedBooter.main(ForkedBooter.java:495)
+Caused by: java.lang.IllegalStateException: injected deposit failure
+	at com.xrsearch.storage.PaymentRecoveryAtomicityTest$FakeVault.depositPlayer(PaymentRecoveryAtomicityTest.java:98)
+	... 91 more
+
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op=5da4d3af-0dca-4dbe-afec-479bf46e69d9 玩家=PaidFailThrow 金额=5.0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=5da4d3af-0dca-4dbe-afec-479bf46e69d9 状态=WITHDRAWING 玩家=58334ae6-4baf-433f-a816-c53cd5860b9c 点位=world:84:64:84 金额=5.0 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund 5da4d3af-0dca-4dbe-afec-479bf46e69d9 或 /xrs claims writeoff 5da4d3af-0dca-4dbe-afec-479bf46e69d9
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=5da4d3af-0dca-4dbe-afec-479bf46e69d9 state=REFUNDING status=-1 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited 5da4d3af-0dca-4dbe-afec-479bf46e69d9（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited 5da4d3af-0dca-4dbe-afec-479bf46e69d9（确认未退后授权 attempt=2 重试一次）（操作人=test-admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=5da4d3af-0dca-4dbe-afec-479bf46e69d9 金额=5.0 玩家=58334ae6-4baf-433f-a816-c53cd5860b9c attempt=2 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=nan-snapshot-835c18ce-6116-4dc6-8d2c-e0c271cb396b 状态=WITHDRAWING 玩家=17ee187b-e72f-4ad6-8c3c-5e50ff0e581d 点位=world:9:64:9 金额=12.5 扣费前余额=NaN 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund nan-snapshot-835c18ce-6116-4dc6-8d2c-e0c271cb396b 或 /xrs claims writeoff nan-snapshot-835c18ce-6116-4dc6-8d2c-e0c271cb396b
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+INFO: 人工对账已处理领奖 WAL: op=nan-snapshot-835c18ce-6116-4dc6-8d2c-e0c271cb396b 决定=核销不退款 金额=12.5 玩家=17ee187b-e72f-4ad6-8c3c-5e50ff0e581d 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.loot.LootManager applyStagedLoad
+INFO: 已加载 1 张战利品表。
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManager completeTryStart
+WARNING: PAID WAL 失败且退款未确认成功，保留未决记录待恢复: op=ab113b97-1cb7-4a6d-b585-18c39deed3d3 玩家=PaidFail 金额=5.0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=ab113b97-1cb7-4a6d-b585-18c39deed3d3 状态=WITHDRAWING 玩家=b79d9b94-df5d-43c1-9eac-c796007a6bd4 点位=world:82:64:82 金额=5.0 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund ab113b97-1cb7-4a6d-b585-18c39deed3d3 或 /xrs claims writeoff ab113b97-1cb7-4a6d-b585-18c39deed3d3
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=ab113b97-1cb7-4a6d-b585-18c39deed3d3 金额=5.0 玩家=b79d9b94-df5d-43c1-9eac-c796007a6bd4 attempt=1 操作人=test-admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer recoverPendingClaims
+WARNING: 恢复领奖 WAL 退款等待 Vault 启用，保留未决: op=paid-vault-missing-04cbe09c-7f07-49f4-9b06-bbc3fe20bdcc 状态=PAID
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=paid-vault-missing-04cbe09c-7f07-49f4-9b06-bbc3fe20bdcc 金额=5.0 玩家=a9cb6f94-d4ee-4e58-8a38-c5830e7553c0 attempt=1 操作人=recovery
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.188 s -- in com.xrsearch.storage.PaymentRecoveryAtomicityTest
+[INFO] Running com.xrsearch.storage.ReconciliationConcurrencyTest
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-6f0089d1-6cbf-48b6-9070-c4a7f975e780 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-6f0089d1-6cbf-48b6-9070-c4a7f975e780（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-6f0089d1-6cbf-48b6-9070-c4a7f975e780（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-6f0089d1-6cbf-48b6-9070-c4a7f975e780 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-b910041b-96d6-486c-813f-d85574104bec state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliationClaimed
+WARNING: 人工对账核销被拒绝：记录已处于退款链（REFUNDING/REFUND_RETRYING/REFUND_RETRY_FAILED/REFUND_RETRY_UNKNOWN），只能等待退款结果核对后写入 REFUNDED 终态: op=recon-b910041b-96d6-486c-813f-d85574104bec 状态=REFUNDING 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-b910041b-96d6-486c-813f-d85574104bec（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-b910041b-96d6-486c-813f-d85574104bec（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-b910041b-96d6-486c-813f-d85574104bec（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-b910041b-96d6-486c-813f-d85574104bec（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-b910041b-96d6-486c-813f-d85574104bec 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=2 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（REFUNDING）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op=recon-5074783a-134a-4080-8b2b-f8a5aec2de42
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-5074783a-134a-4080-8b2b-f8a5aec2de42（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-5074783a-134a-4080-8b2b-f8a5aec2de42（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-5074783a-134a-4080-8b2b-f8a5aec2de42（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-5074783a-134a-4080-8b2b-f8a5aec2de42（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-5074783a-134a-4080-8b2b-f8a5aec2de42 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（REFUNDING）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op=recon-3ecad4f7-798b-4f46-bd04-6f9338555151
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-3ecad4f7-798b-4f46-bd04-6f9338555151（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-3ecad4f7-798b-4f46-bd04-6f9338555151（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-3ecad4f7-798b-4f46-bd04-6f9338555151 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-ceb434b9-3605-4c22-8d2c-e6154a858238 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=1 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-5cd62621-253c-46d0-935b-a21c552df706 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-5cd62621-253c-46d0-935b-a21c552df706（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-5cd62621-253c-46d0-935b-a21c552df706（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-5cd62621-253c-46d0-935b-a21c552df706（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-5cd62621-253c-46d0-935b-a21c552df706（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 恢复领奖 WAL：provider 退款回执确认已到账并补写 REFUNDED 终态: op=recon-5cd62621-253c-46d0-935b-a21c552df706 操作人=recovery
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-1
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-4
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-5
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-7
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-8
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-10
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-11
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-13
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-15
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-3
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-2
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-12
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-14
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=writeoff-admin-9
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 操作人=refund-admin-6
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-8f113fa1-bcc8-4a57-affb-126b81072822 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=1 操作人=refund-admin-0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（REFUNDING）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op=recon-63c375da-232d-415d-bc0b-31fb00f69cb3
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-63c375da-232d-415d-bc0b-31fb00f69cb3（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-63c375da-232d-415d-bc0b-31fb00f69cb3（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-63c375da-232d-415d-bc0b-31fb00f69cb3（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-63c375da-232d-415d-bc0b-31fb00f69cb3（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（REFUNDING）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op=recon-ccb4a13d-e21d-4fb4-8c50-bbb199453232
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 恢复领奖 WAL：provider 退款回执确认已到账并补写 REFUNDED 终态: op=recon-ccb4a13d-e21d-4fb4-8c50-bbb199453232 操作人=recovery
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-0
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-5
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-11
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-4
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=1 操作人=admin-1
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-3
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-2
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-15
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-14
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-13
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-12
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-10
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-9
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-7
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-8
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer resolveReconciliation
+WARNING: 人工对账被拒绝：同一 operationId 正在处理中: op=recon-8f418567-9c0a-446d-9a53-b19e2769c722 操作人=admin-6
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-1278ed3c-afa3-4cb7-aeba-d49c0b0ea0cb state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer authorizeRetryAttempt
+WARNING: 持久化新授权 REFUND_RETRYING(attempt=2) 失败，未调用 Vault.deposit: op=recon-1278ed3c-afa3-4cb7-aeba-d49c0b0ea0cb 当前状态=REFUNDING 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-1278ed3c-afa3-4cb7-aeba-d49c0b0ea0cb 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=2 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-2be5ce16-a5d2-4b52-923a-3d870bab077b state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-2be5ce16-a5d2-4b52-923a-3d870bab077b（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-2be5ce16-a5d2-4b52-923a-3d870bab077b（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-2be5ce16-a5d2-4b52-923a-3d870bab077b（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-2be5ce16-a5d2-4b52-923a-3d870bab077b（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-2be5ce16-a5d2-4b52-923a-3d870bab077b 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=2 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRYING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=2）：不按余额自动加款或写终态，可用 /xrs claims confirm-credited recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2（provider 非 FALSE 时补终态）；provider FALSE 时可 confirm-not-credited 发起新授权，无回执时先独立核对并执行 /xrs claims confirm-attempt-failed recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2 <理由>（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRYING（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2 操作人=auditor-after-crash
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRYING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=2）：不按余额自动加款或写终态，可用 /xrs claims confirm-credited recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2（provider 非 FALSE 时补终态）；provider FALSE 时可 confirm-not-credited 发起新授权，无回执时先独立核对并执行 /xrs claims confirm-attempt-failed recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2 <理由>（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRYING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=2）：不按余额自动加款或写终态，可用 /xrs claims confirm-credited recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2（provider 非 FALSE 时补终态）；provider FALSE 时可 confirm-not-credited 发起新授权，无回执时先独立核对并执行 /xrs claims confirm-attempt-failed recon-93e75ba9-15f3-46b5-be52-5a8c8d356ea2 <理由>（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 人工重试结果 UNKNOWN/异常，已 fsync 记录 REFUND_RETRY_UNKNOWN: op=recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 attempt=2 status=-1 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRY_UNKNOWN（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRY_UNKNOWN 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=2）：不按余额自动加款或写终态，可用 /xrs claims confirm-credited recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8（provider 非 FALSE 时补终态）；provider FALSE 时可 confirm-not-credited 发起新授权，无回执时先独立核对并执行 /xrs claims confirm-attempt-failed recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 <理由>（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRY_UNKNOWN（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 操作人=auditor-after-restart
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRY_UNKNOWN 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=2）：不按余额自动加款或写终态，可用 /xrs claims confirm-credited recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8（provider 非 FALSE 时补终态）；provider FALSE 时可 confirm-not-credited 发起新授权，无回执时先独立核对并执行 /xrs claims confirm-attempt-failed recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 <理由>（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-9536a07e-ab13-4f3c-b10c-9005a8ae0cf8 操作人=auditor-after-restart
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款调用返回成功但写入 REFUNDED 终态失败，记录保持原未决状态（REFUNDING）；不得再次调用 deposit，需人工/回执核对后用 confirm-credited 补终态: op=recon-add33eee-dc9e-4d77-904d-3c5f38feacfe
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-add33eee-dc9e-4d77-904d-3c5f38feacfe（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-add33eee-dc9e-4d77-904d-3c5f38feacfe（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-add33eee-dc9e-4d77-904d-3c5f38feacfe（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-add33eee-dc9e-4d77-904d-3c5f38feacfe（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-add33eee-dc9e-4d77-904d-3c5f38feacfe 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-b7eb7dc7-4995-4d3e-9e49-2263d54cef1b state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-b7eb7dc7-4995-4d3e-9e49-2263d54cef1b（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-b7eb7dc7-4995-4d3e-9e49-2263d54cef1b（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-b10c7cf2-2cda-423e-885a-5d918667e20c state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-b10c7cf2-2cda-423e-885a-5d918667e20c（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-b10c7cf2-2cda-423e-885a-5d918667e20c（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 恢复领奖 WAL：provider 退款回执确认已到账并补写 REFUNDED 终态: op=recon-b10c7cf2-2cda-423e-885a-5d918667e20c 操作人=recovery
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-eb171cdd-8afb-4152-98bc-78e4457b82f0 state=REFUNDING status=-1 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-eb171cdd-8afb-4152-98bc-78e4457b82f0（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-eb171cdd-8afb-4152-98bc-78e4457b82f0（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-eb171cdd-8afb-4152-98bc-78e4457b82f0 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer startRefund
+WARNING: 持久化 REFUNDING 意图失败，未调用 Vault 退款: op=recon-4f35362a-6303-4ce4-bbd9-63d88cd1e78c 状态=WITHDRAWING 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-4f35362a-6303-4ce4-bbd9-63d88cd1e78c 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=1 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-5759feac-f2f6-4dca-a20a-eba939725d44 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-5759feac-f2f6-4dca-a20a-eba939725d44（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-5759feac-f2f6-4dca-a20a-eba939725d44（确认未退后授权 attempt=2 重试一次）（操作人=recovery）
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-5759feac-f2f6-4dca-a20a-eba939725d44 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-a19ae77a-2a59-495d-a06b-bd29def59347 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 人工重试 deposit 返回成功但 REFUNDED 终态写入失败，已记录 REFUND_RETRY_UNKNOWN: op=recon-a19ae77a-2a59-495d-a06b-bd29def59347 attempt=2；不得再次 deposit，需 provider TRUE 或人工确认补终态
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRY_UNKNOWN（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=recon-a19ae77a-2a59-495d-a06b-bd29def59347 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=recon-a19ae77a-2a59-495d-a06b-bd29def59347 操作人=auditor
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-d4769c00-a547-401d-9110-2fe8bb1874bd state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:54 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=recon-d4769c00-a547-401d-9110-2fe8bb1874bd 金额=12.5 玩家=00000000-0000-0000-0000-000000000123 attempt=2 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=recon-0063f0b0-b1d1-48ec-a710-fd0554bad0e1 state=REFUNDING status=-1 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUNDING 无 provider 按 operationId 可验证回执，fail-closed 保持未决（attempt=1）：不按余额自动加款或写终态，需 /xrs claims confirm-credited recon-0063f0b0-b1d1-48ec-a710-fd0554bad0e1（provider 非 FALSE 时补终态）或 /xrs claims confirm-not-credited recon-0063f0b0-b1d1-48ec-a710-fd0554bad0e1（确认未退后授权 attempt=2 重试一次）（操作人=admin）
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 恢复领奖 WAL：provider 退款回执确认已到账并补写 REFUNDED 终态: op=recon-0063f0b0-b1d1-48ec-a710-fd0554bad0e1 操作人=recovery
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.308 s -- in com.xrsearch.storage.ReconciliationConcurrencyTest
+[INFO] Running com.xrsearch.storage.RefundRetryLivenessAndAuditTest
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-a950fa15-ed70-4b8d-a6a4-6b9f08f7f685 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-a950fa15-ed70-4b8d-a6a4-6b9f08f7f685 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=2 操作人=auditor-short-write
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-6ba8ac01-77bd-4870-8485-75baab5105f6 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundCreditedResult
+WARNING: confirm-credited 被拒绝：provider 按 operationId 明确回执未退款，禁止人工伪报已到账；请按权威回执使用 confirm-not-credited 发起新授权或等待回执更新: op=r10-6ba8ac01-77bd-4870-8485-75baab5105f6 状态=REFUNDING attempt=1 操作人=auditor-false
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-50e5c91e-adce-4d04-99b6-c9422286d7a2 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 人工重试明确 DEPOSIT_FAILED，已 fsync 记录 REFUND_RETRY_FAILED: op=r10-50e5c91e-adce-4d04-99b6-c9422286d7a2 attempt=2 操作人=auditor-1；核对后可发起新的显式授权（attempt=3）
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-50e5c91e-adce-4d04-99b6-c9422286d7a2 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=3 操作人=auditor-2
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-31d79e48-1119-4cb8-97d6-02691b696e20 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefunded
+INFO: 人工核对：确认退款已到账并补写 REFUNDED 终态（不再加款）: op=r10-31d79e48-1119-4cb8-97d6-02691b696e20 操作人=auditor-true
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-e1f05878-ddd2-4175-a024-3cbcb54145b9 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-e1f05878-ddd2-4175-a024-3cbcb54145b9 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=2 操作人=auditor-outcome-fail
+Dec 19, 2026 8:48:55 PM com.xrsearch.storage.ManualAuditLog warn
+WARNING: 写入人工核对审计文件失败: file=claims.journal.manual-audit.log 原因=injected outcome main write failure
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer authorizeRetryAttempt
+WARNING: 人工核对 outcome 审计写失败（已保留 pending 待重启幂等补写）: op=r10-e1f05878-ddd2-4175-a024-3cbcb54145b9 decision=confirm-not-credited attempt=2 outcome=refunded-terminal
+Dec 19, 2026 8:48:55 PM com.xrsearch.storage.ManualAuditLog flushPending
+INFO: 人工审计 pending 补写完成: appended=1 remaining=0
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer flushPendingManualAudits
+INFO: 恢复阶段已幂等补写人工核对审计 outcome: lines=1
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-ac8745fe-d1da-4a22-9bd7-ebc2c47f2239 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer finalizeRefunding
+WARNING: REFUND_RETRYING 状态 attempt=2 的 provider 回执为 FALSE 也不能自动再次 deposit，fail-closed 等待管理员新的显式授权: op=r10-ac8745fe-d1da-4a22-9bd7-ebc2c47f2239 操作人=recovery
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-ac8745fe-d1da-4a22-9bd7-ebc2c47f2239 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=3 操作人=auditor-after-crash
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-85be3353-479e-4c5d-963a-92f5a0ce2d08 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 人工重试结果 UNKNOWN/异常，已 fsync 记录 REFUND_RETRY_UNKNOWN: op=r10-85be3353-479e-4c5d-963a-92f5a0ce2d08 attempt=2 status=-1 操作人=auditor-unknown
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRY_UNKNOWN（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=r10-85be3353-479e-4c5d-963a-92f5a0ce2d08 操作人=auditor-null
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-85be3353-479e-4c5d-963a-92f5a0ce2d08 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=3 操作人=auditor-false-retry
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 退款未确认成功或结果未知，记录保持持久化未决状态（fail-closed，不凭余额再次加款或写终态；等待 provider 回执或管理员人工核对）: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3 state=REFUNDING status=0 操作人=admin
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+WARNING: 人工重试结果 UNKNOWN/异常，已 fsync 记录 REFUND_RETRY_UNKNOWN: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3 attempt=2 status=-1 操作人=auditor-unknown
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundNotCreditedAndRetryResult
+WARNING: 人工重试被拒绝：REFUND_RETRY_UNKNOWN（attempt=2）结果未确认，无 provider FALSE 权威回执不得再次 deposit；可用 confirm-credited 补终态，或无回执时先独立核对并执行 confirm-attempt-failed: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3 操作人=auditor-repeat
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundAttemptFailedResult
+WARNING: confirm-attempt-failed 被拒绝：provider 已明确回执已到账，请使用 confirm-credited 只补终态: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer confirmRefundAttemptFailedResult
+INFO: 人工独立核对记录 attempt 明确未入账（REFUND_RETRY_FAILED）: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3 attempt=2 操作人=auditor 理由=核对 Vault 流水无该笔入账
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=r10-c69ab4ae-e171-4a07-9fbe-dbe5c61896e3 金额=12.5 玩家=00000000-0000-0000-0000-000000001010 attempt=3 操作人=auditor-new-auth
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in com.xrsearch.storage.RefundRetryLivenessAndAuditTest
+[INFO] Running com.xrsearch.storage.WithdrawingMaskedByExternalIncomeTest
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer retainForReconciliation
+WARNING: 领奖 WAL 进入人工对账队列: op=masked-withdrawing-cb03ddca-54d8-4244-8da5-1e3049b2c653 状态=WITHDRAWING 玩家=00000000-0000-0000-0000-000000000321 点位=world:21:64:21 金额=12.5 扣费前余额=100.0 退款前余额=NaN 原因=无 provider 按 operationId 可验证扣费回执，禁止凭共享余额相等/差值推断未扣费或已扣费；确认经济结果后执行 /xrs claims refund masked-withdrawing-cb03ddca-54d8-4244-8da5-1e3049b2c653 或 /xrs claims writeoff masked-withdrawing-cb03ddca-54d8-4244-8da5-1e3049b2c653
+Dec 19, 2026 8:48:55 PM com.xrsearch.search.SearchManagerDataLayer attemptDepositAndFinalize
+INFO: 退款成功并写入 REFUNDED 终态: op=masked-withdrawing-cb03ddca-54d8-4244-8da5-1e3049b2c653 金额=12.5 玩家=00000000-0000-0000-0000-000000000321 attempt=1 操作人=test-admin
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.013 s -- in com.xrsearch.storage.WithdrawingMaskedByExternalIncomeTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 58, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jacoco:0.8.14:report (report) @ XrSearch ---
+[INFO] Loading execution data file /home/user/Doubao/chats/38458560756367362/XrSearch/target/jacoco.exec
+[INFO] Analyzed bundle 'XrSearch' with 300 classes
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  31.261 s
+[INFO] Finished at: 2026-12-19T20:48:57+08:00
+[INFO] ------------------------------------------------------------------------

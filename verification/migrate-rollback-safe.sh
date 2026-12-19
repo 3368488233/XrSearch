@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 显式回滚迁移（r8/r9）：仅当 WAL 中不存在未决 REFUNDING/REFUND_RETRYING、且存在最终状态为 REFUNDED 的记录时，
+# 显式回滚迁移（r8/r9/r10）：仅当 WAL 中不存在未决 REFUNDING/REFUND_RETRYING/REFUND_RETRY_FAILED/REFUND_RETRY_UNKNOWN、
+# 不存在需保留的 9 列记录、且存在最终状态为 REFUNDED 的记录时，
 # 将这些 operationId 的全部原始 WAL 行原样归档到 <journal>.refunded-audit，并从活动 WAL 移除，
 # 避免旧版本解析器忽略 REFUNDED 行后保留/重写历史 PAID 行并再次自动退款。
 # 不把 REFUNDED 伪造成 ROLLED_BACK 或其他状态；原退款审计保留在 sidecar 中可追溯。
@@ -25,19 +26,24 @@ with open(journal, "r", encoding="utf-8") as handle:
 
 latest = {}
 seen_refund = {}
+wide_ops = {}
+REFUND_STATES = ("REFUNDING", "REFUND_RETRYING", "REFUND_RETRY_FAILED", "REFUND_RETRY_UNKNOWN", "REFUNDED")
+PENDING_REFUND_STATES = ("REFUNDING", "REFUND_RETRYING", "REFUND_RETRY_FAILED", "REFUND_RETRY_UNKNOWN")
 for line in raw_lines:
     parts = line.rstrip("\r\n").split("\t")
+    if len(parts) > 8:
+        wide_ops[parts[0]] = len(parts)
     if len(parts) < 6:
         continue
     op, state = parts[0], parts[5]
-    if state in ("REFUNDING", "REFUND_RETRYING", "REFUNDED"):
+    if state in REFUND_STATES:
         seen_refund[op] = state
     latest[op] = state
 
 pending_refund = sorted(op for op, state in seen_refund.items()
-                       if state in ("REFUNDING", "REFUND_RETRYING"))
+                       if state in PENDING_REFUND_STATES)
 if pending_refund:
-    print("[FAIL] 仍存在未决 REFUNDING/REFUND_RETRYING，禁止迁移/回滚；请先在当前版本完成退款核对或等待 provider 回执（REFUND_RETRYING 只能 confirm-credited 补终态）：")
+    print("[FAIL] 仍存在未决 REFUNDING/REFUND_RETRYING/REFUND_RETRY_FAILED/REFUND_RETRY_UNKNOWN，禁止迁移/回滚；请先在当前版本完成退款核对、provider 回执或显式新授权/独立人工核对：")
     for op in pending_refund:
         print("  op=" + op + " state=" + seen_refund[op])
     sys.exit(1)
@@ -51,6 +57,12 @@ if unexpected:
     sys.exit(1)
 
 migrate_ops = set(seen_refund)
+blocking_wide = sorted(op for op in wide_ops if op not in migrate_ops)
+if blocking_wide:
+    print("[FAIL] 存在不属于待归档 REFUNDED 记录的 9+ 列记录，旧版本二进制无法解析，禁止迁移/回滚：")
+    for op in blocking_wide:
+        print("  op=" + op + " columns=" + str(wide_ops[op]))
+    sys.exit(1)
 if not migrate_ops:
     print("[OK] 没有需要迁移的 REFUNDED 操作；当前 WAL 无需改动。")
     sys.exit(0)

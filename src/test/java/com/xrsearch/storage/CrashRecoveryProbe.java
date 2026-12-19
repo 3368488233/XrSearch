@@ -535,11 +535,13 @@ public final class CrashRecoveryProbe {
             check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
                     "重复人工确认不得改动余额: " + readBalance(balanceFile));
             List<ClaimJournal.ClaimRecord> left = storage.pendingClaims();
-            check(left.size() == 1 && "REFUND_RETRYING".equals(left.get(0).state.name()),
-                    "人工重试消费状态必须持久化为 REFUND_RETRYING: "
-                            + (left.isEmpty() ? "empty" : left.get(0).state));
-            check(manager.isPendingReconciliation(op), "REFUND_RETRYING 必须留在人工对账队列");
-            System.out.println("[probe] RECOVER_READY op=" + op + " pending=1 state=REFUND_RETRYING"
+            check(left.size() == 1 && "REFUND_RETRY_UNKNOWN".equals(left.get(0).state.name())
+                    && left.get(0).refundAttempt == 2,
+                    "人工重试入账成功但终态失败必须持久化 REFUND_RETRY_UNKNOWN(attempt=2): "
+                            + (left.isEmpty() ? "empty" : left.get(0).state + "/" + left.get(0).refundAttempt));
+            check(manager.isPendingReconciliation(op), "REFUND_RETRY_UNKNOWN 必须留在人工对账队列");
+            System.out.println("[probe] RECOVER_READY op=" + op
+                    + " pending=1 state=REFUND_RETRY_UNKNOWN attempt=2"
                     + " balance=" + readBalance(balanceFile) + " depositCalls=" + FakeEconomy.depositCalls
                     + " depositSuccesses=" + FakeEconomy.depositSuccesses
                     + " manualRetries=1 outcome=UNKNOWN");
@@ -589,17 +591,255 @@ public final class CrashRecoveryProbe {
             check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
                     "重复人工确认不得改动余额: " + readBalance(balanceFile));
             List<ClaimJournal.ClaimRecord> left = storage.pendingClaims();
-            check(left.size() == 1 && "REFUND_RETRYING".equals(left.get(0).state.name()),
-                    "人工重试消费状态必须持久化为 REFUND_RETRYING: "
-                            + (left.isEmpty() ? "empty" : left.get(0).state));
-            check(manager.isPendingReconciliation(op), "REFUND_RETRYING 必须留在人工对账队列");
-            System.out.println("[probe] RECOVER_READY op=" + op + " pending=1 state=REFUND_RETRYING"
+            check(left.size() == 1 && "REFUND_RETRY_UNKNOWN".equals(left.get(0).state.name())
+                    && left.get(0).refundAttempt == 2,
+                    "人工重试入账成功但终态失败必须持久化 REFUND_RETRY_UNKNOWN(attempt=2): "
+                            + (left.isEmpty() ? "empty" : left.get(0).state + "/" + left.get(0).refundAttempt));
+            check(manager.isPendingReconciliation(op), "REFUND_RETRY_UNKNOWN 必须留在人工对账队列");
+            System.out.println("[probe] RECOVER_READY op=" + op
+                    + " pending=1 state=REFUND_RETRY_UNKNOWN attempt=2"
                     + " balance=" + readBalance(balanceFile) + " depositCalls=" + FakeEconomy.depositCalls
                     + " depositSuccesses=" + FakeEconomy.depositSuccesses
                     + " manualRetries=1 outcome=UNKNOWN");
             System.out.flush();
             Thread.sleep(120000L);
             throw new IllegalStateException("父进程未在 REFUND_RETRYING 未知窗口 kill -9");
+        }
+
+        if ("hold-after-manual-retry-explicit-fail".equals(action)) {
+            // r10 P1-01：初始退款明确失败 + 第一次人工重试明确失败，必须 fsync 落盘 REFUND_RETRY_FAILED(attempt=2)。
+            installVault(balanceFile, 1);
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            check(storage.pendingClaims().size() == 1
+                    && "WITHDRAWING".equals(storage.pendingClaims().get(0).state.name()),
+                    "人工重试明确失败场景初始应为 WITHDRAWING 未决");
+            check(!manager.resolveReconciliation(op, true, "probe-admin-initial"),
+                    "初始退款明确失败必须返回 false 并留下 REFUNDING");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 0,
+                    "初始失败应仅调用一次 deposit 且无入账");
+            com.xrsearch.search.ManualReconciliationResult first =
+                    manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-retry-fail");
+            check(first == com.xrsearch.search.ManualReconciliationResult.UNKNOWN,
+                    "人工重试明确失败必须返回 UNKNOWN: " + first);
+            check(FakeEconomy.depositCalls == 2 && FakeEconomy.depositSuccesses == 0,
+                    "两次明确失败总计调用 deposit 两次且零入账: calls=" + FakeEconomy.depositCalls
+                            + " successes=" + FakeEconomy.depositSuccesses);
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "两次明确失败后余额必须保持 87.5: " + readBalance(balanceFile));
+            List<ClaimJournal.ClaimRecord> left = storage.pendingClaims();
+            check(left.size() == 1 && "REFUND_RETRY_FAILED".equals(left.get(0).state.name())
+                    && left.get(0).refundAttempt == 2,
+                    "明确 DEPOSIT_FAILED 必须 fsync 记录 REFUND_RETRY_FAILED(attempt=2): "
+                            + (left.isEmpty() ? "empty" : left.get(0).state + "/" + left.get(0).refundAttempt));
+            check(manager.isPendingReconciliation(op), "REFUND_RETRY_FAILED 必须留在人工对账队列");
+            System.out.println("[probe] RECOVER_READY op=" + op
+                    + " pending=1 state=REFUND_RETRY_FAILED attempt=2"
+                    + " balance=" + readBalance(balanceFile) + " depositCalls=" + FakeEconomy.depositCalls
+                    + " depositSuccesses=" + FakeEconomy.depositSuccesses
+                    + " manualRetries=1 outcome=UNKNOWN explicitFailures=2");
+            System.out.flush();
+            Thread.sleep(120000L);
+            throw new IllegalStateException("父进程未在 REFUND_RETRY_FAILED 窗口 kill -9");
+        }
+
+        if ("hold-after-manual-retry-crash-before-deposit".equals(action)) {
+            // r10 P1-01：REFUNDING→REFUND_RETRYING(attempt=2) 已 force 落盘，但调用 deposit 前 SIGKILL。
+            installVault(balanceFile, 1);
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            check(storage.pendingClaims().size() == 1
+                    && "WITHDRAWING".equals(storage.pendingClaims().get(0).state.name()),
+                    "转换后调用前崩溃场景初始应为 WITHDRAWING 未决");
+            check(!manager.resolveReconciliation(op, true, "probe-admin-initial"),
+                    "初始退款明确失败必须返回 false 并留下 REFUNDING");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 0,
+                    "初始失败应仅调用一次 deposit 且无入账");
+            check(storage.markClaimRefundRetryingNow(op),
+                    "模拟 REFUNDING→REFUND_RETRYING(attempt=2) 落盘失败");
+            List<ClaimJournal.ClaimRecord> left = storage.pendingClaims();
+            check(left.size() == 1 && "REFUND_RETRYING".equals(left.get(0).state.name())
+                    && left.get(0).refundAttempt == 2,
+                    "调用前崩溃磁盘必须停在 REFUND_RETRYING(attempt=2): "
+                            + (left.isEmpty() ? "empty" : left.get(0).state + "/" + left.get(0).refundAttempt));
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 0,
+                    "转换落盘后、调用 deposit 前不得新增调用: calls=" + FakeEconomy.depositCalls);
+            System.out.println("[probe] RECOVER_READY op=" + op
+                    + " pending=1 state=REFUND_RETRYING attempt=2"
+                    + " balance=" + readBalance(balanceFile) + " depositCalls=" + FakeEconomy.depositCalls
+                    + " depositSuccesses=" + FakeEconomy.depositSuccesses
+                    + " transitionedWithoutDeposit=1");
+            System.out.flush();
+            Thread.sleep(120000L);
+            throw new IllegalStateException("父进程未在 REFUND_RETRYING 调用前崩溃窗口 kill -9");
+        }
+
+        if ("verify-manual-retry-explicit-fail-new-auth".equals(action)) {
+            // r10 P1-01：两次明确失败后重启；provider 权威回执 FALSE，恢复不自动退；
+            // 经新的显式授权恰好成功一次，重复授权不增调用，WAL/审计/余额只结算一次。
+            installVault(balanceFile, 0);
+            VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+                @Override
+                public Boolean refunded(String operationId) {
+                    return Boolean.FALSE;
+                }
+            });
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            List<ClaimJournal.ClaimRecord> initial = storage.pendingClaims();
+            check(initial.size() == 1 && op.equals(initial.get(0).operationId)
+                    && "REFUND_RETRY_FAILED".equals(initial.get(0).state.name())
+                    && initial.get(0).refundAttempt == 2,
+                    "重启后必须读到 REFUND_RETRY_FAILED(attempt=2)");
+            check(Math.abs(readBalance(balanceFile) - CHARGED) < 0.0001D,
+                    "两次明确失败后重启余额应为 87.5");
+            int recovered = manager.recoverPendingClaims();
+            check(recovered == 0, "REFUND_RETRY_FAILED 恢复不得自动退款: " + recovered);
+            check(FakeEconomy.depositCalls == 0, "恢复不得调用 deposit");
+            check(manager.isPendingReconciliation(op), "重启后必须重建人工对账队列");
+            com.xrsearch.search.ManualReconciliationResult rejectedCredited =
+                    manager.confirmRefundCreditedResult(op, "probe-admin-credited-false");
+            check(rejectedCredited == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "provider FALSE 时 confirm-credited 必须 REJECTED: " + rejectedCredited);
+            check(FakeEconomy.depositCalls == 0 && storage.pendingClaims().size() == 1,
+                    "拒绝路径不得调用 deposit 或改 WAL");
+            com.xrsearch.search.ManualReconciliationResult healed =
+                    manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-new-auth");
+            check(healed == com.xrsearch.search.ManualReconciliationResult.SETTLED,
+                    "provider FALSE 后新显式授权必须完成退款: " + healed);
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "新授权只能成功入账一次: calls=" + FakeEconomy.depositCalls
+                            + " successes=" + FakeEconomy.depositSuccesses);
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
+                    "新授权结算后余额应为 100 实际 " + readBalance(balanceFile));
+            check(storage.pendingClaims().isEmpty(), "新授权结算后不得残留未决");
+            com.xrsearch.search.ManualReconciliationResult repeat =
+                    manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-new-auth-repeat");
+            check(repeat == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "重复同一新授权必须拒绝: " + repeat);
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "重复授权不得新增 deposit/入账");
+            java.nio.file.Path audit = dir.resolve(ManualAuditLog.FILE_NAME);
+            check(Files.isRegularFile(audit), "人工授权审计文件必须存在");
+            String auditText = new String(Files.readAllBytes(audit), StandardCharsets.UTF_8);
+            check(auditText.contains("decision=confirm-not-credited")
+                    && auditText.contains("attempt=3") && auditText.contains("actor=probe-admin-new-auth")
+                    && auditText.contains("phase=outcome") && auditText.endsWith("\n"),
+                    "新授权 attempt=3 必须写入完整 start/outcome 审计");
+            check(manager.recoverPendingClaims() == 0, "同进程二次恢复必须幂等");
+            check(FakeEconomy.depositCalls == 1, "同进程二次恢复不得调用 deposit");
+            storage.close();
+            XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            reopened.getLootManager().loadAll();
+            reopened.getSearchManager().load();
+            check(reopened.getStorage().pendingClaims().isEmpty(), "重启后仍残留未决");
+            check(reopened.getSearchManager().recoverPendingClaims() == 0, "重启恢复幂等");
+            check(reopened.getSearchManager().confirmRefundNotCreditedAndRetryResult(op, "probe-late")
+                            == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "终态后重启仍拒绝任何新授权");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "二次恢复/重启不得再次 deposit");
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D, "终态后余额必须保持 100");
+            reopened.getStorage().close();
+            VaultHook.setRefundVerifier(null);
+            System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
+                    + " pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1"
+                    + " confirmCreditedRejected=1 confirmNotCreditedRejected=1"
+                    + " depositCalls=" + FakeEconomy.depositCalls
+                    + " depositSuccesses=" + FakeEconomy.depositSuccesses
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " netLoss=" + (INITIAL - readBalance(balanceFile)) + " repeatRecovered=0");
+            clearVault();
+            return;
+        }
+
+        if ("verify-manual-retry-crash-before-deposit-false".equals(action)) {
+            // r10 P1-01：转换后调用前崩溃 + provider 权威 FALSE：恢复不盲退；confirm-credited 拒绝；
+            // 新显式授权恰好成功一次，重复拒绝，二次恢复幂等。
+            installVault(balanceFile, 0);
+            VaultHook.setRefundVerifier(new VaultHook.RefundVerifier() {
+                @Override
+                public Boolean refunded(String operationId) {
+                    return Boolean.FALSE;
+                }
+            });
+            TestFixtures.writeLootTable(dir, TABLE, TestFixtures.simpleTable(TABLE, Material.DIAMOND, 100));
+            XrSearchContext plugin = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            plugin.getLootManager().loadAll();
+            SearchManager manager = plugin.getSearchManager();
+            manager.load();
+            Storage storage = plugin.getStorage();
+            List<ClaimJournal.ClaimRecord> initial = storage.pendingClaims();
+            check(initial.size() == 1 && op.equals(initial.get(0).operationId)
+                    && "REFUND_RETRYING".equals(initial.get(0).state.name())
+                    && initial.get(0).refundAttempt == 2,
+                    "重启后必须读到调用前崩溃的 REFUND_RETRYING(attempt=2)");
+            int recovered = manager.recoverPendingClaims();
+            check(recovered == 0, "调用前崩溃 + provider FALSE 恢复不得盲退: " + recovered);
+            check(FakeEconomy.depositCalls == 0, "恢复不得调用 deposit");
+            List<ClaimJournal.ClaimRecord> remain = storage.pendingClaims();
+            check(remain.size() == 1 && "REFUND_RETRYING".equals(remain.get(0).state.name())
+                    && remain.get(0).refundAttempt == 2,
+                    "恢复必须保持 REFUND_RETRYING(attempt=2) 等待显式处置");
+            com.xrsearch.search.ManualReconciliationResult rejectedCredited =
+                    manager.confirmRefundCreditedResult(op, "probe-admin-credited-false");
+            check(rejectedCredited == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "provider FALSE 时 confirm-credited 必须 REJECTED: " + rejectedCredited);
+            check(FakeEconomy.depositCalls == 0 && storage.pendingClaims().size() == 1,
+                    "拒绝路径不得调用 deposit 或改 WAL");
+            com.xrsearch.search.ManualReconciliationResult settled =
+                    manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-false-auth");
+            check(settled == com.xrsearch.search.ManualReconciliationResult.SETTLED,
+                    "provider FALSE 后新显式授权必须完成退款: " + settled);
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "新授权只能成功入账一次: calls=" + FakeEconomy.depositCalls
+                            + " successes=" + FakeEconomy.depositSuccesses);
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
+                    "结算后余额应为 100 实际 " + readBalance(balanceFile));
+            check(storage.pendingClaims().isEmpty(), "结算后不得残留未决");
+            com.xrsearch.search.ManualReconciliationResult repeat =
+                    manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-false-repeat");
+            check(repeat == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "重复同一新授权必须拒绝: " + repeat);
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "重复授权不得新增 deposit/入账");
+            check(manager.recoverPendingClaims() == 0, "同进程二次恢复必须幂等");
+            check(FakeEconomy.depositCalls == 1, "同进程二次恢复不得调用 deposit");
+            storage.close();
+            XrSearchContext reopened = TestFixtures.createPlugin(dir, TestFixtures.snapshot());
+            reopened.getLootManager().loadAll();
+            reopened.getSearchManager().load();
+            check(reopened.getStorage().pendingClaims().isEmpty(), "重启后仍残留未决");
+            check(reopened.getSearchManager().recoverPendingClaims() == 0, "重启恢复幂等");
+            check(reopened.getSearchManager().confirmRefundNotCreditedAndRetryResult(op, "probe-late")
+                            == com.xrsearch.search.ManualReconciliationResult.REJECTED,
+                    "终态后重启仍拒绝任何新授权");
+            check(FakeEconomy.depositCalls == 1 && FakeEconomy.depositSuccesses == 1,
+                    "二次恢复/重启不得再次 deposit");
+            check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D, "终态后余额必须保持 100");
+            reopened.getStorage().close();
+            VaultHook.setRefundVerifier(null);
+            System.out.println("[probe] VERIFY_OK stage=" + setupStage + " action=" + action + " op=" + op
+                    + " pendingBefore=1 recovered=0 adminApplied=1 adminRefunds=1"
+                    + " confirmCreditedRejected=1 confirmNotCreditedRejected=1"
+                    + " depositCalls=" + FakeEconomy.depositCalls
+                    + " depositSuccesses=" + FakeEconomy.depositSuccesses
+                    + " balance=" + readBalance(balanceFile) + " items=" + itemCount(itemsFile)
+                    + " netLoss=" + (INITIAL - readBalance(balanceFile)) + " repeatRecovered=0");
+            clearVault();
+            return;
         }
 
         if ("verify-manual-retry-consumed".equals(action)) {
@@ -614,15 +854,16 @@ public final class CrashRecoveryProbe {
             Storage storage = plugin.getStorage();
             List<ClaimJournal.ClaimRecord> initial = storage.pendingClaims();
             check(initial.size() == 1 && op.equals(initial.get(0).operationId)
-                    && "REFUND_RETRYING".equals(initial.get(0).state.name()),
-                    "重启后必须读到持久化 REFUND_RETRYING 未决");
+                    && "REFUND_RETRY_UNKNOWN".equals(initial.get(0).state.name())
+                    && initial.get(0).refundAttempt == 2,
+                    "重启后必须读到持久化 REFUND_RETRY_UNKNOWN(attempt=2) 未决");
             check(Math.abs(readBalance(balanceFile) - INITIAL) < 0.0001D,
                     "重启后余额应为 100 实际 " + readBalance(balanceFile));
             int recovered = manager.recoverPendingClaims();
-            check(recovered == 0, "REFUND_RETRYING 无回执恢复必须 fail-closed: " + recovered);
+            check(recovered == 0, "REFUND_RETRY_UNKNOWN 无回执恢复必须 fail-closed: " + recovered);
             check(FakeEconomy.depositCalls == 0 && FakeEconomy.depositSuccesses == 0,
                     "重启恢复不得对已消费人工重试再次 deposit");
-            check(manager.isPendingReconciliation(op), "重启后 REFUND_RETRYING 必须重建到人工对账队列");
+            check(manager.isPendingReconciliation(op), "重启后 REFUND_RETRY_UNKNOWN 必须重建到人工对账队列");
             com.xrsearch.search.ManualReconciliationResult repeat =
                     manager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-repeat");
             check(repeat == com.xrsearch.search.ManualReconciliationResult.REJECTED,
@@ -634,8 +875,9 @@ public final class CrashRecoveryProbe {
             check(manager.recoverPendingClaims() == 0, "同进程二次恢复必须幂等");
             check(FakeEconomy.depositCalls == 0, "同进程二次恢复不得调用 deposit");
             check(storage.pendingClaims().size() == 1
-                    && "REFUND_RETRYING".equals(storage.pendingClaims().get(0).state.name()),
-                    "重复拒绝后必须保持 REFUND_RETRYING 未决");
+                    && "REFUND_RETRY_UNKNOWN".equals(storage.pendingClaims().get(0).state.name())
+                    && storage.pendingClaims().get(0).refundAttempt == 2,
+                    "重复拒绝后必须保持 REFUND_RETRY_UNKNOWN(attempt=2) 未决");
             storage.close();
 
             // 再次关闭重开后 confirm-credited 只补终态，不再加款。
@@ -644,7 +886,7 @@ public final class CrashRecoveryProbe {
             SearchManager reopenedManager = reopened.getSearchManager();
             reopenedManager.load();
             check(reopenedManager.recoverPendingClaims() == 0,
-                    "再次重启恢复仍不得对 REFUND_RETRYING 动作");
+                    "再次重启恢复仍不得对 REFUND_RETRY_UNKNOWN 动作");
             check(FakeEconomy.depositCalls == 0, "再次重启恢复不得调用 deposit");
             check(reopenedManager.confirmRefundNotCreditedAndRetryResult(op, "probe-admin-repeat-2")
                             == com.xrsearch.search.ManualReconciliationResult.REJECTED,
